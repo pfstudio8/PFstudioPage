@@ -1,0 +1,1074 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import pg from 'pg';
+import { hashPassword } from './crypto.mjs';
+import { getEnvConfig } from './env.mjs';
+
+// Parse PostgreSQL BIGINT (OID 20, e.g. COUNT(*)) and NUMERIC (OID 1700) as JS numbers
+pg.types.setTypeParser(20, (val) => (val === null ? null : Number(val)));
+pg.types.setTypeParser(1700, (val) => (val === null ? null : Number(val)));
+
+const SQLITE_SCHEMA_SQL = `
+PRAGMA foreign_keys = ON;
+
+CREATE TABLE IF NOT EXISTS perfiles (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  codigo TEXT NOT NULL UNIQUE,
+  nombre TEXT NOT NULL UNIQUE,
+  descripcion TEXT NOT NULL DEFAULT '',
+  es_sistema INTEGER NOT NULL DEFAULT 0 CHECK (es_sistema IN (0, 1)),
+  activo INTEGER NOT NULL DEFAULT 1 CHECK (activo IN (0, 1)),
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  deleted_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS modulos (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  codigo TEXT NOT NULL UNIQUE,
+  nombre TEXT NOT NULL UNIQUE,
+  descripcion TEXT NOT NULL DEFAULT '',
+  ruta TEXT NOT NULL UNIQUE,
+  icono TEXT NOT NULL DEFAULT 'layout-dashboard',
+  orden INTEGER NOT NULL DEFAULT 0,
+  activo INTEGER NOT NULL DEFAULT 1 CHECK (activo IN (0, 1))
+);
+
+CREATE TABLE IF NOT EXISTS perfil_modulos (
+  perfil_id INTEGER NOT NULL REFERENCES perfiles(id) ON DELETE CASCADE,
+  modulo_id INTEGER NOT NULL REFERENCES modulos(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (perfil_id, modulo_id)
+);
+
+CREATE TABLE IF NOT EXISTS usuarios (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  nombre TEXT NOT NULL,
+  email TEXT NOT NULL UNIQUE,
+  whatsapp TEXT,
+  password_hash TEXT NOT NULL,
+  perfil_id INTEGER NOT NULL REFERENCES perfiles(id),
+  email_verificado INTEGER NOT NULL DEFAULT 0 CHECK (email_verificado IN (0, 1)),
+  activo INTEGER NOT NULL DEFAULT 1 CHECK (activo IN (0, 1)),
+  deleted_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS sesiones (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  token_hash TEXT NOT NULL UNIQUE,
+  usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+  ip TEXT,
+  user_agent TEXT,
+  expires_at TEXT NOT NULL,
+  revoked_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS email_tokens (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+  tipo TEXT NOT NULL CHECK (tipo IN ('verificacion', 'recuperacion')),
+  token_hash TEXT NOT NULL UNIQUE,
+  expires_at TEXT NOT NULL,
+  used_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS email_outbox (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  para_email TEXT NOT NULL,
+  asunto TEXT NOT NULL,
+  cuerpo_texto TEXT NOT NULL,
+  cuerpo_html TEXT NOT NULL,
+  enlace_accion TEXT,
+  tipo TEXT NOT NULL CHECK (tipo IN ('verificacion', 'recuperacion', 'notificacion')),
+  estado TEXT NOT NULL CHECK (estado IN ('enviado_smtp', 'simulado_local', 'error')),
+  error_detalle TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS categorias (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  codigo TEXT NOT NULL UNIQUE,
+  nombre TEXT NOT NULL UNIQUE,
+  descripcion TEXT NOT NULL DEFAULT '',
+  activo INTEGER NOT NULL DEFAULT 1 CHECK (activo IN (0, 1)),
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  deleted_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS productos (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  codigo TEXT NOT NULL UNIQUE,
+  nombre TEXT NOT NULL UNIQUE,
+  categoria_id INTEGER NOT NULL REFERENCES categorias(id),
+  detalle TEXT NOT NULL DEFAULT '',
+  spec TEXT NOT NULL DEFAULT '',
+  precio_base REAL NOT NULL CHECK (precio_base >= 0),
+  badge TEXT,
+  imagen TEXT NOT NULL DEFAULT '/images/product-taza.jpg',
+  alt TEXT NOT NULL DEFAULT '',
+  activo INTEGER NOT NULL DEFAULT 1 CHECK (activo IN (0, 1)),
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  deleted_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS producto_variantes (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  producto_id INTEGER NOT NULL REFERENCES productos(id) ON DELETE CASCADE,
+  codigo TEXT NOT NULL,
+  label TEXT NOT NULL,
+  extra_price REAL NOT NULL DEFAULT 0 CHECK (extra_price >= 0),
+  stock INTEGER NOT NULL DEFAULT 0 CHECK (stock >= 0),
+  activo INTEGER NOT NULL DEFAULT 1 CHECK (activo IN (0, 1)),
+  UNIQUE (producto_id, codigo)
+);
+
+CREATE TABLE IF NOT EXISTS metodos_pago (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  codigo TEXT NOT NULL UNIQUE,
+  nombre TEXT NOT NULL UNIQUE,
+  descripcion TEXT NOT NULL DEFAULT '',
+  descuento_pct REAL NOT NULL DEFAULT 0 CHECK (descuento_pct >= 0 AND descuento_pct <= 100),
+  activo INTEGER NOT NULL DEFAULT 1 CHECK (activo IN (0, 1)),
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  deleted_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS estados_pedido (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  codigo TEXT NOT NULL UNIQUE,
+  nombre TEXT NOT NULL UNIQUE,
+  color TEXT NOT NULL DEFAULT '#4F5567',
+  orden INTEGER NOT NULL DEFAULT 0,
+  es_final INTEGER NOT NULL DEFAULT 0 CHECK (es_final IN (0, 1)),
+  activo INTEGER NOT NULL DEFAULT 1 CHECK (activo IN (0, 1)),
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  deleted_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS pedidos (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  numero_pedido TEXT NOT NULL UNIQUE,
+  usuario_id INTEGER REFERENCES usuarios(id),
+  cliente_nombre TEXT NOT NULL,
+  cliente_email TEXT NOT NULL,
+  cliente_telefono TEXT,
+  metodo_pago_id INTEGER NOT NULL REFERENCES metodos_pago(id),
+  estado_id INTEGER NOT NULL REFERENCES estados_pedido(id),
+  design_status TEXT NOT NULL DEFAULT 'ready' CHECK (design_status IN ('ready', 'need-help')),
+  nota TEXT NOT NULL DEFAULT '',
+  subtotal REAL NOT NULL DEFAULT 0,
+  descuento_mayorista_pct REAL NOT NULL DEFAULT 0,
+  descuento_mayorista_monto REAL NOT NULL DEFAULT 0,
+  descuento_pago_pct REAL NOT NULL DEFAULT 0,
+  descuento_pago_monto REAL NOT NULL DEFAULT 0,
+  total REAL NOT NULL DEFAULT 0,
+  revertido INTEGER NOT NULL DEFAULT 0 CHECK (revertido IN (0, 1)),
+  revertido_at TEXT,
+  revertido_motivo TEXT,
+  revertido_por_usuario_id INTEGER REFERENCES usuarios(id),
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS pedido_items (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  pedido_id INTEGER NOT NULL REFERENCES pedidos(id) ON DELETE CASCADE,
+  producto_id INTEGER NOT NULL REFERENCES productos(id),
+  variante_id INTEGER NOT NULL REFERENCES producto_variantes(id),
+  producto_nombre TEXT NOT NULL,
+  variante_label TEXT NOT NULL,
+  cantidad INTEGER NOT NULL CHECK (cantidad > 0),
+  precio_unitario REAL NOT NULL CHECK (precio_unitario >= 0),
+  subtotal REAL NOT NULL CHECK (subtotal >= 0)
+);
+
+CREATE TABLE IF NOT EXISTS transaccion_logs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  pedido_id INTEGER REFERENCES pedidos(id) ON DELETE SET NULL,
+  usuario_id INTEGER REFERENCES usuarios(id) ON DELETE SET NULL,
+  accion TEXT NOT NULL CHECK (accion IN ('CREACION_COMMIT', 'CREACION_ROLLBACK', 'CAMBIO_ESTADO', 'REVERSION_ROLLBACK')),
+  detalle TEXT NOT NULL,
+  metadata_json TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_usuarios_perfil ON usuarios(perfil_id);
+CREATE INDEX IF NOT EXISTS idx_usuarios_activo ON usuarios(activo);
+CREATE INDEX IF NOT EXISTS idx_sesiones_usuario ON sesiones(usuario_id);
+CREATE INDEX IF NOT EXISTS idx_email_tokens_usuario ON email_tokens(usuario_id);
+CREATE INDEX IF NOT EXISTS idx_productos_categoria ON productos(categoria_id);
+CREATE INDEX IF NOT EXISTS idx_variantes_producto ON producto_variantes(producto_id);
+CREATE INDEX IF NOT EXISTS idx_pedidos_usuario ON pedidos(usuario_id);
+CREATE INDEX IF NOT EXISTS idx_pedidos_estado ON pedidos(estado_id);
+CREATE INDEX IF NOT EXISTS idx_pedido_items_pedido ON pedido_items(pedido_id);
+CREATE INDEX IF NOT EXISTS idx_transaccion_logs_pedido ON transaccion_logs(pedido_id);
+`;
+
+const POSTGRES_SCHEMA_SQL = `
+CREATE TABLE IF NOT EXISTS perfiles (
+  id SERIAL PRIMARY KEY,
+  codigo VARCHAR(40) NOT NULL UNIQUE,
+  nombre VARCHAR(120) NOT NULL UNIQUE,
+  descripcion TEXT NOT NULL DEFAULT '',
+  es_sistema BOOLEAN NOT NULL DEFAULT FALSE,
+  activo BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  deleted_at TIMESTAMPTZ
+);
+
+CREATE TABLE IF NOT EXISTS modulos (
+  id SERIAL PRIMARY KEY,
+  codigo VARCHAR(40) NOT NULL UNIQUE,
+  nombre VARCHAR(120) NOT NULL UNIQUE,
+  descripcion TEXT NOT NULL DEFAULT '',
+  ruta VARCHAR(120) NOT NULL UNIQUE,
+  icono VARCHAR(60) NOT NULL DEFAULT 'layout-dashboard',
+  orden INTEGER NOT NULL DEFAULT 0,
+  activo BOOLEAN NOT NULL DEFAULT TRUE
+);
+
+CREATE TABLE IF NOT EXISTS perfil_modulos (
+  perfil_id INTEGER NOT NULL REFERENCES perfiles(id) ON DELETE CASCADE,
+  modulo_id INTEGER NOT NULL REFERENCES modulos(id) ON DELETE CASCADE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (perfil_id, modulo_id)
+);
+
+CREATE TABLE IF NOT EXISTS usuarios (
+  id SERIAL PRIMARY KEY,
+  nombre VARCHAR(120) NOT NULL,
+  email VARCHAR(160) NOT NULL UNIQUE,
+  whatsapp VARCHAR(30),
+  password_hash TEXT NOT NULL,
+  perfil_id INTEGER NOT NULL REFERENCES perfiles(id),
+  email_verificado BOOLEAN NOT NULL DEFAULT FALSE,
+  activo BOOLEAN NOT NULL DEFAULT TRUE,
+  deleted_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS sesiones (
+  id SERIAL PRIMARY KEY,
+  token_hash CHAR(64) NOT NULL UNIQUE,
+  usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+  ip VARCHAR(64),
+  user_agent TEXT,
+  expires_at TIMESTAMPTZ NOT NULL,
+  revoked_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS email_tokens (
+  id SERIAL PRIMARY KEY,
+  usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+  tipo VARCHAR(20) NOT NULL CHECK (tipo IN ('verificacion', 'recuperacion')),
+  token_hash CHAR(64) NOT NULL UNIQUE,
+  expires_at TIMESTAMPTZ NOT NULL,
+  used_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS email_outbox (
+  id SERIAL PRIMARY KEY,
+  para_email VARCHAR(160) NOT NULL,
+  asunto VARCHAR(200) NOT NULL,
+  cuerpo_texto TEXT NOT NULL,
+  cuerpo_html TEXT NOT NULL,
+  enlace_accion TEXT,
+  tipo VARCHAR(20) NOT NULL CHECK (tipo IN ('verificacion', 'recuperacion', 'notificacion')),
+  estado VARCHAR(20) NOT NULL CHECK (estado IN ('enviado_smtp', 'simulado_local', 'error')),
+  error_detalle TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS categorias (
+  id SERIAL PRIMARY KEY,
+  codigo VARCHAR(40) NOT NULL UNIQUE,
+  nombre VARCHAR(120) NOT NULL UNIQUE,
+  descripcion TEXT NOT NULL DEFAULT '',
+  activo BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  deleted_at TIMESTAMPTZ
+);
+
+CREATE TABLE IF NOT EXISTS productos (
+  id SERIAL PRIMARY KEY,
+  codigo VARCHAR(40) NOT NULL UNIQUE,
+  nombre VARCHAR(160) NOT NULL UNIQUE,
+  categoria_id INTEGER NOT NULL REFERENCES categorias(id),
+  detalle TEXT NOT NULL DEFAULT '',
+  spec VARCHAR(160) NOT NULL DEFAULT '',
+  precio_base NUMERIC(12, 2) NOT NULL CHECK (precio_base >= 0),
+  badge VARCHAR(60),
+  imagen TEXT NOT NULL DEFAULT '/images/product-taza.jpg',
+  alt TEXT NOT NULL DEFAULT '',
+  activo BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  deleted_at TIMESTAMPTZ
+);
+
+CREATE TABLE IF NOT EXISTS producto_variantes (
+  id SERIAL PRIMARY KEY,
+  producto_id INTEGER NOT NULL REFERENCES productos(id) ON DELETE CASCADE,
+  codigo VARCHAR(40) NOT NULL,
+  label VARCHAR(120) NOT NULL,
+  extra_price NUMERIC(12, 2) NOT NULL DEFAULT 0 CHECK (extra_price >= 0),
+  stock INTEGER NOT NULL DEFAULT 0 CHECK (stock >= 0),
+  activo BOOLEAN NOT NULL DEFAULT TRUE,
+  UNIQUE (producto_id, codigo)
+);
+
+CREATE TABLE IF NOT EXISTS metodos_pago (
+  id SERIAL PRIMARY KEY,
+  codigo VARCHAR(40) NOT NULL UNIQUE,
+  nombre VARCHAR(120) NOT NULL UNIQUE,
+  descripcion TEXT NOT NULL DEFAULT '',
+  descuento_pct NUMERIC(5, 2) NOT NULL DEFAULT 0 CHECK (descuento_pct >= 0 AND descuento_pct <= 100),
+  activo BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  deleted_at TIMESTAMPTZ
+);
+
+CREATE TABLE IF NOT EXISTS estados_pedido (
+  id SERIAL PRIMARY KEY,
+  codigo VARCHAR(40) NOT NULL UNIQUE,
+  nombre VARCHAR(120) NOT NULL UNIQUE,
+  color CHAR(7) NOT NULL DEFAULT '#4F5567',
+  orden INTEGER NOT NULL DEFAULT 0,
+  es_final BOOLEAN NOT NULL DEFAULT FALSE,
+  activo BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  deleted_at TIMESTAMPTZ
+);
+
+CREATE TABLE IF NOT EXISTS pedidos (
+  id SERIAL PRIMARY KEY,
+  numero_pedido VARCHAR(40) NOT NULL UNIQUE,
+  usuario_id INTEGER REFERENCES usuarios(id),
+  cliente_nombre VARCHAR(120) NOT NULL,
+  cliente_email VARCHAR(160) NOT NULL,
+  cliente_telefono VARCHAR(30),
+  metodo_pago_id INTEGER NOT NULL REFERENCES metodos_pago(id),
+  estado_id INTEGER NOT NULL REFERENCES estados_pedido(id),
+  design_status VARCHAR(20) NOT NULL DEFAULT 'ready' CHECK (design_status IN ('ready', 'need-help')),
+  nota TEXT NOT NULL DEFAULT '',
+  subtotal NUMERIC(12, 2) NOT NULL DEFAULT 0,
+  descuento_mayorista_pct NUMERIC(5, 2) NOT NULL DEFAULT 0,
+  descuento_mayorista_monto NUMERIC(12, 2) NOT NULL DEFAULT 0,
+  descuento_pago_pct NUMERIC(5, 2) NOT NULL DEFAULT 0,
+  descuento_pago_monto NUMERIC(12, 2) NOT NULL DEFAULT 0,
+  total NUMERIC(12, 2) NOT NULL DEFAULT 0,
+  revertido BOOLEAN NOT NULL DEFAULT FALSE,
+  revertido_at TIMESTAMPTZ,
+  revertido_motivo TEXT,
+  revertido_por_usuario_id INTEGER REFERENCES usuarios(id),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS pedido_items (
+  id SERIAL PRIMARY KEY,
+  pedido_id INTEGER NOT NULL REFERENCES pedidos(id) ON DELETE CASCADE,
+  producto_id INTEGER NOT NULL REFERENCES productos(id),
+  variante_id INTEGER NOT NULL REFERENCES producto_variantes(id),
+  producto_nombre VARCHAR(160) NOT NULL,
+  variante_label VARCHAR(120) NOT NULL,
+  cantidad INTEGER NOT NULL CHECK (cantidad > 0),
+  precio_unitario NUMERIC(12, 2) NOT NULL CHECK (precio_unitario >= 0),
+  subtotal NUMERIC(12, 2) NOT NULL CHECK (subtotal >= 0)
+);
+
+CREATE TABLE IF NOT EXISTS transaccion_logs (
+  id SERIAL PRIMARY KEY,
+  pedido_id INTEGER REFERENCES pedidos(id) ON DELETE SET NULL,
+  usuario_id INTEGER REFERENCES usuarios(id) ON DELETE SET NULL,
+  accion VARCHAR(30) NOT NULL CHECK (accion IN ('CREACION_COMMIT', 'CREACION_ROLLBACK', 'CAMBIO_ESTADO', 'REVERSION_ROLLBACK')),
+  detalle TEXT NOT NULL,
+  metadata_json JSONB,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_usuarios_perfil ON usuarios(perfil_id);
+CREATE INDEX IF NOT EXISTS idx_usuarios_activo ON usuarios(activo);
+CREATE INDEX IF NOT EXISTS idx_sesiones_usuario ON sesiones(usuario_id);
+CREATE INDEX IF NOT EXISTS idx_email_tokens_usuario ON email_tokens(usuario_id);
+CREATE INDEX IF NOT EXISTS idx_productos_categoria ON productos(categoria_id);
+CREATE INDEX IF NOT EXISTS idx_variantes_producto ON producto_variantes(producto_id);
+CREATE INDEX IF NOT EXISTS idx_pedidos_usuario ON pedidos(usuario_id);
+CREATE INDEX IF NOT EXISTS idx_pedidos_estado ON pedidos(estado_id);
+CREATE INDEX IF NOT EXISTS idx_pedido_items_pedido ON pedido_items(pedido_id);
+CREATE INDEX IF NOT EXISTS idx_transaccion_logs_pedido ON transaccion_logs(pedido_id);
+`;
+
+const SEED_MODULES = [
+  {
+    codigo: 'dashboard',
+    nombre: 'Panel General',
+    descripcion: 'Resumen operativo, métricas del catálogo y actividad reciente.',
+    ruta: '/panel',
+    icono: 'layout-dashboard',
+    orden: 1,
+  },
+  {
+    codigo: 'usuarios',
+    nombre: 'ABM de Usuarios',
+    descripcion: 'Alta, modificación, asignación de perfiles y baja lógica de usuarios.',
+    ruta: '/panel/usuarios',
+    icono: 'users',
+    orden: 2,
+  },
+  {
+    codigo: 'perfiles',
+    nombre: 'Perfiles y Módulos',
+    descripcion: 'Gestión de perfiles de acceso y asignación de módulos permitidos.',
+    ruta: '/panel/perfiles',
+    icono: 'shield-check',
+    orden: 3,
+  },
+  {
+    codigo: 'tablas_maestras',
+    nombre: 'Tablas Maestras',
+    descripcion: 'ABM de categorías, productos, variantes con stock, métodos de pago y estados.',
+    ruta: '/panel/maestros',
+    icono: 'database',
+    orden: 4,
+  },
+  {
+    codigo: 'transacciones',
+    nombre: 'Transacciones y Rollback',
+    descripcion: 'Gestión integral de pedidos con control transaccional de stock y reversión.',
+    ruta: '/panel/transacciones',
+    icono: 'receipt',
+    orden: 5,
+  },
+  {
+    codigo: 'mis_pedidos',
+    nombre: 'Mis Pedidos',
+    descripcion: 'Historial personal de pedidos, creación y cancelación con rollback.',
+    ruta: '/panel/mis-pedidos',
+    icono: 'shopping-bag',
+    orden: 6,
+  },
+];
+
+const SEED_PROFILES = [
+  {
+    codigo: 'admin',
+    nombre: 'Administrador',
+    descripcion: 'Acceso total a todos los módulos del sistema y administración de seguridad.',
+    es_sistema: true,
+    modulos: ['dashboard', 'usuarios', 'perfiles', 'tablas_maestras', 'transacciones', 'mis_pedidos'],
+  },
+  {
+    codigo: 'operador',
+    nombre: 'Operador de Producción',
+    descripcion: 'Gestión de catálogo, tablas maestras y transacciones de pedidos.',
+    es_sistema: false,
+    modulos: ['dashboard', 'tablas_maestras', 'transacciones', 'mis_pedidos'],
+  },
+  {
+    codigo: 'cliente',
+    nombre: 'Cliente',
+    descripcion: 'Acceso al panel personal y seguimiento de sus propios pedidos.',
+    es_sistema: false,
+    modulos: ['dashboard', 'mis_pedidos'],
+  },
+];
+
+const SEED_CATEGORIES = [
+  { codigo: 'hogar', nombre: 'Hogar y oficina', descripcion: 'Tazas, botellas térmicas y accesorios de escritorio.' },
+  { codigo: 'indumentaria', nombre: 'Indumentaria', descripcion: 'Remeras, buzos y camisetas técnicas sublimables.' },
+  { codigo: 'accesorios', nombre: 'Accesorios y regalos', descripcion: 'Gorras, tote bags y chopps personalizados.' },
+];
+
+const SEED_PRODUCTS = [
+  {
+    codigo: 'taza',
+    nombre: 'Taza cerámica AAA',
+    categoria: 'hogar',
+    detalle: 'Brillo espejo y colores vibrantes. Ideal para regalos o escritorios.',
+    spec: '325 ml · Apta microondas',
+    precioBase: 8500,
+    badge: 'Más pedido',
+    imagen: '/images/product-taza.jpg',
+    alt: 'Taza de cerámica blanca AAA sublimada con diseño geométrico CMYK a todo color',
+    variantes: [
+      { codigo: 'comun', label: 'Blanca', extraPrice: 0, stock: 60 },
+      { codigo: 'interior-color', label: 'Interior color', extraPrice: 900, stock: 40 },
+      { codigo: 'magica', label: 'Mágica negra', extraPrice: 2000, stock: 25 },
+    ],
+  },
+  {
+    codigo: 'botella',
+    nombre: 'Botella térmica 500ml',
+    categoria: 'hogar',
+    detalle: 'Acero inoxidable doble pared que mantiene frío y calor por horas.',
+    spec: 'Acero 304 · Doble pared',
+    precioBase: 14500,
+    badge: 'Nuevo',
+    imagen: '/images/product-botella.jpg',
+    alt: 'Botella térmica blanca mate sublimada con ilustración minimalista',
+    variantes: [
+      { codigo: 'blanca', label: 'Blanca mate', extraPrice: 0, stock: 35 },
+      { codigo: 'plateada', label: 'Plateada', extraPrice: 0, stock: 30 },
+      { codigo: 'deportiva', label: 'Tapa deportiva', extraPrice: 1200, stock: 20 },
+    ],
+  },
+  {
+    codigo: 'mousepad',
+    nombre: 'Mouse pad HD',
+    categoria: 'hogar',
+    detalle: 'Superficie de tela microtejida de alta precisión y base antideslizante.',
+    spec: 'Neoprene 3 mm · Full color',
+    precioBase: 7200,
+    badge: null,
+    imagen: '/images/product-mousepad.jpg',
+    alt: 'Mouse pad rectangular sublimado con ondas cyan, magenta y amarillo',
+    variantes: [
+      { codigo: 'clasico', label: 'Clásico 22×18 cm', extraPrice: 0, stock: 50 },
+      { codigo: 'gamer-xl', label: 'Gamer XL 70×30 cm', extraPrice: 5500, stock: 20 },
+    ],
+  },
+  {
+    codigo: 'remera',
+    nombre: 'Remera unisex premium',
+    categoria: 'indumentaria',
+    detalle: 'Tacto suave que no se cuartea ni destiñe con los lavados.',
+    spec: 'Modal / Spun · Tintas HD',
+    precioBase: 18900,
+    badge: 'Top ventas',
+    imagen: '/images/product-remera.jpg',
+    alt: 'Remera blanca sublimada con estampa gráfica moderna CMYK',
+    variantes: [
+      { codigo: 'talle-s', label: 'Talle S', extraPrice: 0, stock: 30 },
+      { codigo: 'talle-m', label: 'Talle M', extraPrice: 0, stock: 45 },
+      { codigo: 'talle-l', label: 'Talle L', extraPrice: 0, stock: 45 },
+      { codigo: 'talle-xl', label: 'Talle XL', extraPrice: 0, stock: 30 },
+      { codigo: 'talle-xxl', label: 'Talle XXL', extraPrice: 0, stock: 20 },
+    ],
+  },
+  {
+    codigo: 'buzo',
+    nombre: 'Buzo canguro frisa',
+    categoria: 'indumentaria',
+    detalle: 'Abrigo cómodo con estampa de gran formato en frente o espalda.',
+    spec: 'Frisa invisible · Unisex',
+    precioBase: 36500,
+    badge: null,
+    imagen: '/images/product-buzo.jpg',
+    alt: 'Buzo canguro gris melange sublimado con arte tipográfico moderno',
+    variantes: [
+      { codigo: 'talle-s', label: 'Talle S', extraPrice: 0, stock: 15 },
+      { codigo: 'talle-m', label: 'Talle M', extraPrice: 0, stock: 25 },
+      { codigo: 'talle-l', label: 'Talle L', extraPrice: 0, stock: 25 },
+      { codigo: 'talle-xl', label: 'Talle XL', extraPrice: 0, stock: 15 },
+    ],
+  },
+  {
+    codigo: 'deportiva',
+    nombre: 'Camiseta deportiva Dry-Fit',
+    categoria: 'indumentaria',
+    detalle: 'Tela respirable de secado rápido ideal para equipos, clubes y maratones.',
+    spec: 'Set deportivo · Full print',
+    precioBase: 21500,
+    badge: 'Equipos',
+    imagen: '/images/product-deportiva.jpg',
+    alt: 'Camiseta deportiva Dry-Fit sublimada full print con trazos dinámicos',
+    variantes: [
+      { codigo: 'talle-s', label: 'Talle S', extraPrice: 0, stock: 30 },
+      { codigo: 'talle-m', label: 'Talle M', extraPrice: 0, stock: 40 },
+      { codigo: 'talle-l', label: 'Talle L', extraPrice: 0, stock: 40 },
+      { codigo: 'talle-xl', label: 'Talle XL', extraPrice: 0, stock: 30 },
+    ],
+  },
+  {
+    codigo: 'gorra',
+    nombre: 'Gorra trucker personalizada',
+    categoria: 'accesorios',
+    detalle: 'Frente blanco de alta definición con red trasera y ajuste regulable.',
+    spec: 'Talle único · Regulable',
+    precioBase: 9800,
+    badge: null,
+    imagen: '/images/product-gorra.jpg',
+    alt: 'Gorra trucker negra y blanca con logo geométrico sublimado',
+    variantes: [
+      { codigo: 'negra', label: 'Negra / Blanca', extraPrice: 0, stock: 50 },
+      { codigo: 'azul', label: 'Azul / Blanca', extraPrice: 0, stock: 35 },
+      { codigo: 'roja', label: 'Roja / Blanca', extraPrice: 0, stock: 30 },
+    ],
+  },
+  {
+    codigo: 'totebag',
+    nombre: 'Tote bag lienzo',
+    categoria: 'accesorios',
+    detalle: 'Bolsa reutilizable resistente con manijas reforzadas. Ideal eventos y ferias.',
+    spec: '38×42 cm · Lienzo grueso',
+    precioBase: 11200,
+    badge: 'Eco',
+    imagen: '/images/product-totebag.jpg',
+    alt: 'Tote bag de lienzo natural sublimada con ilustración botánica colorida',
+    variantes: [
+      { codigo: 'natural', label: 'Natural', extraPrice: 0, stock: 60 },
+      { codigo: 'blanca', label: 'Blanca', extraPrice: 0, stock: 45 },
+    ],
+  },
+  {
+    codigo: 'chopp',
+    nombre: 'Chopp cervecero esmerilado',
+    categoria: 'accesorios',
+    detalle: 'Vidrio grueso de 500 ml con terminación mate translúcida ultra duradera.',
+    spec: '500 ml · Vidrio grueso',
+    precioBase: 13800,
+    badge: 'Regalo',
+    imagen: '/images/product-chopp.jpg',
+    alt: 'Chopp cervecero de vidrio esmerilado sublimado con escudo personalizado',
+    variantes: [
+      { codigo: 'esmerilado', label: 'Esmerilado', extraPrice: 0, stock: 40 },
+      { codigo: 'transparente', label: 'Transparente', extraPrice: 0, stock: 35 },
+    ],
+  },
+];
+
+const SEED_PAYMENT_METHODS = [
+  {
+    codigo: 'transferencia',
+    nombre: 'Transferencia bancaria',
+    descripcion: 'Acreditación inmediata con 10% de descuento directo.',
+    descuento_pct: 10,
+  },
+  {
+    codigo: 'mercadopago',
+    nombre: 'Mercado Pago / Tarjetas',
+    descripcion: 'Tarjetas de débito, crédito y dinero en cuenta.',
+    descuento_pct: 0,
+  },
+  {
+    codigo: 'efectivo',
+    nombre: 'Efectivo al retirar',
+    descripcion: 'Pago presencial en el taller al retirar el pedido.',
+    descuento_pct: 5,
+  },
+];
+
+const SEED_ORDER_STATUSES = [
+  { codigo: 'pendiente', nombre: 'Pendiente', color: '#D97706', orden: 1, es_final: false },
+  { codigo: 'en_produccion', nombre: 'En producción', color: '#0284C7', orden: 2, es_final: false },
+  { codigo: 'listo_retiro', nombre: 'Listo para entregar', color: '#7C3AED', orden: 3, es_final: false },
+  { codigo: 'entregado', nombre: 'Entregado', color: '#15803D', orden: 4, es_final: true },
+  { codigo: 'revertido', nombre: 'Revertido (Rollback)', color: '#BA1A1A', orden: 99, es_final: true },
+];
+
+// ============================================================================
+// SQL Dialect Translator (SQLite-style ? -> PostgreSQL $1, NOW(), ON CONFLICT)
+// ============================================================================
+
+export function translateSqlForPg(sql, { returningId = false } = {}) {
+  let out = '';
+  let inSingleQuote = false;
+  let paramIndex = 1;
+
+  for (let i = 0; i < sql.length; i++) {
+    const ch = sql[i];
+    if (ch === "'") {
+      out += ch;
+      if (inSingleQuote && sql[i + 1] === "'") {
+        out += sql[i + 1];
+        i++;
+      } else {
+        inSingleQuote = !inSingleQuote;
+      }
+    } else if (ch === '?' && !inSingleQuote) {
+      out += `$${paramIndex++}`;
+    } else {
+      out += ch;
+    }
+  }
+
+  // datetime('now') -> NOW()
+  out = out.replace(/datetime\s*\(\s*'now'\s*\)/gi, 'NOW()');
+
+  // INSERT OR IGNORE INTO ... -> INSERT INTO ... ON CONFLICT DO NOTHING
+  const isInsertOrIgnore = /^\s*INSERT\s+OR\s+IGNORE\s+INTO\b/i.test(out);
+  if (isInsertOrIgnore) {
+    out = out.replace(/^\s*INSERT\s+OR\s+IGNORE\s+INTO\b/i, 'INSERT INTO');
+    if (!/\bON\s+CONFLICT\b/i.test(out)) {
+      out = `${out.replace(/;\s*$/, '')} ON CONFLICT DO NOTHING`;
+    }
+  }
+
+  // Append RETURNING id on standard INSERT INTO statements when requested
+  if (
+    returningId &&
+    /^\s*INSERT\s+INTO\b/i.test(out) &&
+    !/\bON\s+CONFLICT\b/i.test(out) &&
+    !/\bRETURNING\b/i.test(out) &&
+    !/^\s*INSERT\s+INTO\s+perfil_modulos\b/i.test(out)
+  ) {
+    out = `${out.replace(/;\s*$/, '')} RETURNING id`;
+  }
+
+  return out;
+}
+
+function normalizeSqliteParams(params) {
+  return params.map((p) => {
+    if (typeof p === 'boolean') return p ? 1 : 0;
+    if (p === undefined) return null;
+    return p;
+  });
+}
+
+function normalizePgParams(params) {
+  return params.map((p) => (p === undefined ? null : p));
+}
+
+// ============================================================================
+// Engine Wrappers (Unified Async Interface)
+// ============================================================================
+
+let savepointSeq = 0;
+
+function wrapSqliteDb(rawDb) {
+  const adapter = {
+    engine: 'sqlite',
+    raw: rawDb,
+    _txDepth: 0,
+    prepare(sql) {
+      return rawDb.prepare(sql);
+    },
+    async get(sql, params = []) {
+      return rawDb.prepare(sql).get(...normalizeSqliteParams(params));
+    },
+    async all(sql, params = []) {
+      return rawDb.prepare(sql).all(...normalizeSqliteParams(params));
+    },
+    async run(sql, params = []) {
+      const info = rawDb.prepare(sql).run(...normalizeSqliteParams(params));
+      return {
+        lastInsertRowid: info.lastInsertRowid !== undefined ? Number(info.lastInsertRowid) : null,
+        changes: Number(info.changes ?? 0),
+      };
+    },
+    async exec(sql) {
+      rawDb.exec(sql);
+    },
+    async close() {
+      rawDb.close();
+    },
+  };
+  return adapter;
+}
+
+function createPgExecutor(queryable, pool, txDepth = 0) {
+  return {
+    engine: 'postgresql',
+    pool,
+    _client: txDepth > 0 ? queryable : null,
+    _txDepth: txDepth,
+    async get(sql, params = []) {
+      const pgSql = translateSqlForPg(sql);
+      const res = await queryable.query(pgSql, normalizePgParams(params));
+      return res.rows[0];
+    },
+    async all(sql, params = []) {
+      const pgSql = translateSqlForPg(sql);
+      const res = await queryable.query(pgSql, normalizePgParams(params));
+      return res.rows;
+    },
+    async run(sql, params = []) {
+      const pgSql = translateSqlForPg(sql, { returningId: true });
+      const res = await queryable.query(pgSql, normalizePgParams(params));
+      return {
+        lastInsertRowid: res.rows?.[0]?.id !== undefined ? Number(res.rows[0].id) : null,
+        changes: Number(res.rowCount ?? 0),
+      };
+    },
+    async exec(sql) {
+      await queryable.query(sql);
+    },
+    async close() {
+      if (txDepth === 0 && pool) {
+        await pool.end();
+      }
+    },
+  };
+}
+
+export async function runInTransaction(db, fn) {
+  if (db.engine === 'postgresql') {
+    if (db._txDepth > 0 && db._client) {
+      const sp = `sp_${++savepointSeq}`;
+      await db._client.query(`SAVEPOINT ${sp}`);
+      try {
+        const result = await fn(db);
+        await db._client.query(`RELEASE SAVEPOINT ${sp}`);
+        return result;
+      } catch (err) {
+        try {
+          await db._client.query(`ROLLBACK TO SAVEPOINT ${sp}`);
+        } catch {
+          // Ignore rollback failure
+        }
+        throw err;
+      }
+    }
+
+    const client = await db.pool.connect();
+    const tx = createPgExecutor(client, db.pool, 1);
+    try {
+      await client.query('BEGIN');
+      const result = await fn(tx);
+      await client.query('COMMIT');
+      return result;
+    } catch (err) {
+      try {
+        await client.query('ROLLBACK');
+      } catch {
+        // Already rolled back
+      }
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
+  // SQLite path (supports nested savepoints cleanly too)
+  if (db._txDepth > 0) {
+    const sp = `sp_${++savepointSeq}`;
+    db.raw.exec(`SAVEPOINT ${sp}`);
+    try {
+      const result = await fn(db);
+      db.raw.exec(`RELEASE SAVEPOINT ${sp}`);
+      return result;
+    } catch (err) {
+      try {
+        db.raw.exec(`ROLLBACK TO SAVEPOINT ${sp}`);
+      } catch {
+        // Ignore
+      }
+      throw err;
+    }
+  }
+
+  db._txDepth = 1;
+  db.raw.exec('BEGIN IMMEDIATE');
+  try {
+    const result = await fn(db);
+    db.raw.exec('COMMIT');
+    return result;
+  } catch (err) {
+    try {
+      db.raw.exec('ROLLBACK');
+    } catch {
+      // Already rolled back
+    }
+    throw err;
+  } finally {
+    db._txDepth = 0;
+  }
+}
+
+// ============================================================================
+// Database Seeding (Engine-Agnostic)
+// ============================================================================
+
+export async function seedDatabase(db, config) {
+  await runInTransaction(db, async (tx) => {
+    // 1. Modules
+    for (const m of SEED_MODULES) {
+      await tx.run(
+        `INSERT OR IGNORE INTO modulos (codigo, nombre, descripcion, ruta, icono, orden)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+        [m.codigo, m.nombre, m.descripcion, m.ruta, m.icono, m.orden],
+      );
+    }
+
+    // 2. Profiles & profile_modules
+    for (const p of SEED_PROFILES) {
+      await tx.run(
+        `INSERT OR IGNORE INTO perfiles (codigo, nombre, descripcion, es_sistema)
+         VALUES (?, ?, ?, ?)`,
+        [p.codigo, p.nombre, p.descripcion, p.es_sistema],
+      );
+      const profileRow = await tx.get('SELECT id FROM perfiles WHERE codigo = ?', [p.codigo]);
+      const countRow = profileRow
+        ? await tx.get('SELECT COUNT(*) AS c FROM perfil_modulos WHERE perfil_id = ?', [profileRow.id])
+        : null;
+      if (profileRow && Number(countRow?.c || 0) === 0) {
+        for (const modCode of p.modulos) {
+          const modRow = await tx.get('SELECT id FROM modulos WHERE codigo = ?', [modCode]);
+          if (modRow) {
+            await tx.run(
+              'INSERT OR IGNORE INTO perfil_modulos (perfil_id, modulo_id) VALUES (?, ?)',
+              [profileRow.id, modRow.id],
+            );
+          }
+        }
+      }
+    }
+
+    // 3. Initial Admin user (seeded ONLY when usuarios table is empty)
+    const userCount = Number((await tx.get('SELECT COUNT(*) AS c FROM usuarios'))?.c || 0);
+    if (userCount === 0) {
+      const adminProfile = await tx.get('SELECT id FROM perfiles WHERE codigo = ?', ['admin']);
+      await tx.run(
+        `INSERT INTO usuarios (nombre, email, whatsapp, password_hash, perfil_id, email_verificado, activo)
+         VALUES (?, ?, ?, ?, ?, TRUE, TRUE)`,
+        [
+          config.adminSeed.name,
+          config.adminSeed.email,
+          '+54 9 11 4567-8900',
+          hashPassword(config.adminSeed.password),
+          adminProfile.id,
+        ],
+      );
+    }
+
+    // 4. Master table: Categories
+    for (const c of SEED_CATEGORIES) {
+      await tx.run(
+        `INSERT OR IGNORE INTO categorias (codigo, nombre, descripcion)
+         VALUES (?, ?, ?)`,
+        [c.codigo, c.nombre, c.descripcion],
+      );
+    }
+
+    // 5. Master table: Products & Variants (only if productos is empty)
+    const prodCount = Number((await tx.get('SELECT COUNT(*) AS c FROM productos'))?.c || 0);
+    if (prodCount === 0) {
+      for (const p of SEED_PRODUCTS) {
+        const cat = await tx.get('SELECT id FROM categorias WHERE codigo = ?', [p.categoria]);
+        const res = await tx.run(
+          `INSERT INTO productos (codigo, nombre, categoria_id, detalle, spec, precio_base, badge, imagen, alt)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [p.codigo, p.nombre, cat.id, p.detalle, p.spec, p.precioBase, p.badge, p.imagen, p.alt],
+        );
+        const prodId = Number(res.lastInsertRowid);
+        for (const v of p.variantes) {
+          await tx.run(
+            `INSERT INTO producto_variantes (producto_id, codigo, label, extra_price, stock)
+             VALUES (?, ?, ?, ?, ?)`,
+            [prodId, v.codigo, v.label, v.extraPrice, v.stock],
+          );
+        }
+      }
+    }
+
+    // 6. Master table: Payment methods
+    for (const pm of SEED_PAYMENT_METHODS) {
+      await tx.run(
+        `INSERT OR IGNORE INTO metodos_pago (codigo, nombre, descripcion, descuento_pct)
+         VALUES (?, ?, ?, ?)`,
+        [pm.codigo, pm.nombre, pm.descripcion, pm.descuento_pct],
+      );
+    }
+
+    // 7. Master table: Order statuses
+    for (const st of SEED_ORDER_STATUSES) {
+      await tx.run(
+        `INSERT OR IGNORE INTO estados_pedido (codigo, nombre, color, orden, es_final)
+         VALUES (?, ?, ?, ?, ?)`,
+        [st.codigo, st.nombre, st.color, st.orden, st.es_final],
+      );
+    }
+  });
+}
+
+// ============================================================================
+// Database Factory & Shared Pool Cache
+// ============================================================================
+
+export async function createDatabase(databasePath, envOverrides = {}) {
+  const config = getEnvConfig(envOverrides);
+  const resolvedPath =
+    databasePath === ':memory:'
+      ? ':memory:'
+      : path.resolve(process.cwd(), databasePath || config.databasePath);
+
+  if (resolvedPath !== ':memory:') {
+    fs.mkdirSync(path.dirname(resolvedPath), { recursive: true });
+  }
+
+  const rawDb = new DatabaseSync(resolvedPath);
+  rawDb.exec('PRAGMA foreign_keys = ON;');
+  if (resolvedPath !== ':memory:') {
+    rawDb.exec('PRAGMA journal_mode = WAL;');
+    rawDb.exec('PRAGMA busy_timeout = 5000;');
+  }
+  rawDb.exec(SQLITE_SCHEMA_SQL);
+
+  const db = wrapSqliteDb(rawDb);
+  await seedDatabase(db, config);
+  return db;
+}
+
+export async function createPostgresDatabase(databaseUrl, envOverrides = {}) {
+  const config = getEnvConfig(envOverrides);
+  const url = (databaseUrl || config.databaseUrl || '').trim();
+  if (!url) {
+    throw new Error('DATABASE_URL no está configurado para PostgreSQL.');
+  }
+
+  const needsCloudSsl =
+    config.databaseSsl ||
+    /supabase\.(co|com)|neon\.tech|sslmode=require/i.test(url);
+
+  const pool = new pg.Pool({
+    connectionString: url,
+    ssl: needsCloudSsl ? { rejectUnauthorized: false } : false,
+    max: needsCloudSsl ? 10 : 15,
+    idleTimeoutMillis: 30000,
+    connectionTimeoutMillis: 15000,
+  });
+
+  const db = createPgExecutor(pool, pool, 0);
+  try {
+    await db.exec(POSTGRES_SCHEMA_SQL);
+    await seedDatabase(db, config);
+    return db;
+  } catch (err) {
+    await pool.end().catch(() => {});
+    throw err;
+  }
+}
+
+const sharedPromises = new Map();
+
+export function getSharedDatabase(envOverrides = {}) {
+  const config = getEnvConfig(envOverrides);
+  const usePostgres = Boolean(config.databaseUrl);
+  const key = usePostgres
+    ? `pg:${config.databaseUrl}:${config.databaseSsl}`
+    : `sqlite:${path.resolve(process.cwd(), config.databasePath)}`;
+
+  if (!sharedPromises.has(key)) {
+    const initPromise = usePostgres
+      ? createPostgresDatabase(config.databaseUrl, envOverrides)
+      : createDatabase(config.databasePath, envOverrides);
+
+    sharedPromises.set(
+      key,
+      initPromise.catch((err) => {
+        sharedPromises.delete(key);
+        throw err;
+      }),
+    );
+  }
+
+  return sharedPromises.get(key);
+}

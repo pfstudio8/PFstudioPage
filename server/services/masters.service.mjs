@@ -1,0 +1,499 @@
+import { runInTransaction } from '../db.mjs';
+import {
+  optionalString,
+  requireString,
+  validateCodeFormat,
+  validateHexColor,
+  validateNumberRange,
+  ValidationError,
+} from '../validation.mjs';
+
+// ============================================================================
+// Categorías
+// ============================================================================
+
+export async function listCategories(db, { onlyActive = false } = {}) {
+  const clause = onlyActive ? 'WHERE c.activo = TRUE AND c.deleted_at IS NULL' : '';
+  const rows = await db.all(
+    `SELECT c.id, c.codigo, c.nombre, c.descripcion, c.activo, c.deleted_at,
+            (SELECT COUNT(*) FROM productos p WHERE p.categoria_id = c.id AND p.activo = TRUE) AS productos_count
+     FROM categorias c
+     ${clause}
+     ORDER BY c.activo DESC, c.id ASC`,
+  );
+  return rows.map((r) => ({
+    id: r.id,
+    codigo: r.codigo,
+    nombre: r.nombre,
+    descripcion: r.descripcion,
+    activo: Boolean(r.activo) && !r.deleted_at,
+    deletedAt: r.deleted_at,
+    productosCount: Number(r.productos_count || 0),
+  }));
+}
+
+export async function createCategory(db, payload) {
+  const codigo = validateCodeFormat(payload?.codigo, 'Código de categoría', 'codigo');
+  const nombre = requireString(payload?.nombre, 'Nombre de categoría', { min: 2, max: 120, field: 'nombre' });
+  const descripcion = optionalString(payload?.descripcion, 'Descripción', { max: 300 }) || '';
+
+  if (await db.get('SELECT id FROM categorias WHERE lower(codigo) = ?', [codigo])) {
+    throw new ValidationError('Ya existe una categoría con ese código.', 409, 'codigo');
+  }
+  if (await db.get('SELECT id FROM categorias WHERE lower(nombre) = ?', [nombre.toLowerCase()])) {
+    throw new ValidationError('Ya existe una categoría con ese nombre.', 409, 'nombre');
+  }
+
+  const info = await db.run(
+    'INSERT INTO categorias (codigo, nombre, descripcion, activo) VALUES (?, ?, ?, TRUE)',
+    [codigo, nombre, descripcion],
+  );
+
+  return (await listCategories(db)).find((c) => c.id === Number(info.lastInsertRowid));
+}
+
+export async function updateCategory(db, categoryId, payload) {
+  const id = validateNumberRange(categoryId, 'ID de categoría', { min: 1, integer: true });
+  const existing = await db.get('SELECT * FROM categorias WHERE id = ?', [id]);
+  if (!existing) throw new ValidationError('Categoría no encontrada.', 404);
+
+  const nombre = requireString(payload?.nombre, 'Nombre de categoría', { min: 2, max: 120, field: 'nombre' });
+  const descripcion = optionalString(payload?.descripcion, 'Descripción', { max: 300 }) || '';
+
+  if (await db.get('SELECT id FROM categorias WHERE lower(nombre) = ? AND id != ?', [nombre.toLowerCase(), id])) {
+    throw new ValidationError('Ya existe otra categoría con ese nombre.', 409, 'nombre');
+  }
+
+  await db.run(
+    "UPDATE categorias SET nombre = ?, descripcion = ?, updated_at = datetime('now') WHERE id = ?",
+    [nombre, descripcion, id],
+  );
+
+  return (await listCategories(db)).find((c) => c.id === id);
+}
+
+export async function toggleCategoryActive(db, categoryId, active) {
+  const id = validateNumberRange(categoryId, 'ID de categoría', { min: 1, integer: true });
+  const existing = await db.get('SELECT * FROM categorias WHERE id = ?', [id]);
+  if (!existing) throw new ValidationError('Categoría no encontrada.', 404);
+
+  if (!active) {
+    const activeProdsRow = await db.get(
+      'SELECT COUNT(*) AS c FROM productos WHERE categoria_id = ? AND activo = TRUE AND deleted_at IS NULL',
+      [id],
+    );
+    const activeProds = Number(activeProdsRow?.c || 0);
+    if (activeProds > 0) {
+      throw new ValidationError(
+        `No se puede dar de baja la categoría porque tiene ${activeProds} producto(s) activo(s).`,
+        409,
+      );
+    }
+    await db.run(
+      "UPDATE categorias SET activo = FALSE, deleted_at = datetime('now'), updated_at = datetime('now') WHERE id = ?",
+      [id],
+    );
+  } else {
+    await db.run(
+      "UPDATE categorias SET activo = TRUE, deleted_at = NULL, updated_at = datetime('now') WHERE id = ?",
+      [id],
+    );
+  }
+
+  return (await listCategories(db)).find((c) => c.id === id);
+}
+
+// ============================================================================
+// Productos y Variantes
+// ============================================================================
+
+export async function listProducts(db, { onlyActive = false } = {}) {
+  const clause = onlyActive ? 'WHERE p.activo = TRUE AND p.deleted_at IS NULL AND c.activo = TRUE' : '';
+  const products = await db.all(
+    `SELECT p.id, p.codigo, p.nombre, p.categoria_id, c.codigo AS categoria_codigo, c.nombre AS categoria_nombre,
+            p.detalle, p.spec, p.precio_base, p.badge, p.imagen, p.alt, p.activo, p.deleted_at
+     FROM productos p
+     INNER JOIN categorias c ON c.id = p.categoria_id
+     ${clause}
+     ORDER BY p.activo DESC, p.id ASC`,
+  );
+
+  const variants = await db.all(
+    `SELECT id, producto_id, codigo, label, extra_price, stock, activo
+     FROM producto_variantes
+     ORDER BY id ASC`,
+  );
+
+  const byProd = new Map();
+  for (const v of variants) {
+    if (onlyActive && !v.activo) continue;
+    if (!byProd.has(v.producto_id)) byProd.set(v.producto_id, []);
+    byProd.get(v.producto_id).push({
+      id: v.id,
+      codigo: v.codigo,
+      label: v.label,
+      extraPrice: Number(v.extra_price),
+      stock: Number(v.stock),
+      activo: Boolean(v.activo),
+    });
+  }
+
+  return products.map((p) => ({
+    id: p.id,
+    codigo: p.codigo,
+    nombre: p.nombre,
+    categoriaId: p.categoria_id,
+    categoriaCodigo: p.categoria_codigo,
+    categoriaNombre: p.categoria_nombre,
+    detalle: p.detalle,
+    spec: p.spec,
+    precioBase: Number(p.precio_base),
+    badge: p.badge,
+    imagen: p.imagen,
+    alt: p.alt,
+    activo: Boolean(p.activo) && !p.deleted_at,
+    deletedAt: p.deleted_at,
+    variantes: byProd.get(p.id) || [],
+  }));
+}
+
+export async function createProduct(db, payload) {
+  const codigo = validateCodeFormat(payload?.codigo, 'Código del producto', 'codigo');
+  const nombre = requireString(payload?.nombre, 'Nombre del producto', { min: 2, max: 160, field: 'nombre' });
+  const categoriaId = validateNumberRange(payload?.categoriaId, 'Categoría', { min: 1, integer: true, field: 'categoriaId' });
+  const precioBase = validateNumberRange(payload?.precioBase, 'Precio base', { min: 0, max: 50000000, field: 'precioBase' });
+  const detalle = optionalString(payload?.detalle, 'Detalle', { max: 400 }) || '';
+  const spec = optionalString(payload?.spec, 'Especificación', { max: 160 }) || '';
+  const badge = optionalString(payload?.badge, 'Etiqueta', { max: 60 });
+  const imagen = optionalString(payload?.imagen, 'Imagen', { max: 300 }) || '/images/product-taza.jpg';
+  const alt = optionalString(payload?.alt, 'Texto alternativo', { max: 240 }) || nombre;
+
+  if (await db.get('SELECT id FROM productos WHERE lower(codigo) = ?', [codigo])) {
+    throw new ValidationError('Ya existe un producto con ese código.', 409, 'codigo');
+  }
+  if (await db.get('SELECT id FROM productos WHERE lower(nombre) = ?', [nombre.toLowerCase()])) {
+    throw new ValidationError('Ya existe un producto con ese nombre.', 409, 'nombre');
+  }
+  const cat = await db.get('SELECT id, activo FROM categorias WHERE id = ?', [categoriaId]);
+  if (!cat || !cat.activo) {
+    throw new ValidationError('La categoría seleccionada no existe o está inactiva.', 400, 'categoriaId');
+  }
+
+  const rawVariants =
+    Array.isArray(payload?.variantes) && payload.variantes.length > 0
+      ? payload.variantes
+      : [{ codigo: 'estandar', label: 'Estándar', extraPrice: 0, stock: Number(payload?.stockInicial ?? 10) }];
+
+  const validatedVariants = [];
+  const seenCodes = new Set();
+  for (const v of rawVariants) {
+    const vCode = validateCodeFormat(v.codigo, 'Código de variante', 'variantes');
+    if (seenCodes.has(vCode)) {
+      throw new ValidationError(`Código de variante duplicado: "${vCode}".`, 400, 'variantes');
+    }
+    seenCodes.add(vCode);
+    validatedVariants.push({
+      codigo: vCode,
+      label: requireString(v.label, 'Nombre de variante', { min: 1, max: 120, field: 'variantes' }),
+      extraPrice: validateNumberRange(v.extraPrice ?? 0, 'Recargo de variante', { min: 0, max: 50000000 }),
+      stock: validateNumberRange(v.stock ?? 0, 'Stock de variante', { min: 0, max: 1000000, integer: true }),
+    });
+  }
+
+  const productId = await runInTransaction(db, async (tx) => {
+    const info = await tx.run(
+      `INSERT INTO productos (codigo, nombre, categoria_id, detalle, spec, precio_base, badge, imagen, alt, activo)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, TRUE)`,
+      [codigo, nombre, categoriaId, detalle, spec, precioBase, badge, imagen, alt],
+    );
+
+    const newId = Number(info.lastInsertRowid);
+    for (const v of validatedVariants) {
+      await tx.run(
+        `INSERT INTO producto_variantes (producto_id, codigo, label, extra_price, stock, activo)
+         VALUES (?, ?, ?, ?, ?, TRUE)`,
+        [newId, v.codigo, v.label, v.extraPrice, v.stock],
+      );
+    }
+    return newId;
+  });
+
+  return (await listProducts(db)).find((p) => p.id === productId);
+}
+
+export async function updateProduct(db, productId, payload) {
+  const id = validateNumberRange(productId, 'ID de producto', { min: 1, integer: true });
+  const existing = await db.get('SELECT * FROM productos WHERE id = ?', [id]);
+  if (!existing) throw new ValidationError('Producto no encontrado.', 404);
+
+  const nombre = requireString(payload?.nombre, 'Nombre del producto', { min: 2, max: 160, field: 'nombre' });
+  const categoriaId = validateNumberRange(payload?.categoriaId, 'Categoría', { min: 1, integer: true, field: 'categoriaId' });
+  const precioBase = validateNumberRange(payload?.precioBase, 'Precio base', { min: 0, max: 50000000, field: 'precioBase' });
+  const detalle = optionalString(payload?.detalle, 'Detalle', { max: 400 }) ?? existing.detalle;
+  const spec = optionalString(payload?.spec, 'Especificación', { max: 160 }) ?? existing.spec;
+  const badge = payload?.badge === undefined ? existing.badge : optionalString(payload.badge, 'Etiqueta', { max: 60 });
+
+  if (await db.get('SELECT id FROM productos WHERE lower(nombre) = ? AND id != ?', [nombre.toLowerCase(), id])) {
+    throw new ValidationError('Ya existe otro producto con ese nombre.', 409, 'nombre');
+  }
+  const cat = await db.get('SELECT id, activo FROM categorias WHERE id = ?', [categoriaId]);
+  if (!cat || !cat.activo) {
+    throw new ValidationError('La categoría seleccionada no existe o está inactiva.', 400, 'categoriaId');
+  }
+
+  await runInTransaction(db, async (tx) => {
+    await tx.run(
+      `UPDATE productos
+       SET nombre = ?, categoria_id = ?, precio_base = ?, detalle = ?, spec = ?, badge = ?, updated_at = datetime('now')
+       WHERE id = ?`,
+      [nombre, categoriaId, precioBase, detalle, spec, badge, id],
+    );
+
+    if (Array.isArray(payload?.variantes)) {
+      for (const v of payload.variantes) {
+        if (v.id) {
+          const vId = validateNumberRange(v.id, 'ID de variante', { min: 1, integer: true });
+          const label = requireString(v.label, 'Nombre de variante', { min: 1, max: 120 });
+          const extraPrice = validateNumberRange(v.extraPrice ?? 0, 'Recargo de variante', { min: 0, max: 50000000 });
+          const stock = validateNumberRange(v.stock ?? 0, 'Stock', { min: 0, max: 1000000, integer: true });
+          await tx.run(
+            'UPDATE producto_variantes SET label = ?, extra_price = ?, stock = ? WHERE id = ? AND producto_id = ?',
+            [label, extraPrice, stock, vId, id],
+          );
+        } else {
+          const vCode = validateCodeFormat(v.codigo, 'Código de variante');
+          const label = requireString(v.label, 'Nombre de variante', { min: 1, max: 120 });
+          const extraPrice = validateNumberRange(v.extraPrice ?? 0, 'Recargo de variante', { min: 0, max: 50000000 });
+          const stock = validateNumberRange(v.stock ?? 0, 'Stock', { min: 0, max: 1000000, integer: true });
+          const dupVar = await tx.get(
+            'SELECT id FROM producto_variantes WHERE producto_id = ? AND lower(codigo) = ?',
+            [id, vCode],
+          );
+          if (dupVar) {
+            throw new ValidationError(`Ya existe una variante con código "${vCode}" en este producto.`, 409);
+          }
+          await tx.run(
+            'INSERT INTO producto_variantes (producto_id, codigo, label, extra_price, stock, activo) VALUES (?, ?, ?, ?, ?, TRUE)',
+            [id, vCode, label, extraPrice, stock],
+          );
+        }
+      }
+    }
+  });
+
+  return (await listProducts(db)).find((p) => p.id === id);
+}
+
+export async function toggleProductActive(db, productId, active) {
+  const id = validateNumberRange(productId, 'ID de producto', { min: 1, integer: true });
+  const existing = await db.get('SELECT * FROM productos WHERE id = ?', [id]);
+  if (!existing) throw new ValidationError('Producto no encontrado.', 404);
+
+  if (!active) {
+    await db.run(
+      "UPDATE productos SET activo = FALSE, deleted_at = datetime('now'), updated_at = datetime('now') WHERE id = ?",
+      [id],
+    );
+  } else {
+    const cat = await db.get('SELECT id, activo, deleted_at FROM categorias WHERE id = ?', [
+      existing.categoria_id,
+    ]);
+    if (!cat || !cat.activo || cat.deleted_at) {
+      throw new ValidationError(
+        'No se puede reactivar el producto porque su categoría está dada de baja. Reactivá la categoría primero.',
+        409,
+      );
+    }
+    await db.run(
+      "UPDATE productos SET activo = TRUE, deleted_at = NULL, updated_at = datetime('now') WHERE id = ?",
+      [id],
+    );
+  }
+  return (await listProducts(db)).find((p) => p.id === id);
+}
+
+// ============================================================================
+// Métodos de Pago
+// ============================================================================
+
+export async function listPaymentMethods(db, { onlyActive = false } = {}) {
+  const clause = onlyActive ? 'WHERE activo = TRUE AND deleted_at IS NULL' : '';
+  const rows = await db.all(
+    `SELECT id, codigo, nombre, descripcion, descuento_pct, activo, deleted_at
+     FROM metodos_pago
+     ${clause}
+     ORDER BY activo DESC, id ASC`,
+  );
+  return rows.map((r) => ({
+    id: r.id,
+    codigo: r.codigo,
+    nombre: r.nombre,
+    descripcion: r.descripcion,
+    descuentoPct: Number(r.descuento_pct),
+    activo: Boolean(r.activo) && !r.deleted_at,
+    deletedAt: r.deleted_at,
+  }));
+}
+
+export async function createPaymentMethod(db, payload) {
+  const codigo = validateCodeFormat(payload?.codigo, 'Código del método de pago', 'codigo');
+  const nombre = requireString(payload?.nombre, 'Nombre del método de pago', { min: 2, max: 120, field: 'nombre' });
+  const descripcion = optionalString(payload?.descripcion, 'Descripción', { max: 300 }) || '';
+  const descuentoPct = validateNumberRange(payload?.descuentoPct ?? 0, 'Descuento (%)', {
+    min: 0,
+    max: 100,
+    field: 'descuentoPct',
+  });
+
+  if (await db.get('SELECT id FROM metodos_pago WHERE lower(codigo) = ?', [codigo])) {
+    throw new ValidationError('Ya existe un método de pago con ese código.', 409, 'codigo');
+  }
+  if (await db.get('SELECT id FROM metodos_pago WHERE lower(nombre) = ?', [nombre.toLowerCase()])) {
+    throw new ValidationError('Ya existe un método de pago con ese nombre.', 409, 'nombre');
+  }
+
+  const info = await db.run(
+    'INSERT INTO metodos_pago (codigo, nombre, descripcion, descuento_pct, activo) VALUES (?, ?, ?, ?, TRUE)',
+    [codigo, nombre, descripcion, descuentoPct],
+  );
+
+  return (await listPaymentMethods(db)).find((m) => m.id === Number(info.lastInsertRowid));
+}
+
+export async function updatePaymentMethod(db, methodId, payload) {
+  const id = validateNumberRange(methodId, 'ID de método de pago', { min: 1, integer: true });
+  const existing = await db.get('SELECT * FROM metodos_pago WHERE id = ?', [id]);
+  if (!existing) throw new ValidationError('Método de pago no encontrado.', 404);
+
+  const nombre = requireString(payload?.nombre, 'Nombre del método de pago', { min: 2, max: 120, field: 'nombre' });
+  const descripcion = optionalString(payload?.descripcion, 'Descripción', { max: 300 }) || '';
+  const descuentoPct = validateNumberRange(payload?.descuentoPct ?? 0, 'Descuento (%)', {
+    min: 0,
+    max: 100,
+    field: 'descuentoPct',
+  });
+
+  if (await db.get('SELECT id FROM metodos_pago WHERE lower(nombre) = ? AND id != ?', [nombre.toLowerCase(), id])) {
+    throw new ValidationError('Ya existe otro método de pago con ese nombre.', 409, 'nombre');
+  }
+
+  await db.run(
+    "UPDATE metodos_pago SET nombre = ?, descripcion = ?, descuento_pct = ?, updated_at = datetime('now') WHERE id = ?",
+    [nombre, descripcion, descuentoPct, id],
+  );
+
+  return (await listPaymentMethods(db)).find((m) => m.id === id);
+}
+
+export async function togglePaymentMethodActive(db, methodId, active) {
+  const id = validateNumberRange(methodId, 'ID de método de pago', { min: 1, integer: true });
+  const existing = await db.get('SELECT * FROM metodos_pago WHERE id = ?', [id]);
+  if (!existing) throw new ValidationError('Método de pago no encontrado.', 404);
+
+  if (!active) {
+    await db.run(
+      "UPDATE metodos_pago SET activo = FALSE, deleted_at = datetime('now'), updated_at = datetime('now') WHERE id = ?",
+      [id],
+    );
+  } else {
+    await db.run(
+      "UPDATE metodos_pago SET activo = TRUE, deleted_at = NULL, updated_at = datetime('now') WHERE id = ?",
+      [id],
+    );
+  }
+  return (await listPaymentMethods(db)).find((m) => m.id === id);
+}
+
+// ============================================================================
+// Estados de Pedido
+// ============================================================================
+
+export async function listOrderStatuses(db, { onlyActive = false } = {}) {
+  const clause = onlyActive ? 'WHERE activo = TRUE AND deleted_at IS NULL' : '';
+  const rows = await db.all(
+    `SELECT id, codigo, nombre, color, orden, es_final, activo, deleted_at
+     FROM estados_pedido
+     ${clause}
+     ORDER BY orden ASC, id ASC`,
+  );
+  return rows.map((r) => ({
+    id: r.id,
+    codigo: r.codigo,
+    nombre: r.nombre,
+    color: r.color,
+    orden: r.orden,
+    esFinal: Boolean(r.es_final),
+    activo: Boolean(r.activo) && !r.deleted_at,
+    deletedAt: r.deleted_at,
+  }));
+}
+
+export async function createOrderStatus(db, payload) {
+  const codigo = validateCodeFormat(payload?.codigo, 'Código del estado', 'codigo');
+  const nombre = requireString(payload?.nombre, 'Nombre del estado', { min: 2, max: 120, field: 'nombre' });
+  const color = validateHexColor(payload?.color || '#4F5567', 'Color', 'color');
+  const orden = validateNumberRange(payload?.orden ?? 10, 'Orden', { min: 0, max: 999, integer: true, field: 'orden' });
+  const esFinal = Boolean(payload?.esFinal);
+
+  if (await db.get('SELECT id FROM estados_pedido WHERE lower(codigo) = ?', [codigo])) {
+    throw new ValidationError('Ya existe un estado con ese código.', 409, 'codigo');
+  }
+  if (await db.get('SELECT id FROM estados_pedido WHERE lower(nombre) = ?', [nombre.toLowerCase()])) {
+    throw new ValidationError('Ya existe un estado con ese nombre.', 409, 'nombre');
+  }
+
+  const info = await db.run(
+    'INSERT INTO estados_pedido (codigo, nombre, color, orden, es_final, activo) VALUES (?, ?, ?, ?, ?, TRUE)',
+    [codigo, nombre, color, orden, esFinal],
+  );
+
+  return (await listOrderStatuses(db)).find((s) => s.id === Number(info.lastInsertRowid));
+}
+
+export async function updateOrderStatus(db, statusId, payload) {
+  const id = validateNumberRange(statusId, 'ID de estado', { min: 1, integer: true });
+  const existing = await db.get('SELECT * FROM estados_pedido WHERE id = ?', [id]);
+  if (!existing) throw new ValidationError('Estado de pedido no encontrado.', 404);
+
+  const nombre = requireString(payload?.nombre, 'Nombre del estado', { min: 2, max: 120, field: 'nombre' });
+  const color = validateHexColor(payload?.color || existing.color, 'Color', 'color');
+  const orden = validateNumberRange(payload?.orden ?? existing.orden, 'Orden', { min: 0, max: 999, integer: true });
+  const esFinal = payload?.esFinal === undefined ? Boolean(existing.es_final) : Boolean(payload.esFinal);
+
+  if (await db.get('SELECT id FROM estados_pedido WHERE lower(nombre) = ? AND id != ?', [nombre.toLowerCase(), id])) {
+    throw new ValidationError('Ya existe otro estado con ese nombre.', 409, 'nombre');
+  }
+
+  await db.run(
+    "UPDATE estados_pedido SET nombre = ?, color = ?, orden = ?, es_final = ?, updated_at = datetime('now') WHERE id = ?",
+    [nombre, color, orden, esFinal, id],
+  );
+
+  return (await listOrderStatuses(db)).find((s) => s.id === id);
+}
+
+export async function toggleOrderStatusActive(db, statusId, active) {
+  const id = validateNumberRange(statusId, 'ID de estado', { min: 1, integer: true });
+  const existing = await db.get('SELECT * FROM estados_pedido WHERE id = ?', [id]);
+  if (!existing) throw new ValidationError('Estado de pedido no encontrado.', 404);
+
+  if (!active && (existing.codigo === 'pendiente' || existing.codigo === 'revertido')) {
+    throw new ValidationError(
+      'Los estados base "Pendiente" y "Revertido" son requeridos por el sistema transaccional.',
+      409,
+    );
+  }
+
+  if (!active) {
+    await db.run(
+      "UPDATE estados_pedido SET activo = FALSE, deleted_at = datetime('now'), updated_at = datetime('now') WHERE id = ?",
+      [id],
+    );
+  } else {
+    await db.run(
+      "UPDATE estados_pedido SET activo = TRUE, deleted_at = NULL, updated_at = datetime('now') WHERE id = ?",
+      [id],
+    );
+  }
+  return (await listOrderStatuses(db)).find((s) => s.id === id);
+}

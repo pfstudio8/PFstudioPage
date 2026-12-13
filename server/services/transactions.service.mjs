@@ -1,0 +1,595 @@
+import crypto from 'node:crypto';
+import { runInTransaction } from '../db.mjs';
+import {
+  optionalString,
+  requireString,
+  validateEmailAddress,
+  validateNumberRange,
+  validateOptionalPhone,
+  ValidationError,
+} from '../validation.mjs';
+
+function computeWholesaleDiscountPct(totalQty) {
+  if (totalQty >= 100) return 30;
+  if (totalQty >= 30) return 25;
+  if (totalQty >= 10) return 15;
+  return 0;
+}
+
+function generateOrderNumber() {
+  const now = new Date();
+  const ymd = now.toISOString().slice(0, 10).replace(/-/g, '');
+  const rand = crypto.randomBytes(4).toString('hex').toUpperCase();
+  return `PF-${ymd}-${rand}`;
+}
+
+export async function getTransactionById(db, orderId) {
+  const row = await db.get(
+    `SELECT p.*, mp.nombre AS metodo_pago_nombre, mp.codigo AS metodo_pago_codigo,
+            ep.nombre AS estado_nombre, ep.codigo AS estado_codigo, ep.color AS estado_color,
+            u.nombre AS usuario_nombre, rev.nombre AS revertido_por_nombre
+     FROM pedidos p
+     INNER JOIN metodos_pago mp ON mp.id = p.metodo_pago_id
+     INNER JOIN estados_pedido ep ON ep.id = p.estado_id
+     LEFT JOIN usuarios u ON u.id = p.usuario_id
+     LEFT JOIN usuarios rev ON rev.id = p.revertido_por_usuario_id
+     WHERE p.id = ?`,
+    [orderId],
+  );
+
+  if (!row) return null;
+
+  const rawItems = await db.all(
+    `SELECT pi.id, pi.producto_id, pi.variante_id, pi.producto_nombre, pi.variante_label,
+            pi.cantidad, pi.precio_unitario, pi.subtotal, pv.stock AS stock_actual
+     FROM pedido_items pi
+     LEFT JOIN producto_variantes pv ON pv.id = pi.variante_id
+     WHERE pi.pedido_id = ?
+     ORDER BY pi.id ASC`,
+    [orderId],
+  );
+
+  const items = rawItems.map((i) => ({
+    id: i.id,
+    productoId: i.producto_id,
+    varianteId: i.variante_id,
+    productoNombre: i.producto_nombre,
+    varianteLabel: i.variante_label,
+    cantidad: i.cantidad,
+    precioUnitario: Number(i.precio_unitario),
+    subtotal: Number(i.subtotal),
+    stockActual: i.stock_actual !== null ? Number(i.stock_actual) : null,
+  }));
+
+  return {
+    id: row.id,
+    numeroPedido: row.numero_pedido,
+    usuarioId: row.usuario_id,
+    usuarioNombre: row.usuario_nombre,
+    clienteNombre: row.cliente_nombre,
+    clienteEmail: row.cliente_email,
+    clienteTelefono: row.cliente_telefono || '',
+    metodoPagoId: row.metodo_pago_id,
+    metodoPagoCodigo: row.metodo_pago_codigo,
+    metodoPagoNombre: row.metodo_pago_nombre,
+    estadoId: row.estado_id,
+    estadoCodigo: row.estado_codigo,
+    estadoNombre: row.estado_nombre,
+    estadoColor: row.estado_color,
+    designStatus: row.design_status,
+    nota: row.nota,
+    subtotal: Number(row.subtotal),
+    descuentoMayoristaPct: Number(row.descuento_mayorista_pct),
+    descuentoMayoristaMonto: Number(row.descuento_mayorista_monto),
+    descuentoPagoPct: Number(row.descuento_pago_pct),
+    descuentoPagoMonto: Number(row.descuento_pago_monto),
+    total: Number(row.total),
+    revertido: Boolean(row.revertido),
+    revertidoAt: row.revertido_at,
+    revertidoMotivo: row.revertido_motivo,
+    revertidoPorNombre: row.revertido_por_nombre,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    items,
+  };
+}
+
+export async function listTransactions(db, { onlyUserId = null, statusCode = '' } = {}) {
+  const where = [];
+  const params = [];
+
+  if (onlyUserId) {
+    where.push('p.usuario_id = ?');
+    params.push(onlyUserId);
+  }
+  if (statusCode && statusCode !== 'all') {
+    where.push('ep.codigo = ?');
+    params.push(statusCode);
+  }
+
+  const clause = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
+  const rows = await db.all(
+    `SELECT p.id
+     FROM pedidos p
+     INNER JOIN estados_pedido ep ON ep.id = p.estado_id
+     ${clause}
+     ORDER BY p.id DESC
+     LIMIT 100`,
+    params,
+  );
+
+  const results = [];
+  for (const r of rows) {
+    results.push(await getTransactionById(db, r.id));
+  }
+  return results;
+}
+
+export async function listTransactionLogs(db, limit = 40, { onlyUserId = null } = {}) {
+  const clause = onlyUserId ? 'WHERE (l.usuario_id = ? OR p.usuario_id = ?)' : '';
+  const params = onlyUserId ? [onlyUserId, onlyUserId, limit] : [limit];
+  const rows = await db.all(
+    `SELECT l.id, l.pedido_id, p.numero_pedido, l.usuario_id, u.nombre AS usuario_nombre,
+            l.accion, l.detalle, l.metadata_json, l.created_at
+     FROM transaccion_logs l
+     LEFT JOIN pedidos p ON p.id = l.pedido_id
+     LEFT JOIN usuarios u ON u.id = l.usuario_id
+     ${clause}
+     ORDER BY l.id DESC
+     LIMIT ?`,
+    params,
+  );
+  return rows.map((l) => ({
+    id: l.id,
+    pedidoId: l.pedido_id,
+    numeroPedido: l.numero_pedido,
+    usuarioId: l.usuario_id,
+    usuarioNombre: l.usuario_nombre,
+    accion: l.accion,
+    detalle: l.detalle,
+    metadata:
+      l.metadata_json == null
+        ? null
+        : typeof l.metadata_json === 'string'
+          ? JSON.parse(l.metadata_json)
+          : l.metadata_json,
+    createdAt: l.created_at,
+  }));
+}
+
+export async function createOrderTransaction(
+  db,
+  actorUser,
+  payload,
+  { allowSimulatedFailure = false } = {},
+) {
+  const clienteNombre = requireString(
+    payload?.clienteNombre ?? actorUser?.nombre,
+    'Nombre del cliente',
+    { min: 2, max: 120, field: 'clienteNombre' },
+  );
+  const clienteEmail = validateEmailAddress(
+    payload?.clienteEmail ?? actorUser?.email,
+    'clienteEmail',
+  );
+  const clienteTelefono = validateOptionalPhone(
+    payload?.clienteTelefono ?? actorUser?.whatsapp,
+    'clienteTelefono',
+  );
+  const metodoPagoId = validateNumberRange(payload?.metodoPagoId, 'Método de pago', {
+    min: 1,
+    integer: true,
+    field: 'metodoPagoId',
+  });
+  const designStatus = payload?.designStatus === 'need-help' ? 'need-help' : 'ready';
+  const nota = optionalString(payload?.nota, 'Nota del pedido', { max: 400 }) || '';
+  const simularFalloRollback = allowSimulatedFailure && Boolean(payload?.simularFalloRollback);
+
+  if (!Array.isArray(payload?.items) || payload.items.length === 0) {
+    throw new ValidationError('Debés agregar al menos un producto al pedido.', 400, 'items');
+  }
+
+  const normalizedItems = [];
+  const merged = new Map();
+  for (const rawItem of payload.items) {
+    const cantidad = validateNumberRange(rawItem?.cantidad, 'Cantidad', {
+      min: 1,
+      max: 999,
+      integer: true,
+      field: 'items',
+    });
+
+    let varianteId = rawItem?.varianteId ? Number(rawItem.varianteId) : null;
+    if (!varianteId && rawItem?.productCode && rawItem?.variantCode) {
+      const found = await db.get(
+        `SELECT pv.id
+         FROM producto_variantes pv
+         INNER JOIN productos p ON p.id = pv.producto_id
+         WHERE p.codigo = ? AND pv.codigo = ?`,
+        [String(rawItem.productCode), String(rawItem.variantCode)],
+      );
+      varianteId = found?.id ?? null;
+    }
+
+    if (!varianteId || !Number.isInteger(varianteId) || varianteId < 1) {
+      throw new ValidationError('Variante de producto inválida en el detalle del pedido.', 400, 'items');
+    }
+
+    merged.set(varianteId, (merged.get(varianteId) || 0) + cantidad);
+  }
+  for (const [varianteId, cantidad] of merged.entries()) {
+    normalizedItems.push({ varianteId, cantidad });
+  }
+
+  const paymentMethod = await db.get(
+    'SELECT id, nombre, descuento_pct, activo FROM metodos_pago WHERE id = ?',
+    [metodoPagoId],
+  );
+  if (!paymentMethod || !paymentMethod.activo) {
+    throw new ValidationError('El método de pago seleccionado no está disponible.', 400, 'metodoPagoId');
+  }
+
+  const initialStatus = await db.get(
+    "SELECT id FROM estados_pedido WHERE codigo = 'pendiente' AND activo = TRUE",
+  );
+  if (!initialStatus) {
+    throw new ValidationError('No existe el estado inicial "pendiente" en la tabla maestra.', 500);
+  }
+
+  const numeroPedido = generateOrderNumber();
+  const lockClause = db.engine === 'postgresql' ? ' FOR UPDATE OF pv' : '';
+
+  try {
+    const orderId = await runInTransaction(db, async (tx) => {
+      const headerInfo = await tx.run(
+        `INSERT INTO pedidos (
+           numero_pedido, usuario_id, cliente_nombre, cliente_email, cliente_telefono,
+           metodo_pago_id, estado_id, design_status, nota
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          numeroPedido,
+          actorUser?.id ?? null,
+          clienteNombre,
+          clienteEmail,
+          clienteTelefono,
+          paymentMethod.id,
+          initialStatus.id,
+          designStatus,
+          nota,
+        ],
+      );
+
+      const newOrderId = Number(headerInfo.lastInsertRowid);
+      let subtotal = 0;
+      let totalQty = 0;
+      const deductedSummary = [];
+
+      for (const item of normalizedItems) {
+        const variant = await tx.get(
+          `SELECT pv.id, pv.producto_id, pv.label, pv.extra_price, pv.stock, pv.activo AS var_activo,
+                  p.nombre AS producto_nombre, p.precio_base, p.activo AS prod_activo
+           FROM producto_variantes pv
+           INNER JOIN productos p ON p.id = pv.producto_id
+           WHERE pv.id = ?${lockClause}`,
+          [item.varianteId],
+        );
+
+        if (!variant || !variant.var_activo || !variant.prod_activo) {
+          throw new ValidationError(
+            `La variante #${item.varianteId} no existe o fue dada de baja. Transacción revertida (ROLLBACK).`,
+            400,
+          );
+        }
+
+        if (variant.stock < item.cantidad) {
+          throw new ValidationError(
+            `Stock insuficiente para "${variant.producto_nombre} (${variant.label})": disponibles ${variant.stock}, solicitados ${item.cantidad}. Se ejecutó ROLLBACK automático sin modificar el stock.`,
+            409,
+          );
+        }
+
+        const unitPrice = Number(variant.precio_base) + Number(variant.extra_price);
+        const lineSubtotal = unitPrice * item.cantidad;
+
+        await tx.run('UPDATE producto_variantes SET stock = stock - ? WHERE id = ?', [
+          item.cantidad,
+          variant.id,
+        ]);
+
+        await tx.run(
+          `INSERT INTO pedido_items (
+             pedido_id, producto_id, variante_id, producto_nombre, variante_label,
+             cantidad, precio_unitario, subtotal
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            newOrderId,
+            variant.producto_id,
+            variant.id,
+            variant.producto_nombre,
+            variant.label,
+            item.cantidad,
+            unitPrice,
+            lineSubtotal,
+          ],
+        );
+
+        subtotal += lineSubtotal;
+        totalQty += item.cantidad;
+        deductedSummary.push({
+          varianteId: variant.id,
+          producto: variant.producto_nombre,
+          variante: variant.label,
+          cantidad: item.cantidad,
+        });
+      }
+
+      if (simularFalloRollback) {
+        const engineLabel = db.engine === 'postgresql' ? 'PostgreSQL' : 'SQLite';
+        throw new ValidationError(
+          `Fallo simulado en el pedido ${numeroPedido}: se ejecutó ROLLBACK ${engineLabel} atómico. El pedido no fue guardado y el stock de todos los ítems permaneció intacto.`,
+          409,
+        );
+      }
+
+      const wholesalePct = computeWholesaleDiscountPct(totalQty);
+      const wholesaleMonto = Math.round((subtotal * wholesalePct) / 100);
+      const afterWholesale = subtotal - wholesaleMonto;
+      const payPct = Number(paymentMethod.descuento_pct || 0);
+      const payMonto = Math.round((afterWholesale * payPct) / 100);
+      const finalTotal = Math.max(0, afterWholesale - payMonto);
+
+      await tx.run(
+        `UPDATE pedidos
+         SET subtotal = ?, descuento_mayorista_pct = ?, descuento_mayorista_monto = ?,
+             descuento_pago_pct = ?, descuento_pago_monto = ?, total = ?, updated_at = datetime('now')
+         WHERE id = ?`,
+        [subtotal, wholesalePct, wholesaleMonto, payPct, payMonto, finalTotal, newOrderId],
+      );
+
+      await tx.run(
+        `INSERT INTO transaccion_logs (pedido_id, usuario_id, accion, detalle, metadata_json)
+         VALUES (?, ?, 'CREACION_COMMIT', ?, ?)`,
+        [
+          newOrderId,
+          actorUser?.id ?? null,
+          `Pedido ${numeroPedido} confirmado con ${totalQty} u. (Total $${finalTotal}). Stock descontado atómicamente.`,
+          JSON.stringify({ numeroPedido, totalQty, finalTotal, items: deductedSummary }),
+        ],
+      );
+
+      return newOrderId;
+    });
+
+    return getTransactionById(db, orderId);
+  } catch (err) {
+    try {
+      await db.run(
+        `INSERT INTO transaccion_logs (pedido_id, usuario_id, accion, detalle, metadata_json)
+         VALUES (NULL, ?, 'CREACION_ROLLBACK', ?, ?)`,
+        [
+          actorUser?.id ?? null,
+          `ROLLBACK automático al intentar crear ${numeroPedido}: ${err instanceof Error ? err.message : String(err)}`,
+          JSON.stringify({ numeroPedido, simulated: simularFalloRollback, items: normalizedItems }),
+        ],
+      );
+    } catch {
+      // Ignore audit log failure
+    }
+    throw err;
+  }
+}
+
+export async function updateOrderStatusTransaction(db, actorUser, orderIdRaw, estadoIdRaw) {
+  const orderId = validateNumberRange(orderIdRaw, 'ID de pedido', { min: 1, integer: true });
+  const estadoId = validateNumberRange(estadoIdRaw, 'Estado de pedido', { min: 1, integer: true, field: 'estadoId' });
+
+  const nextStatus = await db.get(
+    'SELECT id, codigo, nombre, activo FROM estados_pedido WHERE id = ?',
+    [estadoId],
+  );
+  if (!nextStatus || !nextStatus.activo) {
+    throw new ValidationError('El estado seleccionado no existe o está inactivo.', 400, 'estadoId');
+  }
+  if (nextStatus.codigo === 'revertido') {
+    throw new ValidationError(
+      'Para revertir un pedido y restaurar su stock, usá la acción "Revertir transacción (Rollback)".',
+      400,
+    );
+  }
+
+  await runInTransaction(db, async (tx) => {
+    const order = await tx.get('SELECT id, numero_pedido, estado_id, revertido FROM pedidos WHERE id = ?', [
+      orderId,
+    ]);
+    if (!order) throw new ValidationError('Pedido no encontrado.', 404);
+    if (order.revertido) {
+      throw new ValidationError('No se puede cambiar el estado de una transacción que ya fue revertida.', 409);
+    }
+
+    await tx.run("UPDATE pedidos SET estado_id = ?, updated_at = datetime('now') WHERE id = ?", [
+      nextStatus.id,
+      orderId,
+    ]);
+    await tx.run(
+      `INSERT INTO transaccion_logs (pedido_id, usuario_id, accion, detalle, metadata_json)
+       VALUES (?, ?, 'CAMBIO_ESTADO', ?, ?)`,
+      [
+        orderId,
+        actorUser?.id ?? null,
+        `Pedido ${order.numero_pedido} actualizado a estado "${nextStatus.nombre}".`,
+        JSON.stringify({ anteriorEstadoId: order.estado_id, nuevoEstadoId: nextStatus.id }),
+      ],
+    );
+  });
+
+  return getTransactionById(db, orderId);
+}
+
+export async function rollbackOrderTransaction(
+  db,
+  actorUser,
+  orderIdRaw,
+  rawMotivo,
+  { allowOnlyOwnPending = false } = {},
+) {
+  const orderId = validateNumberRange(orderIdRaw, 'ID de pedido', { min: 1, integer: true });
+  const motivo = requireString(rawMotivo, 'Motivo de reversión / rollback', {
+    min: 3,
+    max: 300,
+    field: 'motivo',
+  });
+
+  const revertedStatus = await db.get("SELECT id FROM estados_pedido WHERE codigo = 'revertido'");
+  if (!revertedStatus) {
+    throw new ValidationError('No existe el estado "revertido" en la tabla maestra.', 500);
+  }
+
+  await runInTransaction(db, async (tx) => {
+    const order = await tx.get(
+      `SELECT p.id, p.numero_pedido, p.usuario_id, p.revertido, ep.codigo AS estado_codigo
+       FROM pedidos p
+       INNER JOIN estados_pedido ep ON ep.id = p.estado_id
+       WHERE p.id = ?`,
+      [orderId],
+    );
+
+    if (!order) {
+      throw new ValidationError('Pedido no encontrado.', 404);
+    }
+    if (order.revertido) {
+      throw new ValidationError('Esta transacción ya fue revertida anteriormente.', 409);
+    }
+    if (allowOnlyOwnPending) {
+      if (order.usuario_id !== actorUser?.id) {
+        throw new ValidationError('Solo podés revertir tus propios pedidos.', 403);
+      }
+      if (order.estado_codigo !== 'pendiente') {
+        throw new ValidationError('Solo podés cancelar pedidos que aún estén en estado Pendiente.', 409);
+      }
+    }
+
+    const items = await tx.all(
+      'SELECT variante_id, producto_nombre, variante_label, cantidad FROM pedido_items WHERE pedido_id = ?',
+      [orderId],
+    );
+
+    for (const item of items) {
+      await tx.run('UPDATE producto_variantes SET stock = stock + ? WHERE id = ?', [
+        item.cantidad,
+        item.variante_id,
+      ]);
+    }
+
+    await tx.run(
+      `UPDATE pedidos
+       SET revertido = TRUE,
+           estado_id = ?,
+           revertido_at = datetime('now'),
+           revertido_motivo = ?,
+           revertido_por_usuario_id = ?,
+           updated_at = datetime('now')
+       WHERE id = ?`,
+      [revertedStatus.id, motivo, actorUser?.id ?? null, orderId],
+    );
+
+    await tx.run(
+      `INSERT INTO transaccion_logs (pedido_id, usuario_id, accion, detalle, metadata_json)
+       VALUES (?, ?, 'REVERSION_ROLLBACK', ?, ?)`,
+      [
+        orderId,
+        actorUser?.id ?? null,
+        `Transacción ${order.numero_pedido} revertida (Rollback). Stock restaurado en ${items.length} ítem(s). Motivo: ${motivo}`,
+        JSON.stringify({ motivo, restoredItems: items }),
+      ],
+    );
+  });
+
+  return getTransactionById(db, orderId);
+}
+
+export async function getDashboardStats(
+  db,
+  actorUser,
+  { canSeeAllTransactions = false, canSeeUsers = false } = {},
+) {
+  const usuariosActivos = canSeeUsers
+    ? Number(
+        (await db.get('SELECT COUNT(*) AS c FROM usuarios WHERE activo = TRUE AND deleted_at IS NULL'))?.c || 0,
+      )
+    : null;
+  const usuariosBaja = canSeeUsers
+    ? Number(
+        (await db.get('SELECT COUNT(*) AS c FROM usuarios WHERE activo = FALSE OR deleted_at IS NOT NULL'))?.c || 0,
+      )
+    : null;
+  const perfilesActivos = canSeeUsers
+    ? Number(
+        (await db.get('SELECT COUNT(*) AS c FROM perfiles WHERE activo = TRUE AND deleted_at IS NULL'))?.c || 0,
+      )
+    : null;
+  const productosActivos = Number(
+    (await db.get('SELECT COUNT(*) AS c FROM productos WHERE activo = TRUE AND deleted_at IS NULL'))?.c || 0,
+  );
+  const stockTotal = Number(
+    (
+      await db.get(
+        `SELECT COALESCE(SUM(pv.stock), 0) AS s
+         FROM producto_variantes pv
+         INNER JOIN productos p ON p.id = pv.producto_id
+         WHERE p.activo = TRUE AND pv.activo = TRUE`,
+      )
+    )?.s || 0,
+  );
+
+  const pedidosConfirmados = canSeeAllTransactions
+    ? await db.get('SELECT COUNT(*) AS c, COALESCE(SUM(total), 0) AS monto FROM pedidos WHERE revertido = FALSE')
+    : await db.get(
+        'SELECT COUNT(*) AS c, COALESCE(SUM(total), 0) AS monto FROM pedidos WHERE revertido = FALSE AND usuario_id = ?',
+        [actorUser.id],
+      );
+  const pedidosRevertidos = Number(
+    (
+      canSeeAllTransactions
+        ? await db.get('SELECT COUNT(*) AS c FROM pedidos WHERE revertido = TRUE')
+        : await db.get('SELECT COUNT(*) AS c FROM pedidos WHERE revertido = TRUE AND usuario_id = ?', [actorUser.id])
+    )?.c || 0,
+  );
+  const misPedidosCount = Number(
+    (await db.get('SELECT COUNT(*) AS c FROM pedidos WHERE usuario_id = ?', [actorUser.id]))?.c || 0,
+  );
+  const tablasCount = Number(
+    (
+      db.engine === 'postgresql'
+        ? await db.get(
+            "SELECT COUNT(*) AS c FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE'",
+          )
+        : await db.get(
+            "SELECT COUNT(*) AS c FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
+          )
+    )?.c || 0,
+  );
+  const modulosCount = Number(
+    (await db.get('SELECT COUNT(*) AS c FROM modulos WHERE activo = TRUE'))?.c || 0,
+  );
+
+  const recentLogs = await listTransactionLogs(db, 8, {
+    onlyUserId: canSeeAllTransactions ? null : actorUser.id,
+  });
+
+  return {
+    scope: canSeeAllTransactions ? 'global' : 'personal',
+    engine: db.engine,
+    usuariosActivos,
+    usuariosBaja,
+    perfilesActivos,
+    productosActivos,
+    stockTotal,
+    pedidosConfirmados: Number(pedidosConfirmados?.c || 0),
+    facturacionConfirmada: Number(pedidosConfirmados?.monto || 0),
+    pedidosRevertidos,
+    misPedidosCount,
+    tablasCount,
+    modulosCount,
+    recentLogs,
+  };
+}
