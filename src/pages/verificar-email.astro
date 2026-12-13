@@ -1,0 +1,12 @@
+---
+import { EmailVerificationView } from '@features/auth';
+import { SITE_CONFIG } from '@shared/config/site';
+import Layout from '@shared/ui/Layout.astro';
+---
+
+<Layout
+  title={`Verificar correo · ${SITE_CONFIG.brandName}`}
+  description="Confirmá tu dirección de correo electrónico para activar tu cuenta en PFstudio."
+>
+  <EmailVerificationView client:load />
+</Layout>

@@ -1,0 +1,34 @@
+---
+import { CartDrawerView, ToastNotificationView } from '@features/cart';
+import { ProductCatalogView } from '@features/catalog';
+import { FaqAccordionView } from '@features/faq';
+import BenefitsStrip from '@features/hero/view/BenefitsStrip.astro';
+import HeroSection from '@features/hero/view/HeroSection.astro';
+import HowToOrderView from '@features/order-process/view/HowToOrderView.astro';
+import RealWorkView from '@features/showcase/view/RealWorkView.astro';
+import { WholesaleCalculatorView } from '@features/wholesale';
+import FloatingWhatsApp from '@shared/ui/FloatingWhatsApp';
+import Footer from '@shared/ui/Footer.astro';
+import Header from '@shared/ui/Header.astro';
+import Layout from '@shared/ui/Layout.astro';
+---
+
+<Layout>
+  <Header />
+
+  <main class="flex-1">
+    <HeroSection />
+    <BenefitsStrip />
+    <ProductCatalogView client:load />
+    <HowToOrderView />
+    <RealWorkView />
+    <WholesaleCalculatorView client:visible />
+    <FaqAccordionView client:visible />
+  </main>
+
+  <Footer />
+
+  <CartDrawerView client:load />
+  <ToastNotificationView client:load />
+  <FloatingWhatsApp client:load />
+</Layout>

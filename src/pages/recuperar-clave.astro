@@ -1,0 +1,12 @@
+---
+import { PasswordResetView } from '@features/auth';
+import { SITE_CONFIG } from '@shared/config/site';
+import Layout from '@shared/ui/Layout.astro';
+---
+
+<Layout
+  title={`Restablecer contraseña · ${SITE_CONFIG.brandName}`}
+  description="Creá una contraseña nueva y segura para tu cuenta en PFstudio."
+>
+  <PasswordResetView client:load />
+</Layout>

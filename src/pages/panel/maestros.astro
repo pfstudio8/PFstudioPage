@@ -1,0 +1,9 @@
+---
+import { MastersModuleView } from '@features/panel';
+import { SITE_CONFIG } from '@shared/config/site';
+import Layout from '@shared/ui/Layout.astro';
+---
+
+<Layout title={`Tablas Maestras · ${SITE_CONFIG.brandName}`}>
+  <MastersModuleView client:load />
+</Layout>

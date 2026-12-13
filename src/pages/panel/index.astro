@@ -1,0 +1,9 @@
+---
+import { DashboardModuleView } from '@features/panel';
+import { SITE_CONFIG } from '@shared/config/site';
+import Layout from '@shared/ui/Layout.astro';
+---
+
+<Layout title={`Panel General · ${SITE_CONFIG.brandName}`}>
+  <DashboardModuleView client:load />
+</Layout>

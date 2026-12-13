@@ -1,0 +1,113 @@
+---
+import { HERO_CONTENT } from '../model/hero.model';
+---
+
+<section class="relative overflow-hidden bg-surface border-b border-outline-variant">
+  <div class="relative max-w-[1200px] mx-auto px-5 sm:px-6 pt-10 pb-14 md:pt-14 md:pb-20">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
+      <!-- Copy Column -->
+      <div class="lg:col-span-6 flex flex-col gap-6">
+        <div class="inline-flex items-center gap-2 self-start px-3.5 py-1.5 rounded-full bg-surface-lowest border border-outline-variant shadow-xs">
+          <span class="w-2 h-2 rounded-full bg-primary"></span>
+          <span class="text-xs sm:text-sm font-bold text-ink">
+            {HERO_CONTENT.eyebrow}
+          </span>
+        </div>
+
+        <h1 class="font-display text-[36px] leading-[1.08] sm:text-[48px] lg:text-[56px] font-extrabold tracking-tight text-ink text-balance">
+          {HERO_CONTENT.headlinePrefix}{' '}
+          <span class="relative inline-block">
+            <span class="relative z-10">{HERO_CONTENT.headlineHighlight}</span>
+            <span
+              class="absolute left-0 right-0 bottom-1 h-3 bg-cmyk-yellow/55 -z-0 rounded-full"
+              aria-hidden="true"
+            ></span>
+          </span>
+        </h1>
+
+        <p class="text-base sm:text-lg text-ink-muted max-w-xl leading-relaxed text-pretty">
+          {HERO_CONTENT.subcopy}
+        </p>
+
+        <div class="flex flex-wrap items-center gap-3 pt-1">
+          <a
+            href={HERO_CONTENT.primaryCta.href}
+            class="inline-flex items-center justify-center gap-2 min-h-[48px] px-7 rounded-full bg-primary text-on-primary font-bold text-[15px] shadow-sm hover:bg-primary-hover transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          >
+            <span>{HERO_CONTENT.primaryCta.label}</span>
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M5 12h14"></path>
+              <path d="m12 5 7 7-7 7"></path>
+            </svg>
+          </a>
+
+          <a
+            href={HERO_CONTENT.secondaryCta.href}
+            class="inline-flex items-center justify-center gap-2 min-h-[48px] px-7 rounded-full border border-outline-variant bg-surface-lowest text-ink font-bold text-[15px] hover:bg-surface-container transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          >
+            <span>{HERO_CONTENT.secondaryCta.label}</span>
+          </a>
+        </div>
+
+        <ul class="flex flex-wrap items-center gap-x-5 gap-y-2 pt-2 text-sm font-medium text-ink-muted">
+          {
+            HERO_CONTENT.trustHighlights.map((highlight) => (
+              <li class="inline-flex items-center gap-1.5">
+                <svg class="w-4 h-4 text-success shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="10"></circle>
+                  <path d="m9 12 2 2 4-4"></path>
+                </svg>
+                <span>{highlight}</span>
+              </li>
+            ))
+          }
+        </ul>
+      </div>
+
+      <!-- Showcase Image Column -->
+      <div class="lg:col-span-6 relative">
+        <!-- Top-left floating rating card -->
+        <div class="hidden sm:flex items-center gap-2.5 absolute -top-4 left-4 z-10 bg-surface-lowest border border-outline-variant rounded-2xl px-4 py-2.5 shadow-md">
+          <div class="flex items-center gap-0.5 text-cmyk-yellow" aria-hidden="true">
+            <span>★</span><span>★</span><span>★</span><span>★</span><span>★</span>
+          </div>
+          <div class="text-xs leading-tight">
+            <div class="font-bold text-ink">{HERO_CONTENT.rating.score}</div>
+            <div class="text-ink-muted">{HERO_CONTENT.rating.subtitle}</div>
+          </div>
+        </div>
+
+        <div class="relative rounded-3xl bg-surface-lowest border border-outline-variant shadow-lg overflow-hidden">
+          <img
+            src={HERO_CONTENT.showcaseImage.src}
+            alt={HERO_CONTENT.showcaseImage.alt}
+            class="w-full aspect-[4/3] object-cover block"
+            fetchpriority="high"
+          />
+
+          <!-- Print-Proof CMYK Color Calibration Strip -->
+          <div class="h-1.5 w-full cmyk-bar" aria-hidden="true"></div>
+
+          <div class="px-5 py-3.5 bg-surface-lowest flex items-center justify-between gap-4">
+            <div class="flex items-center gap-2.5">
+              <span class="inline-flex items-center justify-center w-8 h-8 rounded-full bg-primary-container text-primary shrink-0">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"></path>
+                  <path d="m9 12 2 2 4-4"></path>
+                </svg>
+              </span>
+              <div>
+                <div class="text-sm font-bold text-ink">{HERO_CONTENT.proofBadge.title}</div>
+                <div class="text-xs text-ink-muted">{HERO_CONTENT.proofBadge.subtitle}</div>
+              </div>
+            </div>
+
+            <span class="hidden sm:inline-flex items-center px-3 py-1 rounded-full bg-surface-low text-xs font-bold text-ink-muted">
+              {HERO_CONTENT.proofBadge.tag}
+            </span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>

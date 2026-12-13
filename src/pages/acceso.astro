@@ -1,0 +1,12 @@
+---
+import { AuthSlideView } from '@features/auth';
+import { SITE_CONFIG } from '@shared/config/site';
+import Layout from '@shared/ui/Layout.astro';
+---
+
+<Layout
+  title={`Ingresar o crear cuenta · ${SITE_CONFIG.brandName}`}
+  description="Accedé a tu cuenta de PFstudio o registrate gratis para guardar tus diseños sublimados y seguir tus pedidos."
+>
+  <AuthSlideView client:load />
+</Layout>

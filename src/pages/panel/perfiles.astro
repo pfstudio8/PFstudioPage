@@ -1,0 +1,9 @@
+---
+import { ProfilesModuleView } from '@features/panel';
+import { SITE_CONFIG } from '@shared/config/site';
+import Layout from '@shared/ui/Layout.astro';
+---
+
+<Layout title={`Perfiles y Módulos · ${SITE_CONFIG.brandName}`}>
+  <ProfilesModuleView client:load />
+</Layout>

@@ -1,0 +1,49 @@
+---
+import { AuthNavButtonView } from '@features/auth';
+import { CartTriggerView } from '@features/cart';
+import { SITE_CONFIG } from '@shared/config/site';
+
+const NAV_LINKS = [
+  { href: '#productos', label: 'Productos' },
+  { href: '#pasos', label: 'Cómo pedir' },
+  { href: '#trabajos', label: 'Trabajos' },
+  { href: '#empresas', label: 'Mayorista' },
+  { href: '#preguntas', label: 'Preguntas' },
+];
+---
+
+<header class="sticky top-0 z-30 bg-surface/90 backdrop-blur-md border-b border-outline-variant/80">
+  <div class="w-full px-5 sm:px-8 lg:px-10 h-[72px] flex items-center justify-between md:grid md:grid-cols-[1fr_auto_1fr] gap-4">
+    <a
+      href="#"
+      class="md:justify-self-start inline-flex items-center gap-2.5 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+    >
+      <span class="flex items-center gap-1" aria-hidden="true">
+        <span class="w-2.5 h-2.5 rounded-full bg-cmyk-cyan"></span>
+        <span class="w-2.5 h-2.5 rounded-full bg-cmyk-magenta"></span>
+        <span class="w-2.5 h-2.5 rounded-full bg-cmyk-yellow"></span>
+      </span>
+      <span class="font-display text-xl sm:text-2xl font-extrabold tracking-tight text-ink">
+        {SITE_CONFIG.brandName}
+      </span>
+    </a>
+
+    <nav aria-label="Navegación principal" class="hidden md:flex md:justify-self-center items-center gap-8 lg:gap-10">
+      {
+        NAV_LINKS.map((link) => (
+          <a
+            href={link.href}
+            class="text-[15px] font-semibold text-ink-muted hover:text-ink transition-colors whitespace-nowrap"
+          >
+            {link.label}
+          </a>
+        ))
+      }
+    </nav>
+
+    <div class="md:justify-self-end flex items-center gap-2.5">
+      <AuthNavButtonView client:load />
+      <CartTriggerView client:load />
+    </div>
+  </div>
+</header>

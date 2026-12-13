@@ -1,0 +1,9 @@
+---
+import { TransactionsModuleView } from '@features/panel';
+import { SITE_CONFIG } from '@shared/config/site';
+import Layout from '@shared/ui/Layout.astro';
+---
+
+<Layout title={`Transacciones y Rollback · ${SITE_CONFIG.brandName}`}>
+  <TransactionsModuleView scope="all" client:load />
+</Layout>

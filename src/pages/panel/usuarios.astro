@@ -1,0 +1,9 @@
+---
+import { UsersModuleView } from '@features/panel';
+import { SITE_CONFIG } from '@shared/config/site';
+import Layout from '@shared/ui/Layout.astro';
+---
+
+<Layout title={`ABM de Usuarios · ${SITE_CONFIG.brandName}`}>
+  <UsersModuleView client:load />
+</Layout>
