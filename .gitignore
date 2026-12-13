@@ -1,0 +1,25 @@
+# Dependencies
+node_modules/
+
+# Build & Astro cache
+dist/
+.astro/
+
+# Sensitive environment files
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# Local SQLite database files
+data/*.sqlite
+data/*.sqlite-wal
+data/*.sqlite-shm
+
+# Logs & OS files
+*.log
+.DS_Store
+Thumbs.db
+
+# Accidental nested clone directory
+PFstudioPage/
