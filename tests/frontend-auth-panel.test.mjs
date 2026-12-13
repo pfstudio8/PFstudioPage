@@ -122,6 +122,11 @@ async function flushMicrotasks(rounds = 8) {
   for (let i = 0; i < rounds; i++) {
     await Promise.resolve();
   }
+  await new Promise((resolve) => setImmediate(resolve));
+  await new Promise((resolve) => setImmediate(resolve));
+  for (let i = 0; i < rounds; i++) {
+    await Promise.resolve();
+  }
 }
 
 describe('Frontend auth logout transition & PanelShell brand navigation', () => {
