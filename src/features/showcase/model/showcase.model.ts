@@ -59,7 +59,7 @@ export const TESTIMONIALS: Testimonial[] = [
   {
     id: 't1',
     nombre: 'Camila R.',
-    rol: 'Emprendedora · Palermo',
+    rol: 'Emprendedora, Palermo',
     texto:
       'Pedí 20 tote bags y tazas para un lanzamiento. Me mandaron la vista previa en el día y los colores quedaron idénticos a mi logo.',
     producto: 'Tote bags + Tazas AAA',
@@ -67,7 +67,7 @@ export const TESTIMONIALS: Testimonial[] = [
   {
     id: 't2',
     nombre: 'Martín G.',
-    rol: 'People & Culture · Startup IT',
+    rol: 'People & Culture, Startup IT',
     texto:
       'Resolvimos los welcome kits del equipo en menos de una semana con Factura A. La botella térmica y la taza tienen una calidad increíble.',
     producto: '50 Kits Corporativos',
@@ -75,7 +75,7 @@ export const TESTIMONIALS: Testimonial[] = [
   {
     id: 't3',
     nombre: 'Lucía P.',
-    rol: 'Cliente particular · Córdoba',
+    rol: 'Cliente particular, Córdoba',
     texto:
       'Encargué una taza mágica con una foto familiar y llegó súper protegida. Tenía miedo de que salga pixelada pero me ayudaron a ajustarla.',
     producto: 'Taza mágica (1 unidad)',

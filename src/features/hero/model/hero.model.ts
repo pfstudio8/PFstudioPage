@@ -7,52 +7,48 @@ export interface BenefitItem {
 }
 
 export const HERO_CONTENT = {
-  eyebrow: 'Sublimación HD a pedido · Muestra digital gratis',
-  headlinePrefix: 'Tu diseño, en lo que usás',
-  headlineHighlight: 'todos los días',
+  headline: 'Tu diseño en objetos que se usan todos los días',
   subcopy:
-    'Tazas, remeras, botellas térmicas y regalos sublimados a pedido. Mandanos tu foto, frase o logo y te enviamos la vista previa sin cargo antes de imprimir.',
-  primaryCta: { href: '#productos', label: 'Explorar catálogo' },
+    'Sublimamos tazas, remeras, botellas térmicas y kits corporativos a pedido. Enviás tu foto, frase o logo y aprobás la vista previa sin cargo antes de imprimir.',
+  primaryCta: { href: '#productos', label: 'Ver catálogo' },
   secondaryCta: { href: '#empresas', label: 'Cotizar por mayor' },
   trustHighlights: [
     'Desde 1 unidad',
-    `Listo en ${SITE_CONFIG.productionTime}`,
-    SITE_CONFIG.location,
+    `Producción en ${SITE_CONFIG.productionTime}`,
+    'Envíos a todo el país',
   ],
-  rating: {
-    score: '4.9 / 5',
-    subtitle: '+500 pedidos entregados',
-  },
   showcaseImage: {
     src: '/images/hero-showcase.jpg',
+    width: 1200,
+    height: 896,
     alt: 'Taza cerámica, remera, botella térmica y tote bag sublimados con diseños CMYK a todo color',
   },
-  proofBadge: {
-    title: 'Tintas HD de alta durabilidad',
-    subtitle: 'No se borra, no se cuartea ni destiñe',
-    tag: 'Muestra previa $0',
+  proofCaption: {
+    title: 'Muestra digital previa sin cargo',
+    subtitle: 'Tintas HD fundidas en el material, no se borran ni cuartean',
+    meta: 'Más de 500 pedidos entregados',
   },
 } as const;
 
 export const BENEFITS: BenefitItem[] = [
   {
-    title: 'Colores vibrantes HD',
-    desc: 'Tintas de sublimación premium que se funden en la superficie sin relieve.',
+    title: 'Colores nítidos sin relieve',
+    desc: 'La tinta se funde en la cerámica o la tela: soporta lavados y microondas sin despegarse.',
     dotColor: 'bg-cmyk-cyan',
   },
   {
-    title: 'Muestra previa sin cargo',
-    desc: 'Te enviamos cómo queda tu diseño antes de pasar a estampado.',
+    title: 'Vista previa antes de imprimir',
+    desc: 'Recibís el montaje digital por WhatsApp y solo estampamos cuando confirmás el diseño.',
     dotColor: 'bg-cmyk-magenta',
   },
   {
     title: `Listo en ${SITE_CONFIG.productionTime}`,
-    desc: 'Producción rápida para regalos de último momento o eventos.',
+    desc: 'Producción ágil en taller propio para regalos puntuales, ferias y fechas de entrega.',
     dotColor: 'bg-cmyk-yellow',
   },
   {
-    title: `${SITE_CONFIG.transferDiscountPct}% OFF transferencia`,
-    desc: 'Descuento directo abonando por transferencia + packs mayoristas.',
-    dotColor: 'bg-primary',
+    title: `${SITE_CONFIG.transferDiscountPct}% OFF por transferencia`,
+    desc: 'Descuento directo al pagar por transferencia, acumulable con precios mayoristas.',
+    dotColor: 'bg-ink',
   },
 ];

@@ -2,20 +2,20 @@
 import { BENEFITS } from '../model/hero.model';
 ---
 
-<section aria-label="Beneficios principales" class="bg-surface-lowest border-b border-outline-variant">
-  <div class="max-w-[1200px] mx-auto px-5 sm:px-6 py-7">
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+<section aria-label="Garantías del taller" class="bg-surface-lowest border-b border-outline-variant">
+  <div class="max-w-[1200px] mx-auto px-5 sm:px-6">
+    <ul class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 lg:divide-x divide-outline-variant/80">
       {
         BENEFITS.map((item) => (
-          <div class="flex items-start gap-3">
+          <li class="py-6 sm:py-7 lg:px-6 lg:first:pl-0 lg:last:pr-0 flex items-start gap-3">
             <span class={`w-2.5 h-2.5 rounded-full mt-1.5 shrink-0 ${item.dotColor}`} aria-hidden="true"></span>
-            <div>
+            <div class="min-w-0">
               <h2 class="font-display text-[15px] font-bold text-ink">{item.title}</h2>
-              <p class="text-xs sm:text-sm text-ink-muted leading-snug mt-0.5">{item.desc}</p>
+              <p class="text-[13px] sm:text-sm text-ink-muted leading-snug mt-1 text-pretty">{item.desc}</p>
             </div>
-          </div>
+          </li>
         ))
       }
-    </div>
+    </ul>
   </div>
 </section>

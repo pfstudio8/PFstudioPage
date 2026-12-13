@@ -7,72 +7,74 @@ export default function FaqAccordionView() {
   return (
     <section
       id="preguntas"
-      className="bg-surface-lowest border-t border-outline-variant py-14 md:py-20"
+      className="bg-surface-lowest border-t border-outline-variant py-16 md:py-24"
     >
-      <div className="max-w-[1200px] mx-auto px-5 sm:px-6 grid grid-cols-1 lg:grid-cols-12 gap-10">
+      <div className="max-w-[1200px] mx-auto px-5 sm:px-6 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12">
         {/* Intro Column */}
-        <div className="lg:col-span-5 flex flex-col gap-4">
-          <span className="text-xs font-bold uppercase tracking-wider text-primary">
-            Despejá tus dudas
-          </span>
-          <h2 className="font-display text-3xl sm:text-4xl font-extrabold tracking-tight text-ink">
+        <div className="lg:col-span-5 lg:sticky lg:top-24 lg:self-start flex flex-col gap-4">
+          <h2 className="font-display text-3xl sm:text-4xl font-extrabold tracking-[-0.025em] text-ink text-balance">
             Preguntas frecuentes
           </h2>
-          <p className="text-base text-ink-muted leading-relaxed">
+          <p className="text-base text-ink-muted leading-relaxed text-pretty max-w-[44ch]">
             Todo lo que necesitás saber sobre archivos, lavados, tiempos de entrega y pedidos por
             cantidad.
           </p>
 
-          <div className="mt-2 p-5 rounded-2xl bg-surface border border-outline-variant flex flex-col gap-3">
+          <div className="mt-3 pt-5 border-t border-outline-variant/80 flex flex-col gap-3">
             <div className="font-display text-base font-bold text-ink">
-              ¿Tenés una idea puntual o duda con tu imagen?
+              ¿Tenés dudas sobre la resolución de tu imagen?
             </div>
-            <p className="text-sm text-ink-muted">
+            <p className="text-sm text-ink-muted max-w-[42ch]">
               Mandanos la foto o logo y te decimos en el momento si sirve para estampar.
             </p>
             <a
               href={supportWhatsAppUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center justify-center gap-2 self-start min-h-[42px] px-5 rounded-full bg-ink text-on-primary text-sm font-bold hover:opacity-90 transition-opacity"
+              className="inline-flex items-center justify-center gap-2 self-start min-h-[44px] px-5 rounded-full bg-ink text-on-primary text-sm font-bold hover:bg-ink/90 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
-              <MessageCircle className="w-4 h-4" aria-hidden="true" />
+              <MessageCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>Consultar por WhatsApp</span>
             </a>
           </div>
         </div>
 
-        {/* Accordion Column */}
-        <div className="lg:col-span-7 flex flex-col gap-3">
+        {/* Hairline Accordion Column */}
+        <div className="lg:col-span-7 border-y border-outline-variant divide-y divide-outline-variant">
           {items.map((item) => {
             const isOpen = openId === item.id;
+            const buttonId = `faq-trigger-${item.id}`;
+            const panelId = `faq-panel-${item.id}`;
             return (
-              <div
-                key={item.id}
-                className="rounded-2xl border border-outline-variant bg-surface overflow-hidden transition-colors"
-              >
+              <div key={item.id}>
                 <h3>
                   <button
+                    id={buttonId}
                     type="button"
                     aria-expanded={isOpen}
-                    aria-controls={`faq-panel-${item.id}`}
+                    aria-controls={panelId}
                     onClick={() => toggleItem(item.id)}
-                    className="w-full px-5 py-4 text-left flex items-center justify-between gap-4 cursor-pointer hover:bg-surface-low transition-colors"
+                    className="w-full py-5 text-left flex items-center justify-between gap-4 cursor-pointer hover:text-primary transition-colors rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                   >
                     <span className="font-display text-base sm:text-lg font-bold text-ink">
                       {item.pregunta}
                     </span>
                     <ChevronDown
-                      className={`w-5 h-5 text-ink-muted shrink-0 transition-transform duration-200 ${
-                        isOpen ? 'rotate-180 text-primary' : ''
+                      className={`w-5 h-5 shrink-0 transition-transform duration-200 ${
+                        isOpen ? 'rotate-180 text-primary' : 'text-ink-muted'
                       }`}
                       aria-hidden="true"
                     />
                   </button>
                 </h3>
                 {isOpen && (
-                  <div id={`faq-panel-${item.id}`} className="px-5 pb-5 pt-0.5">
-                    <p className="text-sm sm:text-[15px] text-ink-muted leading-relaxed">
+                  <div
+                    id={panelId}
+                    role="region"
+                    aria-labelledby={buttonId}
+                    className="pb-5 pr-8"
+                  >
+                    <p className="text-sm sm:text-[15px] text-ink-muted leading-relaxed text-pretty max-w-[64ch]">
                       {item.respuesta}
                     </p>
                   </div>
