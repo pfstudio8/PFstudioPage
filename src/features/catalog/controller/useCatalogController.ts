@@ -61,6 +61,45 @@ export function useCatalogController() {
   const [recentlyAddedId, setRecentlyAddedId] = useState<string | null>(null);
 
   useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const urlCategory = params.get('categoria');
+    const urlMode = params.get('modo');
+    if (urlCategory) {
+      setActiveFilter(urlCategory);
+    }
+    if (urlMode === 'mayorista') {
+      setWholesaleView(true);
+    }
+  }, []);
+
+  function syncCatalogUrl(nextCategory: CatalogFilter, nextWholesale: boolean) {
+    if (typeof window === 'undefined') return;
+    const url = new URL(window.location.href);
+    if (nextCategory === 'todos') {
+      url.searchParams.delete('categoria');
+    } else {
+      url.searchParams.set('categoria', nextCategory);
+    }
+    if (nextWholesale) {
+      url.searchParams.set('modo', 'mayorista');
+    } else {
+      url.searchParams.delete('modo');
+    }
+    window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
+  }
+
+  function handleSetActiveFilter(nextCategory: CatalogFilter) {
+    setActiveFilter(nextCategory);
+    syncCatalogUrl(nextCategory, wholesaleView);
+  }
+
+  function handleSetWholesaleView(nextWholesale: boolean) {
+    setWholesaleView(nextWholesale);
+    syncCatalogUrl(activeFilter, nextWholesale);
+  }
+
+  useEffect(() => {
     apiFetch<{ categories?: ApiCategoryPayload[]; products: ApiProductPayload[] }>('/api/catalog')
       .then((res) => {
         if (Array.isArray(res.categories) && res.categories.length > 0) {
@@ -159,8 +198,8 @@ export function useCatalogController() {
     wholesaleView,
     cards,
     countByCategory,
-    setActiveFilter,
-    setWholesaleView,
+    setActiveFilter: handleSetActiveFilter,
+    setWholesaleView: handleSetWholesaleView,
     selectVariant,
     addProduct,
   };

@@ -31,10 +31,10 @@ export const WHOLESALE_PRODUCTS: WholesaleOption[] = [
 export const QUICK_QUANTITIES = [10, 25, 50, 100];
 
 export const WHOLESALE_PERKS = [
-  { text: '15% OFF desde 10 unidades', dotClass: 'text-cmyk-cyan' },
-  { text: '25% OFF desde 30 unidades', dotClass: 'text-cmyk-magenta' },
-  { text: '30% OFF desde 100 unidades', dotClass: 'text-cmyk-yellow' },
-  { text: 'Emitimos Factura A o B', dotClass: 'text-cmyk-cyan' },
+  { text: '15% OFF desde 10 unidades', dotClass: 'bg-cmyk-cyan' },
+  { text: '25% OFF desde 30 unidades', dotClass: 'bg-cmyk-magenta' },
+  { text: '30% OFF desde 100 unidades', dotClass: 'bg-cmyk-yellow' },
+  { text: 'Emitimos Factura A o B', dotClass: 'bg-ink' },
 ] as const;
 
 export function calculateWholesaleQuote(productId: string, qty: number): WholesaleQuote {
