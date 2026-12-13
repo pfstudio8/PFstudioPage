@@ -114,6 +114,19 @@ export function useAuthFormController() {
   const passwordsMatch = regConfirmPassword.length > 0 && regPassword === regConfirmPassword;
   const passwordsMismatch = regConfirmPassword.length > 0 && regPassword !== regConfirmPassword;
 
+  function syncAuthUrl(nextMode: AuthMode, recoveryOpen = false) {
+    if (typeof window === 'undefined') return;
+    const url = new URL(window.location.href);
+    if (recoveryOpen) {
+      url.searchParams.set('modo', 'recuperar');
+    } else if (nextMode === 'register') {
+      url.searchParams.set('modo', 'registro');
+    } else {
+      url.searchParams.delete('modo');
+    }
+    window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
+  }
+
   function switchMode(nextMode: AuthMode) {
     setMode(nextMode);
     setIsRecoveryOpen(false);
@@ -124,6 +137,7 @@ export function useAuthFormController() {
     setNeedsEmailVerification(false);
     setResendDelivery(null);
     setRegError('');
+    syncAuthUrl(nextMode, false);
   }
 
   function openRecovery() {
@@ -132,6 +146,7 @@ export function useAuthFormController() {
     setRecoveryError('');
     setRecoverySent(false);
     setRecoveryDelivery(null);
+    syncAuthUrl('login', true);
   }
 
   function closeRecovery() {
@@ -139,6 +154,7 @@ export function useAuthFormController() {
     setRecoveryError('');
     setRecoverySent(false);
     setRecoveryDelivery(null);
+    syncAuthUrl('login', false);
   }
 
   function handleCapsLockCheck(e: KeyboardEvent<HTMLInputElement>) {
@@ -170,6 +186,13 @@ export function useAuthFormController() {
     }
   }
 
+  function focusAuthField(baseId: string) {
+    if (typeof window === 'undefined' || typeof document === 'undefined') return;
+    const isDesktop = window.matchMedia?.('(min-width: 1024px)').matches ?? true;
+    const el = document.getElementById(`${baseId}-${isDesktop ? 'd' : 'm'}`);
+    el?.focus();
+  }
+
   async function handleLoginSubmit(e: SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
     if (submitting) return;
@@ -177,6 +200,11 @@ export function useAuthFormController() {
     if (validationError) {
       setLoginError(validationError);
       notifyError('Revisá los datos de acceso', validationError);
+      if (!loginEmail.trim() || !isValidEmail(loginEmail)) {
+        focusAuthField('login-email');
+      } else {
+        focusAuthField('login-pass');
+      }
       return;
     }
 
@@ -242,6 +270,15 @@ export function useAuthFormController() {
     if (validationError) {
       setRegError(validationError);
       notifyError('Revisá el formulario de registro', validationError);
+      if (regName.trim().length < 2) {
+        focusAuthField('reg-name');
+      } else if (!regEmail.trim() || !isValidEmail(regEmail)) {
+        focusAuthField('reg-email');
+      } else if (!evaluatePassword(regPassword).isValid) {
+        focusAuthField('reg-pass');
+      } else {
+        focusAuthField('reg-confirm');
+      }
       return;
     }
 

@@ -12,15 +12,15 @@ export default function PasswordStrengthMeter({
   strength,
   passwordLength,
 }: PasswordStrengthMeterProps) {
-  const activeBarClass = strength.score >= 3 ? 'bg-auth-tertiary' : 'bg-auth-primary';
+  const activeBarClass = strength.score >= 3 ? 'bg-success' : 'bg-primary';
 
   return (
-    <div className="flex flex-col gap-1.5 w-full font-auth-body">
+    <div className="flex flex-col gap-2 w-full">
       <div className="flex items-center justify-between gap-2">
         <div
-          className="flex-1 grid grid-cols-4 gap-1"
+          className="flex-1 grid grid-cols-4 gap-1.5"
           role="progressbar"
-          aria-label="Medidor de fuerza de contraseña"
+          aria-label="Medidor de seguridad de contraseña"
           aria-valuemin={0}
           aria-valuemax={4}
           aria-valuenow={strength.score}
@@ -30,8 +30,8 @@ export default function PasswordStrengthMeter({
             return (
               <div
                 key={step}
-                className={`h-1 rounded-full transition-colors duration-150 ${
-                  active ? activeBarClass : 'bg-auth-outline-variant/60'
+                className={`h-1.5 rounded-full transition-colors duration-150 ${
+                  active ? activeBarClass : 'bg-surface-high'
                 }`}
               />
             );
@@ -39,8 +39,9 @@ export default function PasswordStrengthMeter({
         </div>
         {passwordLength > 0 && (
           <span
-            className={`text-[11px] font-semibold shrink-0 ${
-              strength.score >= 3 ? 'text-auth-tertiary' : 'text-auth-primary'
+            aria-live="polite"
+            className={`text-xs font-bold shrink-0 tabular-nums ${
+              strength.score >= 3 ? 'text-success' : 'text-primary'
             }`}
           >
             {strength.label}
@@ -48,18 +49,18 @@ export default function PasswordStrengthMeter({
         )}
       </div>
 
-      <ul className="flex flex-col gap-1 pt-0.5">
+      <ul className="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-1 pt-0.5">
         {strength.checks.map((check) => (
           <li
             key={check.id}
             className={`flex items-center gap-1.5 text-xs font-medium transition-colors duration-150 ${
-              check.met ? 'text-auth-tertiary' : 'text-auth-ink-muted'
+              check.met ? 'text-success' : 'text-ink-muted'
             }`}
           >
             {check.met ? (
-              <CheckCircle2 className="w-[15px] h-[15px] text-auth-tertiary shrink-0" aria-hidden="true" />
+              <CheckCircle2 className="w-3.5 h-3.5 text-success shrink-0" aria-hidden="true" />
             ) : (
-              <Circle className="w-[15px] h-[15px] text-auth-outline shrink-0" aria-hidden="true" />
+              <Circle className="w-3.5 h-3.5 text-outline shrink-0" aria-hidden="true" />
             )}
             <span>{check.label}</span>
           </li>

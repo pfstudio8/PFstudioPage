@@ -232,13 +232,16 @@ export async function loginAccount(
   }
 }
 
-export async function registerAccount(payload: {
-  name: string;
-  email: string;
-  whatsapp?: string;
-  password: string;
-  confirmPassword: string;
-}): Promise<
+export async function registerAccount(
+  payload: {
+    name: string;
+    email: string;
+    whatsapp?: string;
+    password: string;
+    confirmPassword: string;
+  },
+  onComplete?: () => void,
+): Promise<
   | { ok: true; email: string; nombre: string; emailDelivery: EmailDeliveryInfo }
   | { ok: false; error: string }
 > {
@@ -252,6 +255,14 @@ export async function registerAccount(payload: {
       method: 'POST',
       json: payload,
     });
+
+    runAuthTransition(
+      'register',
+      data.nombre || payload.name,
+      () => {
+        onComplete?.();
+      },
+    );
 
     return {
       ok: true,

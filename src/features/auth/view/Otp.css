@@ -15,21 +15,27 @@
 /* ══ One-time code (Liquid Goo) ════════════════════════════ */
 .otp {
   position: relative;
-  font-family: var(--font-auth-body, var(--font-body));
+  font-family: var(--font-body);
   display: grid;
   place-items: center;
-  --fill-slab: #FFE8ED;
-  --fill-on: #26181C;
-  --otp-accent: #8D004A;
+  --fill-slab: #EFF2F6;
+  --fill-on: #0F131A;
+  --otp-accent: #C4116B;
 }
 
 .otp[data-phase="ok"] {
-  --fill-slab: #005217;
+  --fill-slab: #15803D;
   --fill-on: #FFFFFF;
 }
 
 .otp-row {
   position: relative;
+  border-radius: 14px;
+}
+
+.otp-row:has(.otp-field:focus-visible) {
+  outline: 2px solid var(--otp-accent);
+  outline-offset: 4px;
 }
 
 .otp-goo {
@@ -139,14 +145,12 @@
 
 @keyframes otp-in {
   from {
-    transform: translateY(45%) scale(0.86);
+    transform: translateY(35%) scale(0.88);
     opacity: 0;
-    filter: blur(3px);
   }
   to {
     transform: none;
     opacity: 1;
-    filter: none;
   }
 }
 
