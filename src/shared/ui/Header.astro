@@ -12,28 +12,36 @@ const NAV_LINKS = [
 ];
 ---
 
-<header class="sticky top-0 z-30 bg-surface/90 backdrop-blur-md border-b border-outline-variant/80">
-  <div class="w-full px-5 sm:px-8 lg:px-10 h-[72px] flex items-center justify-between md:grid md:grid-cols-[1fr_auto_1fr] gap-4">
+<a
+  href="#contenido-principal"
+  class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:px-4 focus:py-2 focus:rounded-full focus:bg-primary focus:text-on-primary focus:font-bold focus:text-sm focus:shadow-lg"
+>
+  Ir al contenido principal
+</a>
+
+<header class="sticky top-0 z-30 w-full bg-surface/92 backdrop-blur-md border-b border-outline-variant/85 pt-[env(safe-area-inset-top)]">
+  <div class="w-full max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 h-[68px] sm:h-[72px] flex items-center justify-between md:grid md:grid-cols-[1fr_auto_1fr] gap-2 sm:gap-4">
     <a
-      href="#"
-      class="md:justify-self-start inline-flex items-center gap-2.5 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+      href="#inicio"
+      translate="no"
+      class="md:justify-self-start inline-flex items-center gap-2 sm:gap-2.5 shrink-0 rounded-lg py-1 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary"
     >
-      <span class="flex items-center gap-1" aria-hidden="true">
-        <span class="w-2.5 h-2.5 rounded-full bg-cmyk-cyan"></span>
-        <span class="w-2.5 h-2.5 rounded-full bg-cmyk-magenta"></span>
-        <span class="w-2.5 h-2.5 rounded-full bg-cmyk-yellow"></span>
+      <span class="flex items-center gap-0.5 sm:gap-1" aria-hidden="true">
+        <span class="w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-cmyk-cyan"></span>
+        <span class="w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-cmyk-magenta"></span>
+        <span class="w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-cmyk-yellow"></span>
       </span>
-      <span class="font-display text-xl sm:text-2xl font-extrabold tracking-tight text-ink">
+      <span class="font-display text-[17px] min-[390px]:text-xl sm:text-2xl font-extrabold tracking-tight text-ink whitespace-nowrap">
         {SITE_CONFIG.brandName}
       </span>
     </a>
 
-    <nav aria-label="Navegación principal" class="hidden md:flex md:justify-self-center items-center gap-8 lg:gap-10">
+    <nav aria-label="Navegación principal" class="hidden md:flex md:justify-self-center items-center gap-7 lg:gap-9">
       {
         NAV_LINKS.map((link) => (
           <a
             href={link.href}
-            class="text-[15px] font-semibold text-ink-muted hover:text-ink transition-colors whitespace-nowrap"
+            class="text-[15px] font-semibold text-ink-muted hover:text-ink transition-colors whitespace-nowrap rounded-md py-1 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary"
           >
             {link.label}
           </a>
@@ -41,7 +49,7 @@ const NAV_LINKS = [
       }
     </nav>
 
-    <div class="md:justify-self-end flex items-center gap-2.5">
+    <div class="md:justify-self-end flex items-center justify-end gap-1.5 sm:gap-2.5 min-w-0">
       <AuthNavButtonView client:load />
       <CartTriggerView client:load />
     </div>

@@ -43,25 +43,26 @@ export default function ConfirmDialogView() {
 
   return (
     <div
-      className="fixed inset-0 z-[95] flex items-center justify-center p-4 bg-ink/50 backdrop-blur-xs animate-pf-loader-in"
+      className="fixed inset-0 z-[95] flex items-center justify-center p-4 bg-ink/50 backdrop-blur-xs overscroll-contain animate-pf-loader-in"
       role="dialog"
       aria-modal="true"
       aria-labelledby="pf-confirm-title"
+      aria-describedby="pf-confirm-desc"
       onClick={(e) => {
         if (e.target === e.currentTarget) resolveConfirm(false, '');
       }}
     >
-      <div className="w-full max-w-md rounded-3xl bg-surface-lowest border border-outline-variant shadow-2xl overflow-hidden animate-toast-enter">
-        <div className="h-1 w-full cmyk-bar" aria-hidden="true" />
+      <div className="w-full max-w-md rounded-2xl bg-surface-lowest border border-outline-variant shadow-[0_24px_60px_-16px_rgba(15,19,26,0.28)] overflow-hidden animate-toast-enter">
+        <div className="h-1.5 w-full cmyk-bar" aria-hidden="true" />
         <div className="p-6 flex flex-col gap-4">
           <div className="flex items-start justify-between gap-3">
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-3 min-w-0">
               <span
-                className={`w-10 h-10 rounded-2xl inline-flex items-center justify-center shrink-0 ${
+                className={`w-10 h-10 rounded-xl inline-flex items-center justify-center shrink-0 ${
                   tone === 'danger'
-                    ? 'bg-red-100 text-error'
+                    ? 'bg-red-50 text-error border border-red-200'
                     : tone === 'warning'
-                      ? 'bg-amber-100 text-amber-700'
+                      ? 'bg-amber-50 text-amber-700 border border-amber-200'
                       : 'bg-primary-container text-primary'
                 }`}
               >
@@ -71,21 +72,26 @@ export default function ConfirmDialogView() {
                   <AlertTriangle className="w-5 h-5" aria-hidden="true" />
                 )}
               </span>
-              <h2 id="pf-confirm-title" className="font-display text-lg font-extrabold text-ink">
+              <h2
+                id="pf-confirm-title"
+                className="font-display text-lg font-extrabold text-ink leading-snug text-balance"
+              >
                 {request.title}
               </h2>
             </div>
             <button
               type="button"
               onClick={() => resolveConfirm(false, '')}
-              aria-label="Cerrar"
-              className="w-8 h-8 rounded-full inline-flex items-center justify-center text-ink-muted hover:bg-surface-container cursor-pointer"
+              aria-label="Cerrar diálogo"
+              className="w-8 h-8 rounded-lg inline-flex items-center justify-center shrink-0 text-ink-muted hover:text-ink hover:bg-surface-container transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
-              <X className="w-4 h-4" />
+              <X className="w-4 h-4" aria-hidden="true" />
             </button>
           </div>
 
-          <p className="text-sm text-ink-muted leading-relaxed">{request.message}</p>
+          <p id="pf-confirm-desc" className="text-sm text-ink-muted leading-relaxed text-pretty">
+            {request.message}
+          </p>
 
           {request.requireReason && (
             <div className="flex flex-col gap-1.5">
@@ -94,31 +100,36 @@ export default function ConfirmDialogView() {
               </label>
               <textarea
                 id="pf-confirm-reason"
+                name="reason"
                 rows={3}
                 value={reason}
                 onChange={(e) => {
                   setReason(e.target.value);
                   setError('');
                 }}
-                placeholder={request.reasonPlaceholder || 'Escribí el motivo de esta acción...'}
-                className="w-full rounded-xl border border-outline-variant bg-surface-low/65 px-3 py-2 text-sm text-ink placeholder:text-outline focus:bg-surface-lowest focus:border-primary focus:outline-none"
+                placeholder={request.reasonPlaceholder || 'Escribí el motivo de esta acción…'}
+                className="w-full rounded-xl border border-outline-variant bg-surface px-3 py-2 text-sm text-ink placeholder:text-outline transition-colors focus-visible:bg-surface-lowest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               />
-              {error && <p className="text-xs font-semibold text-error">{error}</p>}
+              {error && (
+                <p role="alert" className="text-xs font-semibold text-error">
+                  {error}
+                </p>
+              )}
             </div>
           )}
 
-          <div className="flex items-center justify-end gap-2.5 pt-2">
+          <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-outline-variant/70">
             <button
               type="button"
               onClick={() => resolveConfirm(false, '')}
-              className="px-4 py-2.5 rounded-full border border-outline-variant bg-surface-lowest text-sm font-bold text-ink hover:bg-surface-container transition-colors cursor-pointer"
+              className="min-h-[42px] px-4 py-2 rounded-full border border-outline-variant bg-surface-lowest text-sm font-bold text-ink hover:bg-surface-container transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
               {request.cancelLabel || 'Cancelar'}
             </button>
             <button
               type="button"
               onClick={handleConfirm}
-              className={`px-5 py-2.5 rounded-full text-sm font-bold transition-colors shadow-xs cursor-pointer ${confirmBtnClass}`}
+              className={`min-h-[42px] px-5 py-2 rounded-full text-sm font-bold transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${confirmBtnClass}`}
             >
               {request.confirmLabel || 'Confirmar'}
             </button>

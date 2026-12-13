@@ -1,7 +1,11 @@
 import { SITE_CONFIG, type WholesaleTier } from '@shared/config/site';
 
+const ARS_INTEGER_FORMATTER = new Intl.NumberFormat('es-AR', {
+  maximumFractionDigits: 0,
+});
+
 export function formatARS(amount: number): string {
-  return `$ ${Math.round(amount).toLocaleString('es-AR')}`;
+  return `$\u00A0${ARS_INTEGER_FORMATTER.format(Math.round(amount))}`;
 }
 
 export function getWholesaleTier(totalQty: number): WholesaleTier | null {

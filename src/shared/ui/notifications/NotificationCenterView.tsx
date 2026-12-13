@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
-import { Toaster, toast, type ExternalToast } from 'sonner';
+import { AlertTriangle, CheckCircle2, Info, X, XCircle } from 'lucide-react';
+import { Toaster, toast } from 'sonner';
 import {
   PF_FLASH_TOAST_KEY,
   PF_NOTIFY_EVENT,
@@ -10,39 +11,144 @@ import {
   type NotificationTone,
 } from './notification.controller';
 
-function emitToSonner(item: AppNotification) {
-  const options: ExternalToast = {
-    description: item.message,
-    duration: item.durationMs,
-  };
-
-  if (item.actionLabel && (item.onAction || item.actionHref)) {
-    options.action = {
-      label: item.actionLabel,
-      onClick: () => {
-        if (item.onAction) {
-          item.onAction();
-        } else if (item.actionHref && typeof window !== 'undefined') {
-          window.location.assign(item.actionHref);
-        }
-      },
-    };
+const TONE_STYLES: Record<
+  NotificationTone,
+  {
+    stripe: string;
+    iconBg: string;
+    iconColor: string;
+    progressBar: string;
+    actionBtn: string;
   }
+> = {
+  success: {
+    stripe: 'bg-success',
+    iconBg: 'bg-success-container',
+    iconColor: 'text-success',
+    progressBar: 'bg-success/55',
+    actionBtn: 'bg-ink text-on-primary hover:bg-ink/90',
+  },
+  error: {
+    stripe: 'bg-error',
+    iconBg: 'bg-red-50',
+    iconColor: 'text-error',
+    progressBar: 'bg-error/55',
+    actionBtn: 'bg-error text-white hover:bg-red-700',
+  },
+  warning: {
+    stripe: 'bg-cmyk-yellow',
+    iconBg: 'bg-amber-50',
+    iconColor: 'text-amber-700',
+    progressBar: 'bg-amber-500/60',
+    actionBtn: 'bg-ink text-on-primary hover:bg-ink/90',
+  },
+  info: {
+    stripe: 'bg-cmyk-cyan',
+    iconBg: 'bg-sky-50',
+    iconColor: 'text-[#0284C7]',
+    progressBar: 'bg-cmyk-cyan/60',
+    actionBtn: 'bg-primary text-on-primary hover:bg-primary-hover',
+  },
+};
 
-  switch (item.tone) {
+function renderToneIcon(tone: NotificationTone) {
+  switch (tone) {
     case 'success':
-      toast.success(item.title, options);
-      break;
+      return <CheckCircle2 className="w-[18px] h-[18px]" aria-hidden="true" />;
     case 'error':
-      toast.error(item.title, options);
-      break;
+      return <XCircle className="w-[18px] h-[18px]" aria-hidden="true" />;
     case 'warning':
-      toast.warning(item.title, options);
-      break;
+      return <AlertTriangle className="w-[18px] h-[18px]" aria-hidden="true" />;
     default:
-      toast.info(item.title, options);
-      break;
+      return <Info className="w-[18px] h-[18px]" aria-hidden="true" />;
   }
+}
+
+function StudioToastCard({
+  toastId,
+  item,
+}: {
+  toastId: string | number;
+  item: AppNotification;
+}) {
+  const styles = TONE_STYLES[item.tone] ?? TONE_STYLES.info;
+  const isError = item.tone === 'error';
+
+  function handleActionClick() {
+    if (item.onAction) {
+      item.onAction();
+    } else if (item.actionHref && typeof window !== 'undefined') {
+      window.location.assign(item.actionHref);
+    }
+    toast.dismiss(toastId);
+  }
+
+  return (
+    <div
+      role={isError ? 'alert' : 'status'}
+      aria-live={isError ? 'assertive' : 'polite'}
+      className="pf-toast-card relative w-[min(372px,calc(100vw-24px))] overflow-hidden rounded-xl bg-surface-lowest border border-outline-variant shadow-[0_14px_34px_-12px_rgba(15,19,26,0.18)] text-ink"
+    >
+      {/* Left Ink Registration Stripe */}
+      <span
+        aria-hidden="true"
+        className={`absolute inset-y-0 left-0 w-[3.5px] ${styles.stripe}`}
+      />
+
+      <div className="pl-4 pr-3 py-3.5 flex items-start gap-3">
+        <span
+          className={`w-8 h-8 rounded-lg inline-flex items-center justify-center shrink-0 mt-0.5 ${styles.iconBg} ${styles.iconColor}`}
+        >
+          {renderToneIcon(item.tone)}
+        </span>
+
+        <div className="flex-1 min-w-0 flex flex-col gap-1">
+          <p className="font-display text-[14px] font-bold text-ink leading-snug text-pretty">
+            {item.title}
+          </p>
+          {item.message && (
+            <p className="text-xs text-ink-muted leading-relaxed text-pretty break-words">
+              {item.message}
+            </p>
+          )}
+          {item.actionLabel && (item.onAction || item.actionHref) && (
+            <div className="pt-1.5">
+              <button
+                type="button"
+                onClick={handleActionClick}
+                className={`inline-flex items-center justify-center min-h-[30px] px-3 rounded-full text-xs font-bold transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${styles.actionBtn}`}
+              >
+                {item.actionLabel}
+              </button>
+            </div>
+          )}
+        </div>
+
+        <button
+          type="button"
+          onClick={() => toast.dismiss(toastId)}
+          aria-label="Cerrar notificación"
+          className="w-7 h-7 rounded-lg inline-flex items-center justify-center shrink-0 text-ink-muted hover:text-ink hover:bg-surface-container transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        >
+          <X className="w-4 h-4" aria-hidden="true" />
+        </button>
+      </div>
+
+      {/* Subtle Auto-Dismiss Registration Hairline */}
+      <div className="h-[2px] w-full bg-surface-low overflow-hidden" aria-hidden="true">
+        <div
+          className={`h-full w-full pf-toast-progress ${styles.progressBar}`}
+          style={{ animationDuration: `${item.durationMs}ms` }}
+        />
+      </div>
+    </div>
+  );
+}
+
+function emitToSonner(item: AppNotification) {
+  toast.custom((toastId) => <StudioToastCard toastId={toastId} item={item} />, {
+    duration: item.durationMs,
+  });
 }
 
 export default function NotificationCenterView() {
@@ -76,7 +182,7 @@ export default function NotificationCenterView() {
     if (denied) {
       notifyWarning(
         'Acceso denegado por perfil',
-        `Tu perfil no tiene habilitado el módulo "${denied}".`,
+        `Tu perfil no tiene habilitado el módulo “${denied}”.`,
       );
       params.delete('acceso_denegado');
       urlMutated = true;
@@ -132,17 +238,13 @@ export default function NotificationCenterView() {
   return (
     <Toaster
       position="top-right"
-      richColors
-      closeButton
       expand={false}
+      gap={10}
       visibleToasts={3}
       offset={{ top: 76, right: 16 }}
       mobileOffset={{ top: 72, right: 12, left: 12 }}
       toastOptions={{
-        style: {
-          fontFamily: 'var(--font-body)',
-          borderRadius: '16px',
-        },
+        unstyled: true,
       }}
     />
   );
