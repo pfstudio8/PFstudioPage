@@ -16,7 +16,7 @@
   "dependencies": {
     "@astrojs/react": "^4.2.1",
     "@tailwindcss/vite": "^4.0.0",
-    "astro": "^5.5.0",
+    "astro": "^7.5.0",
     "lucide-react": "^0.483.0",
     "pg": "^8.23.1",
     "react": "^19.0.0",
