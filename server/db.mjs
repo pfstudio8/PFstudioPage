@@ -72,6 +72,7 @@ CREATE TABLE IF NOT EXISTS email_tokens (
   usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
   tipo TEXT NOT NULL CHECK (tipo IN ('verificacion', 'recuperacion')),
   token_hash TEXT NOT NULL UNIQUE,
+  failed_attempts INTEGER NOT NULL DEFAULT 0,
   expires_at TEXT NOT NULL,
   used_at TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
@@ -274,6 +275,7 @@ CREATE TABLE IF NOT EXISTS email_tokens (
   usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
   tipo VARCHAR(20) NOT NULL CHECK (tipo IN ('verificacion', 'recuperacion')),
   token_hash CHAR(64) NOT NULL UNIQUE,
+  failed_attempts INTEGER NOT NULL DEFAULT 0,
   expires_at TIMESTAMPTZ NOT NULL,
   used_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -470,23 +472,16 @@ const SEED_PROFILES = [
   {
     codigo: 'admin',
     nombre: 'Administrador',
-    descripcion: 'Acceso total a todos los módulos del sistema y administración de seguridad.',
+    descripcion: 'Acceso total y exclusivo del único administrador del sistema.',
     es_sistema: true,
     modulos: ['dashboard', 'usuarios', 'perfiles', 'tablas_maestras', 'transacciones', 'mis_pedidos'],
   },
   {
-    codigo: 'operador',
-    nombre: 'Operador de Producción',
-    descripcion: 'Gestión de catálogo, tablas maestras y transacciones de pedidos.',
-    es_sistema: false,
-    modulos: ['dashboard', 'tablas_maestras', 'transacciones', 'mis_pedidos'],
-  },
-  {
     codigo: 'cliente',
     nombre: 'Cliente',
-    descripcion: 'Acceso al panel personal y seguimiento de sus propios pedidos.',
-    es_sistema: false,
-    modulos: ['dashboard', 'mis_pedidos'],
+    descripcion: 'Cuenta estándar de cliente en la tienda pública (sin acceso al panel administrativo).',
+    es_sistema: true,
+    modulos: [],
   },
 ];
 
@@ -744,10 +739,21 @@ function normalizePgParams(params) {
 let savepointSeq = 0;
 
 function wrapSqliteDb(rawDb) {
+  let txQueue = Promise.resolve();
+
   const adapter = {
     engine: 'sqlite',
     raw: rawDb,
-    _txDepth: 0,
+    _isSqliteTx: false,
+    _acquireTxLock() {
+      let release;
+      const next = new Promise((resolve) => {
+        release = resolve;
+      });
+      const prev = txQueue;
+      txQueue = txQueue.then(() => next);
+      return prev.then(() => release);
+    },
     prepare(sql) {
       return rawDb.prepare(sql);
     },
@@ -763,9 +769,6 @@ function wrapSqliteDb(rawDb) {
         lastInsertRowid: info.lastInsertRowid !== undefined ? Number(info.lastInsertRowid) : null,
         changes: Number(info.changes ?? 0),
       };
-    },
-    async exec(sql) {
-      rawDb.exec(sql);
     },
     async close() {
       rawDb.close();
@@ -847,8 +850,10 @@ export async function runInTransaction(db, fn) {
     }
   }
 
-  // SQLite path (supports nested savepoints cleanly too)
-  if (db._txDepth > 0) {
+  // SQLite path: genuine nested calls receive a tx-scoped handle (_isSqliteTx: true);
+  // concurrent top-level calls serialize through an async FIFO mutex so independent
+  // requests never collide into shared SAVEPOINTs.
+  if (db._isSqliteTx) {
     const sp = `sp_${++savepointSeq}`;
     db.raw.exec(`SAVEPOINT ${sp}`);
     try {
@@ -858,17 +863,20 @@ export async function runInTransaction(db, fn) {
     } catch (err) {
       try {
         db.raw.exec(`ROLLBACK TO SAVEPOINT ${sp}`);
+        db.raw.exec(`RELEASE SAVEPOINT ${sp}`);
       } catch {
-        // Ignore
+        // Ignore rollback failure
       }
       throw err;
     }
   }
 
-  db._txDepth = 1;
+  const releaseLock = await db._acquireTxLock();
+  const tx = Object.create(db);
+  tx._isSqliteTx = true;
   db.raw.exec('BEGIN IMMEDIATE');
   try {
-    const result = await fn(db);
+    const result = await fn(tx);
     db.raw.exec('COMMIT');
     return result;
   } catch (err) {
@@ -879,7 +887,7 @@ export async function runInTransaction(db, fn) {
     }
     throw err;
   } finally {
-    db._txDepth = 0;
+    releaseLock();
   }
 }
 
@@ -887,7 +895,8 @@ export async function runInTransaction(db, fn) {
 // Database Seeding (Engine-Agnostic)
 // ============================================================================
 
-export async function seedDatabase(db, config) {
+async function seedDatabase(db, config) {
+  const initialAdminPasswordHash = await hashPassword(config.adminSeed.password);
   await runInTransaction(db, async (tx) => {
     // 1. Modules
     for (const m of SEED_MODULES) {
@@ -898,12 +907,16 @@ export async function seedDatabase(db, config) {
       );
     }
 
-    // 2. Profiles & profile_modules
+    // 2. Profiles & profile_modules (strict two-role system: admin + cliente)
     for (const p of SEED_PROFILES) {
       await tx.run(
         `INSERT OR IGNORE INTO perfiles (codigo, nombre, descripcion, es_sistema)
          VALUES (?, ?, ?, ?)`,
         [p.codigo, p.nombre, p.descripcion, p.es_sistema],
+      );
+      await tx.run(
+        'UPDATE perfiles SET es_sistema = TRUE, activo = TRUE, deleted_at = NULL WHERE codigo = ?',
+        [p.codigo],
       );
       const profileRow = await tx.get('SELECT id FROM perfiles WHERE codigo = ?', [p.codigo]);
       const countRow = profileRow
@@ -922,10 +935,21 @@ export async function seedDatabase(db, config) {
       }
     }
 
-    // 3. Initial Admin user (seeded ONLY when usuarios table is empty)
+    // Deactivate any legacy profiles outside the strict model ('admin', 'cliente')
+    await tx.run(
+      "UPDATE perfiles SET activo = FALSE, deleted_at = COALESCE(deleted_at, datetime('now')) WHERE codigo NOT IN ('admin', 'cliente') AND activo = TRUE",
+    );
+
+    // Customers are NOT a panel role: always strip any legacy panel modules from 'cliente'
+    const clientProfile = await tx.get('SELECT id FROM perfiles WHERE codigo = ?', ['cliente']);
+    if (clientProfile) {
+      await tx.run('DELETE FROM perfil_modulos WHERE perfil_id = ?', [clientProfile.id]);
+    }
+
+    // 3. Initial Admin user (seeded ONLY when usuarios table is empty, bound to SOLE_ADMIN_EMAIL)
+    const adminProfile = await tx.get('SELECT id FROM perfiles WHERE codigo = ?', ['admin']);
     const userCount = Number((await tx.get('SELECT COUNT(*) AS c FROM usuarios'))?.c || 0);
-    if (userCount === 0) {
-      const adminProfile = await tx.get('SELECT id FROM perfiles WHERE codigo = ?', ['admin']);
+    if (userCount === 0 && adminProfile) {
       await tx.run(
         `INSERT INTO usuarios (nombre, email, whatsapp, password_hash, perfil_id, email_verificado, activo)
          VALUES (?, ?, ?, ?, ?, TRUE, TRUE)`,
@@ -933,10 +957,28 @@ export async function seedDatabase(db, config) {
           config.adminSeed.name,
           config.adminSeed.email,
           '+54 9 11 4567-8900',
-          hashPassword(config.adminSeed.password),
+          initialAdminPasswordHash,
           adminProfile.id,
         ],
       );
+    } else if (adminProfile) {
+      const soleAdminLower = config.soleAdminEmail.toLowerCase();
+      // Ensure the sole admin account always holds the admin profile on migrated databases
+      await tx.run(
+        `UPDATE usuarios
+         SET perfil_id = ?, activo = TRUE, deleted_at = NULL, updated_at = datetime('now')
+         WHERE lower(email) = ? AND (perfil_id <> ? OR activo = FALSE OR deleted_at IS NOT NULL)`,
+        [adminProfile.id, soleAdminLower, adminProfile.id],
+      );
+      // Demote any legacy admin accounts outside SOLE_ADMIN_EMAIL to cliente
+      if (clientProfile) {
+        await tx.run(
+          `UPDATE usuarios
+           SET perfil_id = ?, updated_at = datetime('now')
+           WHERE perfil_id = ? AND lower(email) <> ?`,
+          [clientProfile.id, adminProfile.id, soleAdminLower],
+        );
+      }
     }
 
     // 4. Master table: Categories
@@ -1011,13 +1053,18 @@ export async function createDatabase(databasePath, envOverrides = {}) {
     rawDb.exec('PRAGMA busy_timeout = 5000;');
   }
   rawDb.exec(SQLITE_SCHEMA_SQL);
+  // Safe additive migration for existing SQLite databases missing failed_attempts
+  const tokenCols = rawDb.prepare('PRAGMA table_info(email_tokens)').all();
+  if (!tokenCols.some((c) => c.name === 'failed_attempts')) {
+    rawDb.exec('ALTER TABLE email_tokens ADD COLUMN failed_attempts INTEGER NOT NULL DEFAULT 0;');
+  }
 
   const db = wrapSqliteDb(rawDb);
   await seedDatabase(db, config);
   return db;
 }
 
-export async function createPostgresDatabase(databaseUrl, envOverrides = {}) {
+async function createPostgresDatabase(databaseUrl, envOverrides = {}) {
   const config = getEnvConfig(envOverrides);
   const url = (databaseUrl || config.databaseUrl || '').trim();
   if (!url) {
@@ -1028,17 +1075,27 @@ export async function createPostgresDatabase(databaseUrl, envOverrides = {}) {
     config.databaseSsl ||
     /supabase\.(co|com)|neon\.tech|sslmode=require/i.test(url);
 
-  const pool = new pg.Pool({
+  const poolOptions = {
     connectionString: url,
-    ssl: needsCloudSsl ? { rejectUnauthorized: false } : false,
     max: needsCloudSsl ? 10 : 15,
     idleTimeoutMillis: 30000,
     connectionTimeoutMillis: 15000,
+  };
+  if (needsCloudSsl) {
+    poolOptions.ssl = { rejectUnauthorized: config.databaseRejectUnauthorized };
+  }
+
+  const pool = new pg.Pool(poolOptions);
+  pool.on('error', (err) => {
+    console.error('[PostgreSQL Pool Error]', err);
   });
 
   const db = createPgExecutor(pool, pool, 0);
   try {
     await db.exec(POSTGRES_SCHEMA_SQL);
+    await db.exec(
+      'ALTER TABLE email_tokens ADD COLUMN IF NOT EXISTS failed_attempts INTEGER NOT NULL DEFAULT 0;',
+    );
     await seedDatabase(db, config);
     return db;
   } catch (err) {

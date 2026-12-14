@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import {
   ArrowRight,
   Database,
-  ExternalLink,
   History,
   Loader2,
   Mail,
@@ -31,7 +30,6 @@ interface OutboxRow {
   id: number;
   para_email: string;
   asunto: string;
-  enlace_accion: string | null;
   tipo: string;
   estado: string;
   created_at: string;
@@ -43,13 +41,13 @@ interface DashboardStats {
   usuariosBaja: number | null;
   perfilesActivos: number | null;
   productosActivos: number;
-  stockTotal: number;
+  stockTotal: number | null;
   pedidosConfirmados: number;
   facturacionConfirmada: number;
   pedidosRevertidos: number;
   misPedidosCount: number;
-  tablasCount: number;
-  modulosCount: number;
+  tablasCount: number | null;
+  modulosCount: number | null;
   recentLogs: DashboardLog[];
 }
 
@@ -120,14 +118,18 @@ export default function DashboardModuleView() {
 
             <div className="rounded-2xl bg-surface-lowest border border-outline-variant p-5 flex flex-col gap-2">
               <div className="flex items-center justify-between text-ink-muted">
-                <span className="text-xs font-bold uppercase tracking-wider">Catálogo y Stock</span>
+                <span className="text-xs font-bold uppercase tracking-wider">
+                  {stats.stockTotal !== null ? 'Catálogo y Stock' : 'Catálogo'}
+                </span>
                 <Package className="w-4 h-4 text-cmyk-cyan" />
               </div>
               <div className="font-display text-3xl font-extrabold text-ink tabular-nums">
-                {stats.stockTotal} u.
+                {stats.stockTotal !== null ? `${stats.stockTotal} u.` : `${stats.productosActivos} prod.`}
               </div>
               <p className="text-xs text-ink-muted">
-                {stats.productosActivos} productos activos en tablas maestras
+                {stats.stockTotal !== null
+                  ? `${stats.productosActivos} productos activos en tablas maestras`
+                  : 'Productos disponibles en la tienda'}
               </p>
             </div>
 
@@ -148,18 +150,33 @@ export default function DashboardModuleView() {
               </p>
             </div>
 
-            <div className="rounded-2xl bg-surface-lowest border border-outline-variant p-5 flex flex-col gap-2">
-              <div className="flex items-center justify-between text-ink-muted">
-                <span className="text-xs font-bold uppercase tracking-wider">Arquitectura BD</span>
-                <Database className="w-4 h-4 text-amber-600" />
+            {stats.tablasCount !== null ? (
+              <div className="rounded-2xl bg-surface-lowest border border-outline-variant p-5 flex flex-col gap-2">
+                <div className="flex items-center justify-between text-ink-muted">
+                  <span className="text-xs font-bold uppercase tracking-wider">Arquitectura BD</span>
+                  <Database className="w-4 h-4 text-amber-600" />
+                </div>
+                <div className="font-display text-3xl font-extrabold text-ink tabular-nums">
+                  {stats.tablasCount} tablas
+                </div>
+                <p className="text-xs text-ink-muted">
+                  {stats.modulosCount ?? 0} módulos establecidos · ACID con ROLLBACK
+                </p>
               </div>
-              <div className="font-display text-3xl font-extrabold text-ink tabular-nums">
-                {stats.tablasCount} tablas
+            ) : (
+              <div className="rounded-2xl bg-surface-lowest border border-outline-variant p-5 flex flex-col gap-2">
+                <div className="flex items-center justify-between text-ink-muted">
+                  <span className="text-xs font-bold uppercase tracking-wider">Mi cuenta</span>
+                  <ShieldCheck className="w-4 h-4 text-amber-600" />
+                </div>
+                <div className="font-display text-3xl font-extrabold text-ink tabular-nums">
+                  {stats.misPedidosCount}
+                </div>
+                <p className="text-xs text-ink-muted">
+                  Pedidos registrados en tu historial personal
+                </p>
               </div>
-              <p className="text-xs text-ink-muted">
-                {stats.modulosCount} módulos establecidos · ACID con ROLLBACK
-              </p>
-            </div>
+            )}
           </div>
 
           {/* User's Available Modules Grid */}
@@ -267,15 +284,6 @@ export default function DashboardModuleView() {
                         </span>
                       </div>
                       <span className="text-ink-muted">Para: {em.para_email}</span>
-                      {em.enlace_accion && (
-                        <a
-                          href={em.enlace_accion}
-                          className="inline-flex items-center gap-1 text-[11px] font-bold text-primary hover:underline truncate"
-                        >
-                          <ExternalLink className="w-3 h-3 shrink-0" />
-                          <span className="truncate">{em.enlace_accion}</span>
-                        </a>
-                      )}
                     </li>
                   ))}
                 </ul>

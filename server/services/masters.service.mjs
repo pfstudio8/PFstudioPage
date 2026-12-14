@@ -5,8 +5,11 @@ import {
   validateCodeFormat,
   validateHexColor,
   validateNumberRange,
+  validateSafeImageUrl,
   ValidationError,
 } from '../validation.mjs';
+
+const MAX_VARIANTS_PER_PRODUCT = 50;
 
 // ============================================================================
 // Categorías
@@ -74,31 +77,33 @@ export async function updateCategory(db, categoryId, payload) {
 
 export async function toggleCategoryActive(db, categoryId, active) {
   const id = validateNumberRange(categoryId, 'ID de categoría', { min: 1, integer: true });
-  const existing = await db.get('SELECT * FROM categorias WHERE id = ?', [id]);
-  if (!existing) throw new ValidationError('Categoría no encontrada.', 404);
+  await runInTransaction(db, async (tx) => {
+    const existing = await tx.get('SELECT * FROM categorias WHERE id = ?', [id]);
+    if (!existing) throw new ValidationError('Categoría no encontrada.', 404);
 
-  if (!active) {
-    const activeProdsRow = await db.get(
-      'SELECT COUNT(*) AS c FROM productos WHERE categoria_id = ? AND activo = TRUE AND deleted_at IS NULL',
-      [id],
-    );
-    const activeProds = Number(activeProdsRow?.c || 0);
-    if (activeProds > 0) {
-      throw new ValidationError(
-        `No se puede dar de baja la categoría porque tiene ${activeProds} producto(s) activo(s).`,
-        409,
+    if (!active) {
+      const activeProdsRow = await tx.get(
+        'SELECT COUNT(*) AS c FROM productos WHERE categoria_id = ? AND activo = TRUE AND deleted_at IS NULL',
+        [id],
+      );
+      const activeProds = Number(activeProdsRow?.c || 0);
+      if (activeProds > 0) {
+        throw new ValidationError(
+          `No se puede dar de baja la categoría porque tiene ${activeProds} producto(s) activo(s).`,
+          409,
+        );
+      }
+      await tx.run(
+        "UPDATE categorias SET activo = FALSE, deleted_at = datetime('now'), updated_at = datetime('now') WHERE id = ?",
+        [id],
+      );
+    } else {
+      await tx.run(
+        "UPDATE categorias SET activo = TRUE, deleted_at = NULL, updated_at = datetime('now') WHERE id = ?",
+        [id],
       );
     }
-    await db.run(
-      "UPDATE categorias SET activo = FALSE, deleted_at = datetime('now'), updated_at = datetime('now') WHERE id = ?",
-      [id],
-    );
-  } else {
-    await db.run(
-      "UPDATE categorias SET activo = TRUE, deleted_at = NULL, updated_at = datetime('now') WHERE id = ?",
-      [id],
-    );
-  }
+  });
 
   return (await listCategories(db)).find((c) => c.id === id);
 }
@@ -165,7 +170,7 @@ export async function createProduct(db, payload) {
   const detalle = optionalString(payload?.detalle, 'Detalle', { max: 400 }) || '';
   const spec = optionalString(payload?.spec, 'Especificación', { max: 160 }) || '';
   const badge = optionalString(payload?.badge, 'Etiqueta', { max: 60 });
-  const imagen = optionalString(payload?.imagen, 'Imagen', { max: 300 }) || '/images/product-taza.jpg';
+  const imagen = validateSafeImageUrl(payload?.imagen, 'imagen');
   const alt = optionalString(payload?.alt, 'Texto alternativo', { max: 240 }) || nombre;
 
   if (await db.get('SELECT id FROM productos WHERE lower(codigo) = ?', [codigo])) {
@@ -174,8 +179,8 @@ export async function createProduct(db, payload) {
   if (await db.get('SELECT id FROM productos WHERE lower(nombre) = ?', [nombre.toLowerCase()])) {
     throw new ValidationError('Ya existe un producto con ese nombre.', 409, 'nombre');
   }
-  const cat = await db.get('SELECT id, activo FROM categorias WHERE id = ?', [categoriaId]);
-  if (!cat || !cat.activo) {
+  const cat = await db.get('SELECT id, activo, deleted_at FROM categorias WHERE id = ?', [categoriaId]);
+  if (!cat || !cat.activo || cat.deleted_at) {
     throw new ValidationError('La categoría seleccionada no existe o está inactiva.', 400, 'categoriaId');
   }
 
@@ -183,6 +188,13 @@ export async function createProduct(db, payload) {
     Array.isArray(payload?.variantes) && payload.variantes.length > 0
       ? payload.variantes
       : [{ codigo: 'estandar', label: 'Estándar', extraPrice: 0, stock: Number(payload?.stockInicial ?? 10) }];
+  if (rawVariants.length > MAX_VARIANTS_PER_PRODUCT) {
+    throw new ValidationError(
+      `Un producto no puede tener más de ${MAX_VARIANTS_PER_PRODUCT} variantes.`,
+      400,
+      'variantes',
+    );
+  }
 
   const validatedVariants = [];
   const seenCodes = new Set();
@@ -250,6 +262,13 @@ export async function updateProduct(db, productId, payload) {
     );
 
     if (Array.isArray(payload?.variantes)) {
+      if (payload.variantes.length > MAX_VARIANTS_PER_PRODUCT) {
+        throw new ValidationError(
+          `Un producto no puede tener más de ${MAX_VARIANTS_PER_PRODUCT} variantes.`,
+          400,
+          'variantes',
+        );
+      }
       for (const v of payload.variantes) {
         if (v.id) {
           const vId = validateNumberRange(v.id, 'ID de variante', { min: 1, integer: true });

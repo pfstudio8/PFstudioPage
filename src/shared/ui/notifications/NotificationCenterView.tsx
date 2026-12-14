@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { AlertTriangle, CheckCircle2, Info, X, XCircle } from 'lucide-react';
+import { AlertTriangle, Check, Info, X } from 'lucide-react';
 import { Toaster, toast } from 'sonner';
 import {
   PF_FLASH_TOAST_KEY,
@@ -14,53 +14,43 @@ import {
 const TONE_STYLES: Record<
   NotificationTone,
   {
-    stripe: string;
-    iconBg: string;
-    iconColor: string;
+    iconWrap: string;
     progressBar: string;
     actionBtn: string;
   }
 > = {
   success: {
-    stripe: 'bg-success',
-    iconBg: 'bg-success-container',
-    iconColor: 'text-success',
-    progressBar: 'bg-success/55',
-    actionBtn: 'bg-ink text-on-primary hover:bg-ink/90',
+    iconWrap: 'bg-emerald-500/15 text-emerald-400 ring-1 ring-emerald-400/25',
+    progressBar: 'bg-emerald-400/60',
+    actionBtn: 'bg-white text-ink hover:bg-white/90',
   },
   error: {
-    stripe: 'bg-error',
-    iconBg: 'bg-red-50',
-    iconColor: 'text-error',
-    progressBar: 'bg-error/55',
-    actionBtn: 'bg-error text-white hover:bg-red-700',
+    iconWrap: 'bg-rose-500/15 text-rose-400 ring-1 ring-rose-400/25',
+    progressBar: 'bg-rose-400/65',
+    actionBtn: 'bg-rose-500 text-white hover:bg-rose-400',
   },
   warning: {
-    stripe: 'bg-cmyk-yellow',
-    iconBg: 'bg-amber-50',
-    iconColor: 'text-amber-700',
-    progressBar: 'bg-amber-500/60',
-    actionBtn: 'bg-ink text-on-primary hover:bg-ink/90',
+    iconWrap: 'bg-amber-400/15 text-amber-300 ring-1 ring-amber-300/25',
+    progressBar: 'bg-amber-300/60',
+    actionBtn: 'bg-white text-ink hover:bg-white/90',
   },
   info: {
-    stripe: 'bg-cmyk-cyan',
-    iconBg: 'bg-sky-50',
-    iconColor: 'text-[#0284C7]',
-    progressBar: 'bg-cmyk-cyan/60',
-    actionBtn: 'bg-primary text-on-primary hover:bg-primary-hover',
+    iconWrap: 'bg-sky-400/15 text-sky-300 ring-1 ring-sky-300/25',
+    progressBar: 'bg-sky-300/60',
+    actionBtn: 'bg-white text-ink hover:bg-white/90',
   },
 };
 
 function renderToneIcon(tone: NotificationTone) {
   switch (tone) {
     case 'success':
-      return <CheckCircle2 className="w-[18px] h-[18px]" aria-hidden="true" />;
+      return <Check className="w-3.5 h-3.5 stroke-[2.5]" aria-hidden="true" />;
     case 'error':
-      return <XCircle className="w-[18px] h-[18px]" aria-hidden="true" />;
+      return <X className="w-3.5 h-3.5 stroke-[2.5]" aria-hidden="true" />;
     case 'warning':
-      return <AlertTriangle className="w-[18px] h-[18px]" aria-hidden="true" />;
+      return <AlertTriangle className="w-3.5 h-3.5 stroke-[2.25]" aria-hidden="true" />;
     default:
-      return <Info className="w-[18px] h-[18px]" aria-hidden="true" />;
+      return <Info className="w-3.5 h-3.5 stroke-[2.25]" aria-hidden="true" />;
   }
 }
 
@@ -77,8 +67,6 @@ function StudioToastCard({
   function handleActionClick() {
     if (item.onAction) {
       item.onAction();
-    } else if (item.actionHref && typeof window !== 'undefined') {
-      window.location.assign(item.actionHref);
     }
     toast.dismiss(toastId);
   }
@@ -87,36 +75,30 @@ function StudioToastCard({
     <div
       role={isError ? 'alert' : 'status'}
       aria-live={isError ? 'assertive' : 'polite'}
-      className="pf-toast-card relative w-[min(372px,calc(100vw-24px))] overflow-hidden rounded-xl bg-surface-lowest border border-outline-variant shadow-[0_14px_34px_-12px_rgba(15,19,26,0.18)] text-ink"
+      className="pf-toast-card group relative w-[min(360px,calc(100vw-24px))] overflow-hidden rounded-xl bg-[#111318]/96 backdrop-blur-md text-white ring-1 ring-white/10 shadow-[0_18px_40px_-12px_rgba(14,16,20,0.45),0_4px_12px_-2px_rgba(14,16,20,0.22)] animate-toast-enter"
     >
-      {/* Left Ink Registration Stripe */}
-      <span
-        aria-hidden="true"
-        className={`absolute inset-y-0 left-0 w-[3.5px] ${styles.stripe}`}
-      />
-
-      <div className="pl-4 pr-3 py-3.5 flex items-start gap-3">
+      <div className="px-3.5 py-3 flex items-start gap-3">
         <span
-          className={`w-8 h-8 rounded-lg inline-flex items-center justify-center shrink-0 mt-0.5 ${styles.iconBg} ${styles.iconColor}`}
+          className={`w-6 h-6 rounded-full inline-flex items-center justify-center shrink-0 mt-0.5 ${styles.iconWrap}`}
         >
           {renderToneIcon(item.tone)}
         </span>
 
-        <div className="flex-1 min-w-0 flex flex-col gap-1">
-          <p className="font-display text-[14px] font-bold text-ink leading-snug text-pretty">
+        <div className="flex-1 min-w-0 flex flex-col gap-0.5">
+          <p className="font-display text-[13.5px] font-semibold tracking-[-0.01em] text-white leading-snug text-pretty">
             {item.title}
           </p>
           {item.message && (
-            <p className="text-xs text-ink-muted leading-relaxed text-pretty break-words">
+            <p className="text-[12.5px] text-white/68 leading-relaxed text-pretty break-words">
               {item.message}
             </p>
           )}
-          {item.actionLabel && (item.onAction || item.actionHref) && (
-            <div className="pt-1.5">
+          {item.actionLabel && item.onAction && (
+            <div className="pt-2">
               <button
                 type="button"
                 onClick={handleActionClick}
-                className={`inline-flex items-center justify-center min-h-[30px] px-3 rounded-full text-xs font-bold transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${styles.actionBtn}`}
+                className={`inline-flex items-center justify-center min-h-[28px] px-3 rounded-md text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${styles.actionBtn}`}
               >
                 {item.actionLabel}
               </button>
@@ -128,14 +110,14 @@ function StudioToastCard({
           type="button"
           onClick={() => toast.dismiss(toastId)}
           aria-label="Cerrar notificación"
-          className="w-7 h-7 rounded-lg inline-flex items-center justify-center shrink-0 text-ink-muted hover:text-ink hover:bg-surface-container transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          className="w-6 h-6 rounded-md inline-flex items-center justify-center shrink-0 text-white/45 hover:text-white hover:bg-white/10 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
         >
-          <X className="w-4 h-4" aria-hidden="true" />
+          <X className="w-3.5 h-3.5" aria-hidden="true" />
         </button>
       </div>
 
-      {/* Subtle Auto-Dismiss Registration Hairline */}
-      <div className="h-[2px] w-full bg-surface-low overflow-hidden" aria-hidden="true">
+      {/* Whisper-thin auto-dismiss hairline */}
+      <div className="h-[1.5px] w-full bg-white/[0.06] overflow-hidden" aria-hidden="true">
         <div
           className={`h-full w-full pf-toast-progress ${styles.progressBar}`}
           style={{ animationDuration: `${item.durationMs}ms` }}
@@ -178,12 +160,22 @@ export default function NotificationCenterView() {
     const params = new URLSearchParams(window.location.search);
     let urlMutated = false;
 
+    const ALLOWED_MODULE_CODES = new Set([
+      'dashboard',
+      'usuarios',
+      'perfiles',
+      'tablas_maestras',
+      'transacciones',
+      'mis_pedidos',
+    ]);
     const denied = params.get('acceso_denegado');
     if (denied) {
-      notifyWarning(
-        'Acceso denegado por perfil',
-        `Tu perfil no tiene habilitado el módulo “${denied}”.`,
-      );
+      if (ALLOWED_MODULE_CODES.has(denied)) {
+        notifyWarning(
+          'Acceso denegado por perfil',
+          `Tu perfil no tiene habilitado el módulo “${denied}”.`,
+        );
+      }
       params.delete('acceso_denegado');
       urlMutated = true;
     }
@@ -239,9 +231,9 @@ export default function NotificationCenterView() {
     <Toaster
       position="top-right"
       expand={false}
-      gap={10}
+      gap={8}
       visibleToasts={3}
-      offset={{ top: 76, right: 16 }}
+      offset={{ top: 76, right: 20 }}
       mobileOffset={{ top: 72, right: 12, left: 12 }}
       toastOptions={{
         unstyled: true,

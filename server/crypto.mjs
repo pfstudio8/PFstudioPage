@@ -1,15 +1,28 @@
 import crypto from 'node:crypto';
+import { promisify } from 'node:util';
 
+const scryptAsync = promisify(crypto.scrypt);
 const SCRYPT_KEYLEN = 64;
+export const MAX_PASSWORD_LENGTH = 128;
 
-export function hashPassword(password) {
+export async function hashPassword(password) {
+  if (typeof password !== 'string' || password.length === 0 || password.length > MAX_PASSWORD_LENGTH) {
+    throw new Error('Longitud de contraseña fuera del rango permitido.');
+  }
   const salt = crypto.randomBytes(16).toString('hex');
-  const derived = crypto.scryptSync(password, salt, SCRYPT_KEYLEN).toString('hex');
+  const derived = (await scryptAsync(password, salt, SCRYPT_KEYLEN)).toString('hex');
   return `scrypt$${salt}$${derived}`;
 }
 
-export function verifyPassword(password, storedHash) {
-  if (typeof password !== 'string' || typeof storedHash !== 'string') return false;
+export async function verifyPassword(password, storedHash) {
+  if (
+    typeof password !== 'string' ||
+    typeof storedHash !== 'string' ||
+    password.length === 0 ||
+    password.length > MAX_PASSWORD_LENGTH
+  ) {
+    return false;
+  }
   const parts = storedHash.split('$');
   if (parts.length !== 3 || parts[0] !== 'scrypt') return false;
 
@@ -17,7 +30,7 @@ export function verifyPassword(password, storedHash) {
   if (!salt || !expectedHex) return false;
 
   try {
-    const derived = crypto.scryptSync(password, salt, SCRYPT_KEYLEN);
+    const derived = await scryptAsync(password, salt, SCRYPT_KEYLEN);
     const expected = Buffer.from(expectedHex, 'hex');
     if (derived.length !== expected.length) return false;
     return crypto.timingSafeEqual(derived, expected);

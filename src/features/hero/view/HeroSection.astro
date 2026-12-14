@@ -3,88 +3,57 @@ import { HERO_CONTENT } from '../model/hero.model';
 ---
 
 <section class="relative bg-surface border-b border-outline-variant">
-  <div class="max-w-[1200px] mx-auto px-5 sm:px-6 pt-10 pb-12 md:pt-16 md:pb-20">
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
-      <!-- Left Editorial Copy -->
-      <div class="lg:col-span-6 flex flex-col gap-6">
-        <h1 class="font-display text-[38px] leading-[1.04] sm:text-[50px] lg:text-[58px] font-extrabold tracking-[-0.03em] text-ink text-balance">
+  <div class="max-w-[1280px] mx-auto px-5 sm:px-6 lg:px-8 pt-10 pb-12 md:pt-16 md:pb-16">
+    <!-- Asymmetric Architectural Editorial Header -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10 items-end pb-9 md:pb-12">
+      <div class="lg:col-span-7">
+        <h1 class="font-display text-[38px] leading-[1.02] sm:text-[52px] lg:text-[64px] font-bold tracking-[-0.035em] text-ink text-balance max-w-[16ch]">
           {HERO_CONTENT.headline}
         </h1>
+      </div>
 
-        <p class="text-base sm:text-lg text-ink-muted max-w-[54ch] leading-relaxed text-pretty">
+      <div class="lg:col-span-5 flex flex-col gap-6 lg:pb-1">
+        <p class="text-[15px] sm:text-base text-ink-muted max-w-[46ch] leading-relaxed text-pretty">
           {HERO_CONTENT.subcopy}
         </p>
 
-        <div class="flex flex-wrap items-center gap-3 pt-1">
+        <div class="flex flex-wrap items-center gap-3">
           <a
             href={HERO_CONTENT.primaryCta.href}
-            class="inline-flex items-center justify-center min-h-[48px] px-7 rounded-full bg-primary text-on-primary font-bold text-[15px] hover:bg-primary-hover transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            class="inline-flex items-center justify-center min-h-[46px] px-6 rounded-sm bg-ink text-on-primary font-semibold text-sm hover:bg-primary transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
           >
             {HERO_CONTENT.primaryCta.label}
           </a>
 
           <a
             href={HERO_CONTENT.secondaryCta.href}
-            class="inline-flex items-center justify-center min-h-[48px] px-7 rounded-full border border-outline-variant bg-surface-lowest text-ink font-bold text-[15px] hover:bg-surface-container hover:border-outline transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            class="inline-flex items-center justify-center min-h-[46px] px-6 rounded-sm border border-outline-variant bg-surface-lowest text-ink font-semibold text-sm hover:border-ink transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
           >
             {HERO_CONTENT.secondaryCta.label}
           </a>
         </div>
-
-        <ul class="flex flex-wrap items-center gap-x-6 gap-y-2 pt-3 border-t border-outline-variant/80 text-sm font-medium text-ink-muted">
-          {
-            HERO_CONTENT.trustHighlights.map((highlight) => (
-              <li class="inline-flex items-center gap-2">
-                <span class="w-1.5 h-1.5 rounded-full bg-primary shrink-0" aria-hidden="true"></span>
-                <span>{highlight}</span>
-              </li>
-            ))
-          }
-        </ul>
-      </div>
-
-      <!-- Right Print-Proof Specimen Frame (Single Bold Centerpiece) -->
-      <div class="lg:col-span-6 animate-specimen-reveal">
-        <figure class="relative studio-proof-frame rounded-2xl border border-outline-variant bg-surface-lowest p-3 sm:p-4">
-          <!-- Precision Print Registration Corner Marks -->
-          <span
-            class="pointer-events-none select-none absolute top-1.5 left-2 text-[11px] leading-none text-outline/80"
-            aria-hidden="true"
-          >+</span>
-          <span
-            class="pointer-events-none select-none absolute top-1.5 right-2 text-[11px] leading-none text-outline/80"
-            aria-hidden="true"
-          >+</span>
-
-          <div class="overflow-hidden rounded-xl border border-outline-variant/80 bg-surface-low">
-            <img
-              src={HERO_CONTENT.showcaseImage.src}
-              width={HERO_CONTENT.showcaseImage.width}
-              height={HERO_CONTENT.showcaseImage.height}
-              alt={HERO_CONTENT.showcaseImage.alt}
-              class="w-full aspect-[4/3] object-cover block"
-              fetchpriority="high"
-              decoding="async"
-            />
-            <!-- Crisp CMYK Calibration Bar -->
-            <div class="h-1.5 w-full cmyk-bar" aria-hidden="true"></div>
-          </div>
-
-          <figcaption class="pt-3.5 px-1 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-            <div class="min-w-0">
-              <div class="font-display text-sm sm:text-[15px] font-bold text-ink">
-                {HERO_CONTENT.proofCaption.title}
-              </div>
-              <div class="text-xs sm:text-[13px] text-ink-muted leading-snug">
-                {HERO_CONTENT.proofCaption.subtitle}
-              </div>
-            </div>
-            <span class="self-start sm:self-auto shrink-0 inline-flex items-center px-2.5 py-1 rounded-md bg-surface-low border border-outline-variant/80 text-xs font-semibold text-ink tabular-nums">
-              {HERO_CONTENT.proofCaption.meta}
-            </span>
-          </figcaption>
-        </figure>
       </div>
     </div>
+
+    <!-- Unobstructed Full-Width Studio Specimen Photograph -->
+    <figure class="animate-specimen-reveal">
+      <div class="overflow-hidden rounded-sm border border-outline-variant bg-surface-low">
+        <img
+          src={HERO_CONTENT.showcaseImage.src}
+          width={HERO_CONTENT.showcaseImage.width}
+          height={HERO_CONTENT.showcaseImage.height}
+          alt={HERO_CONTENT.showcaseImage.alt}
+          class="w-full aspect-[4/3] sm:aspect-[16/10] lg:aspect-[16/9] max-h-[560px] object-cover object-center block"
+          fetchpriority="high"
+          decoding="async"
+        />
+        <div class="h-[2px] w-full cmyk-bar" aria-hidden="true"></div>
+      </div>
+
+      <figcaption class="pt-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs sm:text-[13px] text-ink-muted">
+        <span class="font-medium text-ink">{HERO_CONTENT.proofCaption.left}</span>
+        <span>{HERO_CONTENT.proofCaption.right}</span>
+      </figcaption>
+    </figure>
   </div>
 </section>

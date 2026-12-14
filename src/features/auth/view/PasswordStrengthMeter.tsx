@@ -12,7 +12,7 @@ export default function PasswordStrengthMeter({
   strength,
   passwordLength,
 }: PasswordStrengthMeterProps) {
-  const activeBarClass = strength.score >= 3 ? 'bg-success' : 'bg-primary';
+  const activeBarClass = strength.score >= 3 ? 'bg-success' : 'bg-ink';
 
   return (
     <div className="flex flex-col gap-2 w-full">
@@ -30,7 +30,7 @@ export default function PasswordStrengthMeter({
             return (
               <div
                 key={step}
-                className={`h-1.5 rounded-full transition-colors duration-150 ${
+                className={`h-1 transition-colors duration-150 ${
                   active ? activeBarClass : 'bg-surface-high'
                 }`}
               />
@@ -40,8 +40,8 @@ export default function PasswordStrengthMeter({
         {passwordLength > 0 && (
           <span
             aria-live="polite"
-            className={`text-xs font-bold shrink-0 tabular-nums ${
-              strength.score >= 3 ? 'text-success' : 'text-primary'
+            className={`text-xs font-semibold shrink-0 tabular-nums ${
+              strength.score >= 3 ? 'text-success' : 'text-ink'
             }`}
           >
             {strength.label}

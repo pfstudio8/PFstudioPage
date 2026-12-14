@@ -1,5 +1,5 @@
 ---
-import { CartDrawerView, ToastNotificationView } from '@features/cart';
+import { CartDrawerView } from '@features/cart';
 import { ProductCatalogView } from '@features/catalog';
 import { FaqAccordionView } from '@features/faq';
 import BenefitsStrip from '@features/hero/view/BenefitsStrip.astro';
@@ -29,6 +29,5 @@ import Layout from '@shared/ui/Layout.astro';
   <Footer />
 
   <CartDrawerView client:load />
-  <ToastNotificationView client:load />
   <FloatingWhatsApp client:load />
 </Layout>

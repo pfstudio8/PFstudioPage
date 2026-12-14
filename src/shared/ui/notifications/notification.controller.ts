@@ -1,9 +1,8 @@
 export type NotificationTone = 'success' | 'error' | 'warning' | 'info';
 
-export interface NotificationOptions {
+interface NotificationOptions {
   durationMs?: number;
   actionLabel?: string;
-  actionHref?: string;
   onAction?: () => void;
 }
 
@@ -42,18 +41,12 @@ export function queueFlashNotification(input: {
   }
 }
 
-export function dismissNotification(id?: number | string) {
-  if (typeof window === 'undefined') return;
-  window.__PF_SONNER_DISMISS__?.(id);
-}
-
 export function notify(input: {
   tone: NotificationTone;
   title: string;
   message?: string;
   durationMs?: number;
   actionLabel?: string;
-  actionHref?: string;
   onAction?: () => void;
 }) {
   const id = nextId++;
@@ -65,7 +58,6 @@ export function notify(input: {
     message: input.message,
     durationMs,
     actionLabel: input.actionLabel,
-    actionHref: input.actionHref,
     onAction: input.onAction,
   };
 

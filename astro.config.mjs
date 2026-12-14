@@ -4,14 +4,20 @@ import tailwindcss from '@tailwindcss/vite';
 import { createAppMiddleware } from './server/middleware.mjs';
 
 function pfstudioBackendPlugin() {
-  const middleware = createAppMiddleware();
+  let middleware = null;
+  const lazyMiddleware = (req, res, next) => {
+    if (!middleware) {
+      middleware = createAppMiddleware();
+    }
+    return middleware(req, res, next);
+  };
   return {
     name: 'pfstudio-backend-api-and-guards',
     configureServer(server) {
-      server.middlewares.use(middleware);
+      server.middlewares.use(lazyMiddleware);
     },
     configurePreviewServer(server) {
-      server.middlewares.use(middleware);
+      server.middlewares.use(lazyMiddleware);
     },
   };
 }

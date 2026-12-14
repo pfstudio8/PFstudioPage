@@ -1,4 +1,4 @@
-export interface OrderStep {
+interface OrderStep {
   number: string;
   title: string;
   desc: string;

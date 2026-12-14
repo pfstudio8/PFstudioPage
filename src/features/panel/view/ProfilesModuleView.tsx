@@ -4,7 +4,6 @@ import {
   Loader2,
   Lock,
   Pencil,
-  Plus,
   RotateCcw,
   Save,
   ShieldCheck,
@@ -13,9 +12,10 @@ import {
 } from 'lucide-react';
 import { refreshSessionFromServer } from '@features/auth';
 import { ApiError, apiFetch } from '@shared/lib/api';
-import { isValidCodeFormat } from '@shared/lib/validation';
 import { notifyError, notifySuccess, requestConfirm } from '@shared/ui/notifications';
 import PanelShell from './PanelShell';
+
+const ALLOWED_CLIENT_MODULES = new Set<string>();
 
 interface SystemModule {
   id: number;
@@ -81,17 +81,6 @@ export default function ProfilesModuleView() {
     void loadData();
   }, [loadData]);
 
-  function openCreate() {
-    setEditingProfile(null);
-    setFormCodigo('');
-    setFormNombre('');
-    setFormDescripcion('');
-    const dashboardMod = modules.find((m) => m.codigo === 'dashboard');
-    setFormModuloIds(dashboardMod ? [dashboardMod.id] : []);
-    setFormError('');
-    setModalOpen(true);
-  }
-
   function openEdit(p: ProfileRow) {
     setEditingProfile(p);
     setFormCodigo(p.codigo);
@@ -100,6 +89,13 @@ export default function ProfilesModuleView() {
     setFormModuloIds([...p.moduloIds]);
     setFormError('');
     setModalOpen(true);
+  }
+
+  function isModuleEditableForProfile(profile: ProfileRow, moduleCode: string): boolean {
+    if (!profile.activo) return false;
+    if (profile.codigo === 'admin') return false;
+    if (profile.codigo === 'cliente') return ALLOWED_CLIENT_MODULES.has(moduleCode);
+    return false;
   }
 
   function toggleDraftModule(profileId: number, modId: number) {
@@ -142,8 +138,8 @@ export default function ProfilesModuleView() {
       notifyError('Revisá los datos del perfil', msg);
     };
 
-    if (!editingProfile && !isValidCodeFormat(formCodigo)) {
-      failValidation('El código solo admite minúsculas, números, guiones y guion bajo (mín. 2).');
+    if (!editingProfile) {
+      failValidation('El sistema solo admite los perfiles fijos Administrador y Cliente.');
       return;
     }
     if (formNombre.trim().length < 2) {
@@ -154,28 +150,15 @@ export default function ProfilesModuleView() {
     setSaving(true);
     setFormError('');
     try {
-      if (editingProfile) {
-        await apiFetch(`/api/profiles/${editingProfile.id}`, {
-          method: 'PUT',
-          json: {
-            nombre: formNombre,
-            descripcion: formDescripcion,
-            moduloIds: formModuloIds,
-          },
-        });
-        notifySuccess('Perfil actualizado', `"${formNombre}" fue modificado correctamente.`);
-      } else {
-        await apiFetch('/api/profiles', {
-          method: 'POST',
-          json: {
-            codigo: formCodigo.trim().toLowerCase(),
-            nombre: formNombre,
-            descripcion: formDescripcion,
-            moduloIds: formModuloIds,
-          },
-        });
-        notifySuccess('Perfil creado', `"${formNombre}" fue agregado al sistema.`);
-      }
+      await apiFetch(`/api/profiles/${editingProfile.id}`, {
+        method: 'PUT',
+        json: {
+          nombre: formNombre,
+          descripcion: formDescripcion,
+          moduloIds: formModuloIds,
+        },
+      });
+      notifySuccess('Perfil actualizado', `"${formNombre}" fue modificado correctamente.`);
       setModalOpen(false);
       await Promise.all([loadData(), refreshSessionFromServer()]);
     } catch (err) {
@@ -231,16 +214,9 @@ export default function ProfilesModuleView() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-xs text-ink-muted">
             Módulos establecidos en el sistema:{' '}
-            <strong className="text-ink">{modules.length}</strong>
+            <strong className="text-ink">{modules.length}</strong> · Modelo estricto de 2 roles
+            (Administrador único y Cliente)
           </p>
-          <button
-            type="button"
-            onClick={openCreate}
-            className="inline-flex items-center gap-2 h-10 px-5 rounded-full bg-primary text-on-primary text-sm font-bold hover:bg-primary-hover transition-colors shadow-xs cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Nuevo perfil</span>
-          </button>
         </div>
 
         {loading ? (
@@ -349,10 +325,13 @@ export default function ProfilesModuleView() {
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       {modules.map((m) => {
                         const checked = selected.includes(m.id);
+                        const canToggle = isModuleEditableForProfile(p, m.codigo);
                         return (
                           <label
                             key={m.id}
-                            className={`flex items-start gap-2.5 p-2.5 rounded-xl border text-xs transition-colors cursor-pointer select-none ${
+                            className={`flex items-start gap-2.5 p-2.5 rounded-xl border text-xs transition-colors select-none ${
+                              canToggle ? 'cursor-pointer' : 'opacity-65 cursor-not-allowed'
+                            } ${
                               checked
                                 ? 'bg-primary-container/45 border-primary/40 text-ink'
                                 : 'bg-surface-low/50 border-outline-variant/70 text-ink-muted hover:border-outline'
@@ -361,8 +340,10 @@ export default function ProfilesModuleView() {
                             <input
                               type="checkbox"
                               checked={checked}
-                              disabled={!p.activo}
-                              onChange={() => toggleDraftModule(p.id, m.id)}
+                              disabled={!canToggle}
+                              onChange={() => {
+                                if (canToggle) toggleDraftModule(p.id, m.id);
+                              }}
                               className="mt-0.5 accent-primary"
                             />
                             <div className="min-w-0">
@@ -456,21 +437,28 @@ export default function ProfilesModuleView() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   {modules.map((m) => {
                     const checked = formModuloIds.includes(m.id);
+                    const canToggle = editingProfile
+                      ? isModuleEditableForProfile(editingProfile, m.codigo)
+                      : false;
                     return (
                       <label
                         key={m.id}
-                        className="flex items-center gap-2 p-2.5 rounded-xl border border-outline-variant bg-surface-low/50 text-xs font-semibold text-ink cursor-pointer"
+                        className={`flex items-center gap-2 p-2.5 rounded-xl border border-outline-variant bg-surface-low/50 text-xs font-semibold text-ink ${
+                          canToggle ? 'cursor-pointer' : 'opacity-65 cursor-not-allowed'
+                        }`}
                       >
                         <input
                           type="checkbox"
                           checked={checked}
-                          onChange={() =>
+                          disabled={!canToggle}
+                          onChange={() => {
+                            if (!canToggle) return;
                             setFormModuloIds((prev) =>
                               prev.includes(m.id)
                                 ? prev.filter((id) => id !== m.id)
                                 : [...prev, m.id],
-                            )
-                          }
+                            );
+                          }}
                           className="accent-primary"
                         />
                         <span>{m.nombre}</span>

@@ -1,4 +1,4 @@
-export type ProductCategory = string;
+type ProductCategory = string;
 
 export type CatalogFilter = 'todos' | ProductCategory;
 
@@ -191,16 +191,6 @@ export function findProductById(productId: string): Product | undefined {
 
 export function findVariantById(product: Product, variantId: string): ProductVariant {
   return product.variantes.find((variant) => variant.id === variantId) ?? product.variantes[0];
-}
-
-export function getProductsByCategory(filter: CatalogFilter): Product[] {
-  return filter === 'todos'
-    ? PRODUCTS
-    : PRODUCTS.filter((product) => product.categoria === filter);
-}
-
-export function getCategoryCount(filter: CatalogFilter): number {
-  return getProductsByCategory(filter).length;
 }
 
 export function getVariantUnitPrice(product: Product, variant: ProductVariant): number {

@@ -1,13 +1,11 @@
 export class ApiError extends Error {
   status: number;
-  field?: string;
   code?: string;
 
-  constructor(message: string, status: number, field?: string, code?: string) {
+  constructor(message: string, status: number, code?: string) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
-    this.field = field;
     this.code = code;
   }
 }
@@ -51,7 +49,6 @@ export async function apiFetch<T = unknown>(
         ? parsed.error
         : `Error de comunicación con el servidor (${res.status}).`,
       res.status,
-      typeof parsed.field === 'string' ? parsed.field : undefined,
       typeof parsed.code === 'string' ? parsed.code : undefined,
     );
   }

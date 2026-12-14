@@ -2,12 +2,18 @@ import crypto from 'node:crypto';
 import {
   generateSecureToken,
   hashPassword,
+  MAX_PASSWORD_LENGTH,
   sha256,
   signValue,
   verifyPassword,
   verifySignedValue,
 } from '../crypto.mjs';
 import { runInTransaction } from '../db.mjs';
+import {
+  buildPasswordRecoveryEmail,
+  buildVerificationOtpEmail,
+} from '../email-templates.mjs';
+import { SOLE_ADMIN_EMAIL } from '../env.mjs';
 import { dispatchEmail } from '../mailer.mjs';
 import {
   requireString,
@@ -17,18 +23,27 @@ import {
   validatePasswordPolicy,
   ValidationError,
 } from '../validation.mjs';
+import { isSoleAdminEmail } from './rbac.service.mjs';
 
 export const SESSION_COOKIE_NAME = 'pfstudio_sid';
+const MAX_OTP_FAILED_ATTEMPTS = 5;
 
-export async function buildUserSessionDTO(db, userRow) {
-  const modules = await db.all(
-    `SELECT m.id, m.codigo, m.nombre, m.descripcion, m.ruta, m.icono, m.orden
-     FROM modulos m
-     INNER JOIN perfil_modulos pm ON pm.modulo_id = m.id
-     WHERE pm.perfil_id = ? AND m.activo = TRUE
-     ORDER BY m.orden ASC, m.id ASC`,
-    [userRow.perfil_id],
-  );
+async function buildUserSessionDTO(db, userRow) {
+  // Defense-in-depth at the last decision point: only the sole admin holds panel modules;
+  // regular customers are not a panel role and always receive zero panel modules.
+  const isAuthorizedAdmin =
+    userRow.perfil_codigo === 'admin' && isSoleAdminEmail(userRow.email);
+
+  const safeModules = isAuthorizedAdmin
+    ? await db.all(
+        `SELECT m.id, m.codigo, m.nombre, m.descripcion, m.ruta, m.icono, m.orden
+         FROM modulos m
+         INNER JOIN perfil_modulos pm ON pm.modulo_id = m.id
+         WHERE pm.perfil_id = ? AND m.activo = TRUE
+         ORDER BY m.orden ASC, m.id ASC`,
+        [userRow.perfil_id],
+      )
+    : [];
 
   return {
     id: userRow.id,
@@ -38,10 +53,10 @@ export async function buildUserSessionDTO(db, userRow) {
     emailVerificado: Boolean(userRow.email_verificado),
     perfil: {
       id: userRow.perfil_id,
-      codigo: userRow.perfil_codigo,
+      codigo: isAuthorizedAdmin ? 'admin' : 'cliente',
       nombre: userRow.perfil_nombre,
     },
-    modulos: modules.map((m) => ({
+    modulos: safeModules.map((m) => ({
       id: m.id,
       codigo: m.codigo,
       nombre: m.nombre,
@@ -71,15 +86,6 @@ function isTimestampExpired(rawValue) {
   return new Date(iso).getTime() <= Date.now();
 }
 
-function escapeHtml(str) {
-  return String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
-
 function generateSixDigitOtp() {
   return String(crypto.randomInt(100000, 1000000));
 }
@@ -88,8 +94,25 @@ function hashVerificationOtp(email, code) {
   return sha256(`otp:${String(email).trim().toLowerCase()}:${String(code).trim()}`);
 }
 
+async function pruneExpiredAuthRecords(db) {
+  try {
+    await db.run(
+      "DELETE FROM sesiones WHERE revoked_at IS NOT NULL OR expires_at <= datetime('now')",
+    );
+    await db.run(
+      "DELETE FROM email_tokens WHERE used_at IS NOT NULL OR expires_at <= datetime('now')",
+    );
+  } catch {
+    // Opportunistic cleanup should never fail the primary request
+  }
+}
+
 export async function registerUser(db, config, payload) {
-  const nombre = requireString(payload?.name ?? payload?.nombre, 'Nombre', { min: 2, max: 120, field: 'name' });
+  const nombre = requireString(payload?.name ?? payload?.nombre, 'Nombre', {
+    min: 2,
+    max: 120,
+    field: 'name',
+  });
   const email = validateEmailAddress(payload?.email, 'email');
   const whatsapp = validateOptionalPhone(payload?.whatsapp, 'whatsapp');
   const password = validatePasswordPolicy(payload?.password, 'password');
@@ -105,7 +128,7 @@ export async function registerUser(db, config, payload) {
   }
 
   const clientProfile = await db.get(
-    "SELECT id, codigo, nombre FROM perfiles WHERE codigo = 'cliente' AND activo = TRUE",
+    "SELECT id, codigo, nombre FROM perfiles WHERE codigo = 'cliente' AND activo = TRUE AND deleted_at IS NULL",
   );
   if (!clientProfile) {
     throw new ValidationError('No está disponible el perfil por defecto para nuevos registros.', 500);
@@ -116,7 +139,7 @@ export async function registerUser(db, config, payload) {
   const otpCode = generateSixDigitOtp();
   const otpHash = hashVerificationOtp(email, otpCode);
   const expiresAt = futureUtcTimestamp(db, config.emailVerifyTtlHours * 60);
-  const passwordHash = hashPassword(password);
+  const passwordHash = await hashPassword(password);
 
   const userId = await runInTransaction(db, async (tx) => {
     const info = await tx.run(
@@ -141,25 +164,25 @@ export async function registerUser(db, config, payload) {
   });
 
   const verifyUrl = `${config.appUrl}/verificar-email?token=${encodeURIComponent(rawToken)}`;
+  const verifyEmail = buildVerificationOtpEmail({
+    nombre,
+    otpCode,
+    ttlHours: config.emailVerifyTtlHours,
+    isResend: false,
+  });
   const emailDeliveryRaw = await dispatchEmail(db, config, {
     to: email,
-    subject: `Tu código de verificación es ${otpCode} — PFstudio`,
-    text: `Hola ${nombre},\n\nGracias por registrarte en PFstudio.\n\nTu código de verificación de 6 dígitos es: ${otpCode}\n\nTambién podés confirmar tu correo electrónico directamente en este enlace (vence en ${config.emailVerifyTtlHours} horas):\n${verifyUrl}\n\nSi no creaste esta cuenta, podés ignorar este mensaje.`,
-    html: `<div style="font-family:sans-serif;max-width:520px;margin:auto;padding:24px;border:1px solid #E0BEC6;border-radius:16px;background:#FFF8F8">
-      <h2 style="color:#8D004A;margin:0 0 12px">¡Bienvenida/o a PFstudio, ${escapeHtml(nombre)}!</h2>
-      <p style="color:#26181C;line-height:1.5">Ingresá este código de 6 dígitos para confirmar tu correo electrónico:</p>
-      <div style="margin:20px 0;padding:16px;border-radius:12px;background:#FFE8ED;text-align:center;font-size:28px;font-weight:700;letter-spacing:0.25em;color:#8D004A">${otpCode}</div>
-      <p style="color:#594047;line-height:1.5">O hacé clic en el botón para verificarlo en un paso:</p>
-      <p style="margin:20px 0"><a href="${verifyUrl}" style="background:#8D004A;color:#fff;padding:12px 24px;border-radius:999px;text-decoration:none;font-weight:bold">Verificar mi correo</a></p>
-      <p style="font-size:12px;color:#594047">Este código vence en ${config.emailVerifyTtlHours} horas.</p>
-    </div>`,
+    ...verifyEmail,
     actionUrl: verifyUrl,
     tipo: 'verificacion',
   });
 
+  const canExposePreview =
+    Boolean(config.allowDevEmailPreview) && !config.isProduction && !config.smtp.enabled;
+
   const emailDelivery = {
     ...emailDeliveryRaw,
-    previewCode: config.smtp.enabled ? null : otpCode,
+    previewCode: canExposePreview ? otpCode : null,
   };
 
   return {
@@ -171,11 +194,65 @@ export async function registerUser(db, config, payload) {
   };
 }
 
-export async function verifyEmailToken(db, rawToken) {
+async function createSessionForUserRow(db, config, userRow, meta = {}) {
+  if (!userRow || !userRow.activo || userRow.deleted_at || !userRow.perfil_activo) {
+    return null;
+  }
+  if (userRow.perfil_codigo === 'admin' && !isSoleAdminEmail(userRow.email)) {
+    return null;
+  }
+
+  if (meta.previousSessionCookie) {
+    await logoutByCookie(db, config, meta.previousSessionCookie);
+  }
+
+  const rememberMe = meta.rememberMe !== false;
+  const rawSessionToken = generateSecureToken(32);
+  const tokenHash = sha256(rawSessionToken);
+  const ttlHours = rememberMe ? config.sessionTtlHours : Math.min(8, config.sessionTtlHours);
+  const expiresAt = futureUtcTimestamp(db, ttlHours * 60);
+  const safeUserAgent = meta.userAgent ? String(meta.userAgent).slice(0, 256) : null;
+
+  await db.run(
+    `INSERT INTO sesiones (token_hash, usuario_id, ip, user_agent, expires_at)
+     VALUES (?, ?, ?, ?, ?)`,
+    [tokenHash, userRow.id, meta.ip ? String(meta.ip).slice(0, 64) : null, safeUserAgent, expiresAt],
+  );
+
+  await pruneExpiredAuthRecords(db);
+
+  const userDto = await buildUserSessionDTO(db, userRow);
+  const signedCookie = signValue(rawSessionToken, config.sessionSecret);
+
+  return {
+    user: userDto,
+    signedCookie,
+    maxAgeSeconds: ttlHours * 3600,
+  };
+}
+
+async function createSessionByUserId(db, config, userId, meta = {}) {
+  if (!config?.sessionSecret) return null;
+  const userRow = await db.get(
+    `SELECT u.id, u.nombre, u.email, u.whatsapp, u.perfil_id, u.email_verificado,
+            u.activo, u.deleted_at, p.codigo AS perfil_codigo, p.nombre AS perfil_nombre, p.activo AS perfil_activo
+     FROM usuarios u
+     INNER JOIN perfiles p ON p.id = u.perfil_id
+     WHERE u.id = ?`,
+    [userId],
+  );
+  return createSessionForUserRow(db, config, userRow, meta);
+}
+
+export async function verifyEmailToken(db, rawToken, config = null, meta = {}) {
   const token = requireString(rawToken, 'Token de verificación', { min: 16, max: 200, field: 'token' });
+  // Prevent probing OTP hashes via the link-token endpoint
+  if (token.startsWith('otp:')) {
+    throw new ValidationError('El enlace de verificación no es válido.', 400, 'token');
+  }
   const tokenHash = sha256(token);
 
-  return runInTransaction(db, async (tx) => {
+  const verified = await runInTransaction(db, async (tx) => {
     const row = await tx.get(
       `SELECT et.id, et.usuario_id, et.expires_at, et.used_at, u.email, u.nombre, u.activo
        FROM email_tokens et
@@ -197,6 +274,14 @@ export async function verifyEmailToken(db, rawToken) {
       throw new ValidationError('El enlace de verificación venció. Solicitá uno nuevo.', 400, 'token');
     }
 
+    const consumed = await tx.run(
+      "UPDATE email_tokens SET used_at = datetime('now') WHERE id = ? AND used_at IS NULL",
+      [row.id],
+    );
+    if (consumed.changes !== 1) {
+      throw new ValidationError('Este enlace de verificación ya fue utilizado.', 400, 'token');
+    }
+
     await tx.run(
       "UPDATE usuarios SET email_verificado = TRUE, updated_at = datetime('now') WHERE id = ?",
       [row.usuario_id],
@@ -206,11 +291,19 @@ export async function verifyEmailToken(db, rawToken) {
       [row.usuario_id],
     );
 
-    return { email: row.email, nombre: row.nombre, verified: true };
+    return { userId: row.usuario_id, email: row.email, nombre: row.nombre, verified: true };
   });
+
+  const session = await createSessionByUserId(db, config, verified.userId, meta);
+  return {
+    email: verified.email,
+    nombre: verified.nombre,
+    verified: true,
+    ...(session || {}),
+  };
 }
 
-export async function verifyEmailOtp(db, rawEmail, rawCode) {
+export async function verifyEmailOtp(db, rawEmail, rawCode, config = null, meta = {}) {
   const email = validateEmailAddress(rawEmail, 'email');
   const code = requireString(rawCode, 'Código de verificación', { min: 6, max: 6, field: 'code' });
   if (!/^\d{6}$/.test(code)) {
@@ -218,39 +311,120 @@ export async function verifyEmailOtp(db, rawEmail, rawCode) {
   }
   const otpHash = hashVerificationOtp(email, code);
 
-  return runInTransaction(db, async (tx) => {
+  const txOutcome = await runInTransaction(db, async (tx) => {
+    const user = await tx.get(
+      'SELECT id, email, nombre, activo FROM usuarios WHERE lower(email) = ?',
+      [email],
+    );
+
+    if (!user || !user.activo) {
+      return {
+        ok: false,
+        status: 400,
+        error: 'El código ingresado es incorrecto. Revisá tu correo e intentá nuevamente.',
+      };
+    }
+
     const row = await tx.get(
-      `SELECT et.id, et.usuario_id, et.expires_at, et.used_at, u.email, u.nombre, u.activo
+      `SELECT et.id, et.usuario_id, et.expires_at, et.used_at, et.failed_attempts
        FROM email_tokens et
-       INNER JOIN usuarios u ON u.id = et.usuario_id
-       WHERE et.token_hash = ? AND et.tipo = 'verificacion' AND lower(u.email) = ?`,
-      [otpHash, email],
+       WHERE et.token_hash = ? AND et.tipo = 'verificacion' AND et.usuario_id = ?`,
+      [otpHash, user.id],
     );
 
     if (!row) {
-      throw new ValidationError('El código ingresado es incorrecto. Revisá tu correo e intentá nuevamente.', 400, 'code');
+      // Increment failed_attempts across active verification tokens for this user (committed on return)
+      await tx.run(
+        `UPDATE email_tokens
+         SET failed_attempts = failed_attempts + 1
+         WHERE usuario_id = ? AND tipo = 'verificacion' AND used_at IS NULL`,
+        [user.id],
+      );
+      const maxAttemptsRow = await tx.get(
+        `SELECT MAX(failed_attempts) AS max_att
+         FROM email_tokens
+         WHERE usuario_id = ? AND tipo = 'verificacion' AND used_at IS NULL`,
+        [user.id],
+      );
+      if (Number(maxAttemptsRow?.max_att || 0) >= MAX_OTP_FAILED_ATTEMPTS) {
+        await tx.run(
+          "UPDATE email_tokens SET used_at = datetime('now') WHERE usuario_id = ? AND tipo = 'verificacion' AND used_at IS NULL",
+          [user.id],
+        );
+        return {
+          ok: false,
+          status: 429,
+          error: 'Demasiados intentos incorrectos. El código fue invalidado; solicitá uno nuevo.',
+        };
+      }
+      return {
+        ok: false,
+        status: 400,
+        error: 'El código ingresado es incorrecto. Revisá tu correo e intentá nuevamente.',
+      };
     }
+
     if (row.used_at) {
-      throw new ValidationError('Este código de verificación ya fue utilizado.', 400, 'code');
+      return {
+        ok: false,
+        status: 400,
+        error: 'Este código de verificación ya fue utilizado.',
+      };
     }
-    if (!row.activo) {
-      throw new ValidationError('La cuenta asociada está inactiva.', 403, 'code');
+    if (Number(row.failed_attempts || 0) >= MAX_OTP_FAILED_ATTEMPTS) {
+      await tx.run(
+        "UPDATE email_tokens SET used_at = datetime('now') WHERE usuario_id = ? AND tipo = 'verificacion' AND used_at IS NULL",
+        [user.id],
+      );
+      return {
+        ok: false,
+        status: 429,
+        error: 'Demasiados intentos incorrectos. El código fue invalidado; solicitá uno nuevo.',
+      };
     }
     if (isTimestampExpired(row.expires_at)) {
-      throw new ValidationError('El código de verificación venció. Solicitá uno nuevo.', 400, 'code');
+      return {
+        ok: false,
+        status: 400,
+        error: 'El código de verificación venció. Solicitá uno nuevo.',
+      };
+    }
+
+    const consumed = await tx.run(
+      "UPDATE email_tokens SET used_at = datetime('now') WHERE id = ? AND used_at IS NULL",
+      [row.id],
+    );
+    if (consumed.changes !== 1) {
+      return {
+        ok: false,
+        status: 400,
+        error: 'Este código de verificación ya fue utilizado.',
+      };
     }
 
     await tx.run(
       "UPDATE usuarios SET email_verificado = TRUE, updated_at = datetime('now') WHERE id = ?",
-      [row.usuario_id],
+      [user.id],
     );
     await tx.run(
       "UPDATE email_tokens SET used_at = datetime('now') WHERE usuario_id = ? AND tipo = 'verificacion' AND used_at IS NULL",
-      [row.usuario_id],
+      [user.id],
     );
 
-    return { email: row.email, nombre: row.nombre, verified: true };
+    return { ok: true, data: { userId: user.id, email: user.email, nombre: user.nombre, verified: true } };
   });
+
+  if (!txOutcome.ok) {
+    throw new ValidationError(txOutcome.error, txOutcome.status, 'code');
+  }
+
+  const session = await createSessionByUserId(db, config, txOutcome.data.userId, meta);
+  return {
+    email: txOutcome.data.email,
+    nombre: txOutcome.data.nombre,
+    verified: true,
+    ...(session || {}),
+  };
 }
 
 export async function resendVerificationEmail(db, config, rawEmail) {
@@ -291,18 +465,25 @@ export async function resendVerificationEmail(db, config, rawEmail) {
   });
 
   const verifyUrl = `${config.appUrl}/verificar-email?token=${encodeURIComponent(rawToken)}`;
+  const resendEmail = buildVerificationOtpEmail({
+    nombre: user.nombre,
+    otpCode,
+    ttlHours: config.emailVerifyTtlHours,
+    isResend: true,
+  });
   const emailDeliveryRaw = await dispatchEmail(db, config, {
     to: user.email,
-    subject: `Tu nuevo código de verificación es ${otpCode} — PFstudio`,
-    text: `Hola ${user.nombre},\n\nTu nuevo código de verificación de 6 dígitos es: ${otpCode}\n\nTambién podés confirmar tu correo electrónico en PFstudio ingresando a:\n${verifyUrl}`,
-    html: `<p>Hola <strong>${escapeHtml(user.nombre)}</strong>,</p><p>Tu nuevo código de verificación de 6 dígitos es: <strong style="font-size:20px;letter-spacing:0.2em;color:#8D004A">${otpCode}</strong></p><p>O hacé clic para confirmar tu cuenta: <a href="${verifyUrl}">Verificar mi correo</a></p>`,
+    ...resendEmail,
     actionUrl: verifyUrl,
     tipo: 'verificacion',
   });
 
+  const canExposePreview =
+    Boolean(config.allowDevEmailPreview) && !config.isProduction && !config.smtp.enabled;
+
   const emailDelivery = {
     ...emailDeliveryRaw,
-    previewCode: config.smtp.enabled ? null : otpCode,
+    previewCode: canExposePreview ? otpCode : null,
   };
 
   return { sent: true, emailDelivery };
@@ -310,7 +491,11 @@ export async function resendVerificationEmail(db, config, rawEmail) {
 
 export async function loginUser(db, config, payload, meta = {}) {
   const email = validateEmailAddress(payload?.email, 'email');
-  const password = requireString(payload?.password, 'Contraseña', { min: 1, max: 200, field: 'password' });
+  const password = requireString(payload?.password, 'Contraseña', {
+    min: 1,
+    max: MAX_PASSWORD_LENGTH,
+    field: 'password',
+  });
   const rememberMe = payload?.rememberMe !== false;
 
   const userRow = await db.get(
@@ -342,7 +527,16 @@ export async function loginUser(db, config, payload, meta = {}) {
     );
   }
 
-  if (!verifyPassword(password, userRow.password_hash)) {
+  // Enforce single-admin identity invariant at authentication boundary
+  if (userRow.perfil_codigo === 'admin' && !isSoleAdminEmail(userRow.email)) {
+    throw new ValidationError(
+      `Acceso denegado: solo ${SOLE_ADMIN_EMAIL} puede autenticarse como Administrador.`,
+      403,
+      'email',
+    );
+  }
+
+  if (!(await verifyPassword(password, userRow.password_hash))) {
     throw new ValidationError(
       'La contraseña ingresada es inválida. Verificá mayúsculas y caracteres especiales.',
       401,
@@ -360,16 +554,24 @@ export async function loginUser(db, config, payload, meta = {}) {
     throw err;
   }
 
+  // Revoke any previous session cookie presented during re-login
+  if (meta.previousSessionCookie) {
+    await logoutByCookie(db, config, meta.previousSessionCookie);
+  }
+
   const rawSessionToken = generateSecureToken(32);
   const tokenHash = sha256(rawSessionToken);
   const ttlHours = rememberMe ? config.sessionTtlHours : Math.min(8, config.sessionTtlHours);
   const expiresAt = futureUtcTimestamp(db, ttlHours * 60);
+  const safeUserAgent = meta.userAgent ? String(meta.userAgent).slice(0, 256) : null;
 
   await db.run(
     `INSERT INTO sesiones (token_hash, usuario_id, ip, user_agent, expires_at)
      VALUES (?, ?, ?, ?, ?)`,
-    [tokenHash, userRow.id, meta.ip || null, meta.userAgent || null, expiresAt],
+    [tokenHash, userRow.id, meta.ip ? String(meta.ip).slice(0, 64) : null, safeUserAgent, expiresAt],
   );
+
+  await pruneExpiredAuthRecords(db);
 
   const userDto = await buildUserSessionDTO(db, userRow);
   const signedCookie = signValue(rawSessionToken, config.sessionSecret);
@@ -406,6 +608,11 @@ export async function getSessionByCookie(db, config, signedCookie) {
 
   if (!row) return null;
 
+  // Enforce single-admin email allowlist on every authenticated request
+  if (row.perfil_codigo === 'admin' && !isSoleAdminEmail(row.email)) {
+    return null;
+  }
+
   return {
     sessionId: row.session_id,
     expiresAt: row.expires_at instanceof Date ? row.expires_at.toISOString() : row.expires_at,
@@ -423,6 +630,9 @@ export async function logoutByCookie(db, config, signedCookie) {
 
 export async function requestPasswordRecovery(db, config, rawEmail) {
   const email = validateEmailAddress(rawEmail, 'email');
+  const uniformMessage =
+    'Si el correo está registrado y activo, te enviamos un enlace para restablecer tu contraseña.';
+
   const user = await db.get(
     'SELECT id, nombre, email, activo, deleted_at FROM usuarios WHERE lower(email) = ?',
     [email],
@@ -431,7 +641,7 @@ export async function requestPasswordRecovery(db, config, rawEmail) {
   if (!user || !user.activo || user.deleted_at) {
     return {
       sent: true,
-      message: 'Si el correo está registrado y activo, te enviamos un enlace para restablecer tu contraseña.',
+      message: uniformMessage,
       emailDelivery: null,
     };
   }
@@ -453,24 +663,27 @@ export async function requestPasswordRecovery(db, config, rawEmail) {
   });
 
   const resetUrl = `${config.appUrl}/recuperar-clave?token=${encodeURIComponent(rawToken)}`;
+  const recoveryEmail = buildPasswordRecoveryEmail({
+    nombre: user.nombre,
+    resetUrl,
+    ttlMinutes: config.passwordResetTtlMinutes,
+  });
   const emailDelivery = await dispatchEmail(db, config, {
     to: user.email,
-    subject: 'Recuperación de contraseña — PFstudio',
-    text: `Hola ${user.nombre},\n\nRecibimos una solicitud para restablecer tu contraseña en PFstudio. Usá este enlace dentro de los próximos ${config.passwordResetTtlMinutes} minutos:\n\n${resetUrl}\n\nSi no solicitaste el cambio, podés ignorar este correo.`,
-    html: `<div style="font-family:sans-serif;max-width:520px;margin:auto;padding:24px;border:1px solid #d5d9e3;border-radius:16px">
-      <h2 style="color:#C4116B;margin:0 0 12px">Recuperar contraseña</h2>
-      <p style="color:#14161F;line-height:1.5">Hola ${escapeHtml(user.nombre)}, hacé clic en el botón para elegir una contraseña nueva:</p>
-      <p style="margin:24px 0"><a href="${resetUrl}" style="background:#C4116B;color:#fff;padding:12px 24px;border-radius:999px;text-decoration:none;font-weight:bold">Restablecer contraseña</a></p>
-      <p style="font-size:12px;color:#4F5567">El enlace vence en ${config.passwordResetTtlMinutes} minutos.</p>
-    </div>`,
+    ...recoveryEmail,
     actionUrl: resetUrl,
     tipo: 'recuperacion',
   });
 
+  await pruneExpiredAuthRecords(db);
+
+  const canExposePreview =
+    Boolean(config.allowDevEmailPreview) && !config.isProduction && emailDelivery.estado === 'simulado_local';
+
   return {
     sent: true,
-    message: 'Te enviamos un correo con el enlace para crear una nueva contraseña.',
-    emailDelivery,
+    message: uniformMessage,
+    emailDelivery: canExposePreview ? emailDelivery : null,
   };
 }
 
@@ -500,6 +713,7 @@ export async function resetPasswordWithToken(db, payload) {
   const password = validatePasswordPolicy(payload?.password, 'password');
   validatePasswordConfirmation(password, payload?.confirmPassword);
   const tokenHash = sha256(token);
+  const newHash = await hashPassword(password);
 
   return runInTransaction(db, async (tx) => {
     const row = await tx.get(
@@ -517,12 +731,18 @@ export async function resetPasswordWithToken(db, payload) {
       throw new ValidationError('El enlace de recuperación venció. Solicitá uno nuevo.', 400, 'token');
     }
 
-    const newHash = hashPassword(password);
+    const consumed = await tx.run(
+      "UPDATE email_tokens SET used_at = datetime('now') WHERE id = ? AND used_at IS NULL",
+      [row.id],
+    );
+    if (consumed.changes !== 1) {
+      throw new ValidationError('El enlace de recuperación es inválido o ya fue utilizado.', 400, 'token');
+    }
+
     await tx.run(
       "UPDATE usuarios SET password_hash = ?, email_verificado = TRUE, updated_at = datetime('now') WHERE id = ?",
       [newHash, row.usuario_id],
     );
-    await tx.run("UPDATE email_tokens SET used_at = datetime('now') WHERE id = ?", [row.id]);
     await tx.run(
       "UPDATE sesiones SET revoked_at = datetime('now') WHERE usuario_id = ? AND revoked_at IS NULL",
       [row.usuario_id],

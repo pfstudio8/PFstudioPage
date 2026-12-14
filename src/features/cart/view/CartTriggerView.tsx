@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { Menu, ShoppingBag, X } from 'lucide-react';
+import { getDefaultAuthorizedRoute, useAuthSession } from '@features/auth';
 import { useCartController } from '../controller/cart.controller';
 
 const NAV_ITEMS = [
-  { href: '#productos', label: 'Productos' },
-  { href: '#pasos', label: 'Cómo pedir' },
+  { href: '#productos', label: 'Catálogo' },
+  { href: '#pasos', label: 'Proceso' },
   { href: '#trabajos', label: 'Trabajos' },
   { href: '#empresas', label: 'Mayorista' },
   { href: '#preguntas', label: 'Preguntas' },
@@ -15,6 +16,7 @@ export default function CartTriggerView() {
     summary: { totalQty },
     actions: { openCartDrawer },
   } = useCartController();
+  const { user, hydrated } = useAuthSession();
   const [pop, setPop] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const prevQtyRef = useRef(0);
@@ -46,12 +48,12 @@ export default function CartTriggerView() {
         type="button"
         onClick={openCartDrawer}
         aria-label={`Abrir carrito (${totalQty} productos)`}
-        className="inline-flex items-center justify-center gap-1.5 sm:gap-2 min-h-[38px] sm:min-h-[42px] px-2.5 sm:px-4 rounded-full border border-outline-variant bg-surface-lowest text-ink font-bold text-sm whitespace-nowrap shadow-xs hover:bg-surface-container transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        className="inline-flex items-center justify-center gap-1.5 sm:gap-2 min-h-[38px] px-2.5 sm:px-3.5 rounded-sm bg-ink text-on-primary font-medium text-xs sm:text-[13px] whitespace-nowrap hover:bg-ink/88 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
       >
-        <ShoppingBag className="w-4 h-4 text-primary shrink-0" aria-hidden="true" />
+        <ShoppingBag className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
         <span className="hidden sm:inline">Carrito</span>
         <span
-          className={`inline-flex items-center justify-center min-w-[20px] h-[20px] sm:min-w-[22px] sm:h-[22px] px-1.5 rounded-full bg-primary text-on-primary text-[11px] sm:text-xs font-bold tabular-nums ${
+          className={`inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-xs bg-primary text-on-primary text-[11px] font-bold tabular-nums ${
             pop ? 'animate-badge-pop' : ''
           }`}
         >
@@ -64,33 +66,49 @@ export default function CartTriggerView() {
         onClick={() => setMobileMenuOpen((prev) => !prev)}
         aria-label={mobileMenuOpen ? 'Cerrar menú' : 'Abrir menú'}
         aria-expanded={mobileMenuOpen}
-        className="md:hidden inline-flex items-center justify-center w-[38px] h-[38px] sm:w-[42px] sm:h-[42px] shrink-0 rounded-full border border-outline-variant bg-surface-lowest text-ink hover:bg-surface-container transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        className="md:hidden inline-flex items-center justify-center w-[38px] h-[38px] shrink-0 rounded-sm border border-outline-variant bg-surface-lowest text-ink hover:border-ink transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
       >
-        {mobileMenuOpen ? <X className="w-5 h-5" aria-hidden="true" /> : <Menu className="w-5 h-5" aria-hidden="true" />}
+        {mobileMenuOpen ? (
+          <X className="w-4 h-4" aria-hidden="true" />
+        ) : (
+          <Menu className="w-4 h-4" aria-hidden="true" />
+        )}
       </button>
 
       {mobileMenuOpen && (
         <nav
           aria-label="Menú móvil"
-          className="md:hidden absolute top-full left-0 right-0 bg-surface-lowest border-b border-outline-variant shadow-lg px-5 py-4 flex flex-col gap-1 z-40 overscroll-contain"
+          className="md:hidden absolute top-full left-0 right-0 bg-surface-lowest border-b border-outline-variant px-5 py-4 flex flex-col divide-y divide-outline-variant/70 z-40 overscroll-contain"
         >
           {NAV_ITEMS.map((item) => (
             <a
               key={item.href}
               href={item.href}
               onClick={() => setMobileMenuOpen(false)}
-              className="py-2.5 px-3 rounded-lg text-base font-semibold text-ink hover:bg-surface-low transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              className="py-3 text-[15px] font-medium text-ink hover:text-primary transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
             >
               {item.label}
             </a>
           ))}
-          <a
-            href="/acceso"
-            onClick={() => setMobileMenuOpen(false)}
-            className="mt-2 py-2.5 px-3 rounded-lg text-base font-bold text-primary bg-primary-container/60 hover:bg-primary-container transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-          >
-            Ingresar o crear cuenta
-          </a>
+          {hydrated && user ? (
+            user.modulos.length > 0 ? (
+              <a
+                href={getDefaultAuthorizedRoute(user)}
+                onClick={() => setMobileMenuOpen(false)}
+                className="pt-3.5 pb-1 text-[15px] font-semibold text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+              >
+                Ir al panel ({user.perfil.nombre})
+              </a>
+            ) : null
+          ) : (
+            <a
+              href="/acceso"
+              onClick={() => setMobileMenuOpen(false)}
+              className="pt-3.5 pb-1 text-[15px] font-semibold text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+            >
+              Ingresar o crear cuenta
+            </a>
+          )}
         </nav>
       )}
     </div>

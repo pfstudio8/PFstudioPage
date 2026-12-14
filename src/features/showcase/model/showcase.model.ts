@@ -1,4 +1,4 @@
-export interface GalleryProject {
+interface GalleryProject {
   id: string;
   titulo: string;
   categoria: string;
@@ -8,7 +8,7 @@ export interface GalleryProject {
   alt: string;
 }
 
-export interface Testimonial {
+interface Testimonial {
   id: string;
   nombre: string;
   rol: string;

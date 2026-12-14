@@ -8,85 +8,77 @@ const directWhatsAppHref = buildDirectWhatsAppUrl(
 ---
 
 <footer class="border-t border-outline-variant bg-surface text-ink pb-[env(safe-area-inset-bottom)]">
-  <div class="max-w-[1200px] mx-auto px-5 sm:px-6 py-12 grid grid-cols-1 md:grid-cols-12 gap-10">
-    <!-- Brand -->
-    <div class="md:col-span-5 flex flex-col gap-3.5">
+  <div class="max-w-[1280px] mx-auto px-5 sm:px-6 lg:px-8 py-14 md:py-16 grid grid-cols-1 md:grid-cols-12 gap-10 lg:gap-12">
+    <!-- Studio Identity -->
+    <div class="md:col-span-5 flex flex-col gap-4">
       <a
         href="#inicio"
         translate="no"
-        class="inline-flex items-center gap-2.5 self-start rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary"
+        class="inline-flex items-center gap-2.5 self-start focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ink"
       >
-        <span class="flex items-center gap-1" aria-hidden="true">
-          <span class="w-2.5 h-2.5 rounded-full bg-cmyk-cyan"></span>
-          <span class="w-2.5 h-2.5 rounded-full bg-cmyk-magenta"></span>
-          <span class="w-2.5 h-2.5 rounded-full bg-cmyk-yellow"></span>
+        <span class="flex items-center gap-[2px]" aria-hidden="true">
+          <span class="w-[3px] h-4 bg-cmyk-cyan"></span>
+          <span class="w-[3px] h-4 bg-cmyk-magenta"></span>
+          <span class="w-[3px] h-4 bg-cmyk-yellow"></span>
         </span>
-        <span class="font-display text-xl font-extrabold tracking-tight text-ink">
+        <span class="font-display text-lg font-bold tracking-[-0.03em] text-ink">
           {SITE_CONFIG.brandName}
         </span>
       </a>
-      <p class="text-sm text-ink-muted max-w-sm leading-relaxed text-pretty">
-        Taller de sublimación HD a pedido. Estampamos tazas, indumentaria y kits corporativos con
-        muestra digital gratuita antes de producir.
+      <p class="text-sm text-ink-muted max-w-[40ch] leading-relaxed text-pretty">
+        Taller de sublimación de alta definición a pedido. Producimos piezas individuales y tiradas
+        para empresas con aprobación digital previa.
       </p>
-      <ul class="flex flex-wrap gap-2 pt-1" aria-label="Medios de pago y facturación">
-        <li class="px-2.5 py-1 rounded-md bg-surface-lowest border border-outline-variant text-xs font-semibold text-ink-muted tabular-nums">
-          Transferencia (-{SITE_CONFIG.transferDiscountPct}%)
-        </li>
-        <li class="px-2.5 py-1 rounded-md bg-surface-lowest border border-outline-variant text-xs font-semibold text-ink-muted">
-          Mercado Pago
-        </li>
-        <li class="px-2.5 py-1 rounded-md bg-surface-lowest border border-outline-variant text-xs font-semibold text-ink-muted">
-          Factura A y B
-        </li>
-      </ul>
+      <p class="text-xs text-ink-muted leading-relaxed">
+        Transferencia ({SITE_CONFIG.transferDiscountPct}% OFF), Mercado Pago y Factura A o B.
+      </p>
     </div>
 
-    <!-- Links -->
+    <!-- Index Links -->
     <nav aria-label="Enlaces del pie de página" class="md:col-span-3 flex flex-col gap-2.5 text-sm">
-      <h2 class="font-display font-bold text-ink">Secciones</h2>
+      <h2 class="font-display text-sm font-bold text-ink mb-1">Índice</h2>
       <a
         href="#productos"
-        class="self-start text-ink-muted hover:text-ink transition-colors rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        class="self-start text-ink-muted hover:text-ink transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
       >
         Catálogo
       </a>
       <a
         href="#pasos"
-        class="self-start text-ink-muted hover:text-ink transition-colors rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        class="self-start text-ink-muted hover:text-ink transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
       >
-        Cómo pedir
+        Proceso de pedido
       </a>
       <a
         href="#trabajos"
-        class="self-start text-ink-muted hover:text-ink transition-colors rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        class="self-start text-ink-muted hover:text-ink transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
       >
-        Trabajos reales
+        Trabajos entregados
       </a>
       <a
         href="#empresas"
-        class="self-start text-ink-muted hover:text-ink transition-colors rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        class="self-start text-ink-muted hover:text-ink transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
       >
-        Cotizador mayorista
+        Pedidos mayoristas
       </a>
       <a
         href="#preguntas"
-        class="self-start text-ink-muted hover:text-ink transition-colors rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        class="self-start text-ink-muted hover:text-ink transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
       >
         Preguntas frecuentes
       </a>
     </nav>
 
-    <!-- Contact -->
+    <!-- Studio Contact -->
     <div class="md:col-span-4 flex flex-col gap-2.5 text-sm">
-      <h2 class="font-display font-bold text-ink">Contacto y horarios</h2>
+      <h2 class="font-display text-sm font-bold text-ink mb-1">Taller y contacto</h2>
       <p class="text-ink-muted">
         WhatsApp:{' '}
         <a
           href={directWhatsAppHref}
           target="_blank"
           rel="noopener noreferrer"
-          class="font-semibold text-ink hover:text-primary underline decoration-outline-variant underline-offset-4 transition-colors rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary tabular-nums"
+          class="font-medium text-ink hover:text-primary underline decoration-outline-variant underline-offset-4 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink tabular-nums"
         >
           {SITE_CONFIG.displayPhone}
         </a>
@@ -98,7 +90,7 @@ const directWhatsAppHref = buildDirectWhatsAppUrl(
           target="_blank"
           rel="noopener noreferrer"
           translate="no"
-          class="font-semibold text-ink hover:text-primary underline decoration-outline-variant underline-offset-4 transition-colors rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          class="font-medium text-ink hover:text-primary underline decoration-outline-variant underline-offset-4 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
         >
           {SITE_CONFIG.instagramHandle}
         </a>
@@ -108,14 +100,14 @@ const directWhatsAppHref = buildDirectWhatsAppUrl(
     </div>
   </div>
 
-  <div class="border-t border-outline-variant/80">
-    <div class="max-w-[1200px] mx-auto px-5 sm:px-6 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-ink-muted">
+  <div class="border-t border-outline-variant">
+    <div class="max-w-[1280px] mx-auto px-5 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-ink-muted">
       <span>
         © {new Date().getFullYear()}{' '}
         <span translate="no">{SITE_CONFIG.brandName}</span>, {SITE_CONFIG.tagline.toLowerCase()}
       </span>
-      <span class="inline-flex items-center gap-2">
-        <span class="w-12 h-1 rounded-full cmyk-bar inline-block" aria-hidden="true"></span>
+      <span class="inline-flex items-center gap-2.5">
+        <span class="w-10 h-[2px] cmyk-bar inline-block" aria-hidden="true"></span>
         <span>Impresión por sublimación CMYK</span>
       </span>
     </div>

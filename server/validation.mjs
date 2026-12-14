@@ -1,7 +1,10 @@
-export const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[A-Za-z]{2,}$/;
-export const PHONE_REGEX = /^[+\d][\d\s\-()]{6,20}$/;
-export const CODE_REGEX = /^[a-z0-9][a-z0-9_-]{1,39}$/;
-export const HEX_COLOR_REGEX = /^#[0-9A-Fa-f]{6}$/;
+import { MAX_PASSWORD_LENGTH } from './crypto.mjs';
+
+const EMAIL_REGEX =
+  /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)+$/;
+const PHONE_REGEX = /^[+\d][\d\s\-()]{6,20}$/;
+const CODE_REGEX = /^[a-z0-9][a-z0-9_-]{1,39}$/;
+const HEX_COLOR_REGEX = /^#[0-9A-Fa-f]{6}$/;
 
 const UPPERCASE_RE = /[A-Z]/;
 const LOWERCASE_RE = /[a-z]/;
@@ -95,6 +98,13 @@ export function validatePasswordPolicy(password, field = 'password') {
   if (password.length < 8) {
     throw new ValidationError('La contraseña debe tener al menos 8 caracteres.', 400, field);
   }
+  if (password.length > MAX_PASSWORD_LENGTH) {
+    throw new ValidationError(
+      `La contraseña no puede superar los ${MAX_PASSWORD_LENGTH} caracteres.`,
+      400,
+      field,
+    );
+  }
   if (!UPPERCASE_RE.test(password) || !LOWERCASE_RE.test(password)) {
     throw new ValidationError(
       'La contraseña debe incluir al menos una letra mayúscula y una minúscula.',
@@ -148,4 +158,28 @@ export function validateHexColor(value, fieldLabel = 'Color', field = 'color') {
     throw new ValidationError(`El campo "${fieldLabel}" debe ser un color hexadecimal (#RRGGBB).`, 400, field);
   }
   return color.toUpperCase();
+}
+
+export function validateSafeImageUrl(value, field = 'imagen') {
+  const cleaned = optionalString(value, 'Imagen', { max: 300, field });
+  if (!cleaned) return '/images/product-taza.jpg';
+  if (/[\u0000-\u001f\u007f\\]/.test(cleaned)) {
+    throw new ValidationError('La URL o ruta de imagen contiene caracteres inválidos.', 400, field);
+  }
+  if (cleaned.startsWith('/images/') && !cleaned.includes('..')) {
+    return cleaned;
+  }
+  try {
+    const parsed = new URL(cleaned);
+    if (parsed.protocol === 'https:') {
+      return cleaned;
+    }
+  } catch {
+    // Fall through to error
+  }
+  throw new ValidationError(
+    'La imagen debe ser una ruta local bajo "/images/" o una URL HTTPS válida.',
+    400,
+    field,
+  );
 }

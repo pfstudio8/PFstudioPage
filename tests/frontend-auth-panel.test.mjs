@@ -92,6 +92,7 @@ function createWindowMock(pathname = '/') {
     replacedUrls,
     window: {
       location: {
+        origin: 'http://localhost:4321',
         pathname,
         search: '',
         assign(url) {
@@ -298,10 +299,10 @@ describe('Frontend auth logout transition & PanelShell brand navigation', () => 
         logoutAccount: () => {},
         user: {
           id: 10,
-          name: 'Solo Pedidos',
-          email: 'pedidos@pfstudio.test',
+          name: 'Admin Panel',
+          email: 'facundoesquivel03@gmail.com',
           emailVerificado: true,
-          perfil: { id: 4, codigo: 'solo_pedidos', nombre: 'Solo Pedidos' },
+          perfil: { id: 1, codigo: 'admin', nombre: 'Administrador' },
           modulos: [
             {
               id: 6,
@@ -623,7 +624,7 @@ describe('Frontend auth logout transition & PanelShell brand navigation', () => 
     }
   });
 
-  it('8. AuthNavButtonView usa la ruta autorizada por defecto y cae en "/" si el perfil no tiene módulos', async () => {
+  it('8. AuthNavButtonView muestra el botón "Panel" exclusivamente al admin y nunca a clientes', async () => {
     let currentState = null;
     const AuthNavButtonView = await loadComponentWithAuthState(
       'src/features/auth/view/AuthNavButtonView.tsx',
@@ -631,41 +632,50 @@ describe('Frontend auth logout transition & PanelShell brand navigation', () => 
     );
 
     try {
+      // Customer account (even if modulos were populated) MUST NOT render "Panel" or /panel links
       currentState = {
         hydrated: true,
         logoutAccount: () => {},
         user: {
           id: 11,
-          name: 'Sin Modulos',
-          email: 'sinmod@pfstudio.test',
+          name: 'Santiago Mora',
+          email: 'santiago@pfstudio.test',
           emailVerificado: true,
-          perfil: { id: 5, codigo: 'basico', nombre: 'Básico' },
+          perfil: { id: 2, codigo: 'cliente', nombre: 'Cliente' },
           modulos: [],
         },
       };
-      const htmlNoMods = renderToStaticMarkup(React.createElement(AuthNavButtonView));
-      assert.match(htmlNoMods, /href="\/"/);
-      assert.doesNotMatch(htmlNoMods, /href="\/panel"/);
+      const htmlCliente = renderToStaticMarkup(React.createElement(AuthNavButtonView));
+      assert.match(htmlCliente, /href="\/"/);
+      assert.doesNotMatch(htmlCliente, /href="\/panel/);
+      assert.doesNotMatch(htmlCliente, />Panel</);
+      assert.doesNotMatch(htmlCliente, /\(Cliente\)/);
 
+      // Admin account WITH modules DOES render "Panel" linking to authorized route
       currentState = {
         ...currentState,
         user: {
-          ...currentState.user,
+          id: 1,
+          name: 'Facundo',
+          email: 'facundoesquivel03@gmail.com',
+          emailVerificado: true,
+          perfil: { id: 1, codigo: 'admin', nombre: 'Administrador' },
           modulos: [
             {
-              id: 6,
-              codigo: 'mis_pedidos',
-              nombre: 'Mis pedidos',
+              id: 1,
+              codigo: 'dashboard',
+              nombre: 'Resumen',
               descripcion: '',
-              ruta: '/panel/mis-pedidos',
-              icono: 'shopping-bag',
-              orden: 6,
+              ruta: '/panel',
+              icono: 'layout-dashboard',
+              orden: 1,
             },
           ],
         },
       };
-      const htmlMisPedidos = renderToStaticMarkup(React.createElement(AuthNavButtonView));
-      assert.match(htmlMisPedidos, /href="\/panel\/mis-pedidos"/);
+      const htmlAdmin = renderToStaticMarkup(React.createElement(AuthNavButtonView));
+      assert.match(htmlAdmin, /href="\/panel"/);
+      assert.match(htmlAdmin, />Panel</);
     } finally {
       delete globalThis.__PF_TEST_AUTH_STATE__;
     }
@@ -688,7 +698,6 @@ describe('Frontend auth logout transition & PanelShell brand navigation', () => 
         registerAccount: async () => ({ ok: false, error: 'test' }),
         logoutAccount: () => {},
         refreshSessionFromServer: async () => null,
-        setSessionUser: () => {},
       };
       const html = renderToStaticMarkup(React.createElement(AuthSlideView));
       assert.doesNotMatch(
@@ -735,6 +744,101 @@ describe('Frontend auth logout transition & PanelShell brand navigation', () => 
       assert.equal(received.length, 1);
       assert.equal(received[0].tone, 'error');
       assert.equal(received[0].title, 'Error de acceso');
+    } finally {
+      globalThis.window = prevWindow;
+    }
+  });
+
+  it('11. refreshSessionFromServer() falla cerrado en error de red/500 y logoutAccount() limpia pfstudio_cart_v1', async (t) => {
+    const prevWindow = globalThis.window;
+    const prevFetch = globalThis.fetch;
+    const winMock = createWindowMock('/');
+    winMock.window.localStorage.setItem(
+      'pfstudio_auth_session_v1',
+      JSON.stringify({
+        id: 5,
+        name: 'Cliente Cacheado',
+        email: 'cache@pfstudio.test',
+        emailVerificado: true,
+        perfil: { id: 2, codigo: 'cliente', nombre: 'Cliente' },
+        modulos: [],
+      }),
+    );
+    winMock.window.localStorage.setItem('pfstudio_cart_v1', JSON.stringify([{ id: 1, qty: 2 }]));
+    globalThis.window = winMock.window;
+
+    globalThis.fetch = async (url) => {
+      if (url === '/api/auth/me') {
+        return new Response(JSON.stringify({ error: 'Service unavailable' }), {
+          status: 503,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url === '/api/auth/logout') {
+        return new Response(JSON.stringify({ ok: true }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    };
+
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    try {
+      const auth = await loadAuthControllerModule();
+      const userAfterFail = await auth.refreshSessionFromServer();
+      assert.equal(userAfterFail, null, 'Debe fallar cerrado si /api/auth/me devuelve error');
+      assert.equal(auth.getAuthSessionSnapshot().user, null);
+      assert.equal(winMock.window.localStorage.getItem('pfstudio_auth_session_v1'), null);
+
+      auth.logoutAccount();
+      t.mock.timers.tick(1400);
+      await flushMicrotasks();
+      t.mock.timers.tick(280);
+      assert.equal(
+        winMock.window.localStorage.getItem('pfstudio_cart_v1'),
+        null,
+        'logoutAccount() debe limpiar el carrito persistido en localStorage',
+      );
+    } finally {
+      t.mock.timers.reset();
+      globalThis.window = prevWindow;
+      globalThis.fetch = prevFetch;
+    }
+  });
+
+  it('12. sanitizeSameOriginRedirect bloquea open-redirects con backslash, protocol-relative y control chars', async () => {
+    const prevWindow = globalThis.window;
+    const winMock = createWindowMock('/acceso');
+    globalThis.window = winMock.window;
+
+    try {
+      const result = await esbuild.build({
+        entryPoints: [
+          path.resolve(ROOT_DIR, 'src/features/auth/controller/useAuthFormController.ts'),
+        ],
+        bundle: true,
+        write: false,
+        format: 'cjs',
+        platform: 'node',
+        tsconfig: path.resolve(ROOT_DIR, 'tsconfig.json'),
+        external: ['react', 'react-dom', 'lucide-react'],
+      });
+      const mod = { exports: {} };
+      new Function('require', 'exports', 'module', result.outputFiles[0].text)(
+        requireFromWorkspace,
+        mod.exports,
+        mod,
+      );
+
+      const { sanitizeSameOriginRedirect } = mod.exports;
+      assert.equal(sanitizeSameOriginRedirect('/panel/mis-pedidos?tab=1'), '/panel/mis-pedidos?tab=1');
+      assert.equal(sanitizeSameOriginRedirect('//evil.example/phish'), '');
+      assert.equal(sanitizeSameOriginRedirect('/\\evil.example/phish'), '');
+      assert.equal(sanitizeSameOriginRedirect('https://evil.example/phish'), '');
+      assert.equal(sanitizeSameOriginRedirect('/\t/evil.example'), '');
+      assert.equal(sanitizeSameOriginRedirect('/panel\r\nSet-Cookie: a=1'), '');
+      assert.equal(sanitizeSameOriginRedirect(null), '');
     } finally {
       globalThis.window = prevWindow;
     }

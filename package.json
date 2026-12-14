@@ -9,6 +9,7 @@
     "preview": "astro preview",
     "start": "node server/start.mjs",
     "db:check": "node server/db-check.mjs",
+    "smtp:test": "node server/smtp-test.mjs",
     "check": "astro check",
     "test": "node --test tests/*.test.mjs"
   },

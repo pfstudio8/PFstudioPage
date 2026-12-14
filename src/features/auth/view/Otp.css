@@ -6,12 +6,6 @@
   overflow: hidden;
 }
 
-.cow-defs {
-  position: absolute;
-  width: 0;
-  height: 0;
-}
-
 /* ══ One-time code (Liquid Goo) ════════════════════════════ */
 .otp {
   position: relative;

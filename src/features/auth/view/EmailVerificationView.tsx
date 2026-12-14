@@ -11,9 +11,15 @@ import {
 } from 'lucide-react';
 import { SITE_CONFIG } from '@shared/config/site';
 import { ApiError, apiFetch } from '@shared/lib/api';
-import { notifyError, notifySuccess } from '@shared/ui/notifications';
+import { notifyError, notifySuccess, queueFlashNotification } from '@shared/ui/notifications';
 import { resendVerificationAccount, verifyEmailOtpAccount } from '../controller/auth.controller';
-import { isValidEmail, type EmailDeliveryInfo } from '../model/auth.model';
+import {
+  isValidEmail,
+  mapServerUserToAuthUser,
+  saveStoredSession,
+  type EmailDeliveryInfo,
+  type ServerUserPayload,
+} from '../model/auth.model';
 import { Otp } from './Otp';
 
 export default function EmailVerificationView() {
@@ -33,6 +39,15 @@ export default function EmailVerificationView() {
     const token = params.get('token') || '';
     const emailParam = params.get('email') || '';
 
+    if (params.has('token')) {
+      params.delete('token');
+      const nextUrl =
+        window.location.pathname +
+        (params.toString() ? `?${params.toString()}` : '') +
+        window.location.hash;
+      window.history.replaceState({}, '', nextUrl);
+    }
+
     if (emailParam && isValidEmail(emailParam)) {
       setEmail(emailParam);
     }
@@ -44,15 +59,31 @@ export default function EmailVerificationView() {
 
     setStatus('loading');
     setMessage('Validando tu enlace de confirmación...');
-    apiFetch<{ verified: boolean; email: string; nombre: string }>('/api/auth/verify-email', {
-      method: 'POST',
-      json: { token },
-    })
+    apiFetch<{ verified: boolean; email: string; nombre: string; user?: ServerUserPayload }>(
+      '/api/auth/verify-email',
+      {
+        method: 'POST',
+        json: { token },
+      },
+    )
       .then((res) => {
         setStatus('success');
         setEmail(res.email);
-        setMessage(`¡Hola ${res.nombre}! Tu correo ${res.email} fue verificado correctamente.`);
-        notifySuccess('Correo verificado', 'Ya podés iniciar sesión con tu cuenta.');
+        setMessage(`¡Hola ${res.nombre}! Tu correo ${res.email} fue verificado. Ingresando…`);
+        if (res.user) {
+          const authUser = mapServerUserToAuthUser(res.user);
+          saveStoredSession(authUser);
+          queueFlashNotification({
+            tone: 'success',
+            title: `¡Bienvenido/a, ${authUser.name}!`,
+            message: 'Correo verificado. Tu sesión ya está activa.',
+          });
+          window.setTimeout(() => {
+            window.location.assign('/');
+          }, 900);
+        } else {
+          notifySuccess('Correo verificado', 'Ya podés iniciar sesión con tu cuenta.');
+        }
       })
       .catch((err) => {
         const msg =
@@ -76,11 +107,22 @@ export default function EmailVerificationView() {
     }
 
     setEmail(res.email);
-    setMessage(`¡Hola ${res.nombre}! Tu correo ${res.email} fue verificado correctamente.`);
-    notifySuccess('¡Correo verificado!', 'Tu cuenta ya está activa para iniciar sesión.');
-    window.setTimeout(() => {
-      setStatus('success');
-    }, 950);
+    setMessage(`¡Hola ${res.nombre}! Tu correo ${res.email} fue verificado. Ingresando…`);
+    if (res.user) {
+      queueFlashNotification({
+        tone: 'success',
+        title: `¡Bienvenido/a, ${res.user.name}!`,
+        message: 'Correo verificado. Tu sesión ya está activa.',
+      });
+      window.setTimeout(() => {
+        window.location.assign('/');
+      }, 900);
+    } else {
+      notifySuccess('¡Correo verificado!', 'Tu cuenta ya está activa para iniciar sesión.');
+      window.setTimeout(() => {
+        setStatus('success');
+      }, 950);
+    }
     return true;
   }
 
@@ -97,7 +139,14 @@ export default function EmailVerificationView() {
       return;
     }
     setResendDelivery(res.emailDelivery);
-    notifySuccess('Nuevo código enviado', `Enviamos un código de 6 dígitos a ${email}.`);
+    if (res.emailDelivery.estado === 'enviado_smtp') {
+      notifySuccess('Nuevo código enviado', `Enviamos un código de 6 dígitos a ${email}.`);
+    } else {
+      notifyError(
+        'No pudimos enviar el correo',
+        res.emailDelivery.errorDetalle || 'Intentá reenviar el código en unos segundos.',
+      );
+    }
   }
 
   return (
@@ -166,12 +215,13 @@ export default function EmailVerificationView() {
                   />
                 </div>
 
-                {resendDelivery?.previewCode && (
-                  <div className="w-full rounded-xl bg-auth-surface-low border border-auth-outline-variant/70 p-3 text-xs text-auth-ink-muted">
-                    Código local de prueba:{' '}
-                    <strong className="font-mono-tech text-sm tracking-widest text-auth-primary">
-                      {resendDelivery.previewCode}
-                    </strong>
+                {resendDelivery && resendDelivery.estado !== 'enviado_smtp' && (
+                  <div
+                    role="alert"
+                    className="w-full rounded-xl bg-red-50 border border-red-200 p-3 text-xs font-medium text-error leading-relaxed"
+                  >
+                    {resendDelivery.errorDetalle ||
+                      'No pudimos enviar el correo en este momento. Intentá reenviar en unos segundos.'}
                   </div>
                 )}
 

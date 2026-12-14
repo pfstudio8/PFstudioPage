@@ -1,5 +1,7 @@
+import path from 'node:path';
 import { getSharedDatabase } from './db.mjs';
 import { getEnvConfig } from './env.mjs';
+import { createRateLimiter } from './rate-limit.mjs';
 import {
   checkResetToken,
   getSessionByCookie,
@@ -56,7 +58,16 @@ import {
 } from './services/transactions.service.mjs';
 import { ValidationError } from './validation.mjs';
 
-export const PROTECTED_PAGE_ROUTES = [
+export const SECURITY_HEADERS = Object.freeze({
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'Referrer-Policy': 'no-referrer',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+  'Content-Security-Policy':
+    "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https: data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
+});
+
+const PROTECTED_PAGE_ROUTES = [
   { prefix: '/panel/usuarios', module: 'usuarios' },
   { prefix: '/panel/perfiles', module: 'perfiles' },
   { prefix: '/panel/maestros', module: 'tablas_maestras' },
@@ -65,7 +76,9 @@ export const PROTECTED_PAGE_ROUTES = [
   { prefix: '/panel', module: 'dashboard' },
 ];
 
-export function parseCookies(cookieHeader) {
+const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+
+function parseCookies(cookieHeader) {
   const result = {};
   if (!cookieHeader) return result;
   for (const part of cookieHeader.split(';')) {
@@ -94,9 +107,19 @@ function makeCookieHeader(name, value, maxAgeSeconds, secure = false) {
   return attrs.join('; ');
 }
 
+function isRequestHttps(req, config) {
+  if (config.appUrl.startsWith('https://')) return true;
+  if (!config.trustProxy) return false;
+  const rawProto = req.headers['x-forwarded-proto'];
+  if (typeof rawProto !== 'string') return false;
+  const firstProto = rawProto.split(',')[0].trim().toLowerCase();
+  return firstProto === 'https';
+}
+
 function sendJson(res, status, data, extraHeaders = {}) {
   const body = JSON.stringify(data);
   res.writeHead(status, {
+    ...SECURITY_HEADERS,
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
     ...extraHeaders,
@@ -106,18 +129,78 @@ function sendJson(res, status, data, extraHeaders = {}) {
 
 function sendRedirect(res, location) {
   res.writeHead(302, {
+    ...SECURITY_HEADERS,
     Location: location,
     'Cache-Control': 'no-store',
   });
   res.end();
 }
 
-async function readJsonBody(req) {
+function parseRequestUrlSafe(req) {
+  try {
+    const host =
+      typeof req.headers?.host === 'string' && req.headers.host.trim()
+        ? req.headers.host.trim()
+        : 'localhost';
+    const rawUrl = typeof req.url === 'string' && req.url.length > 0 ? req.url : '/';
+    if (rawUrl.startsWith('//')) {
+      return null;
+    }
+    return new URL(rawUrl, `http://${host}`);
+  } catch {
+    return null;
+  }
+}
+
+function assertSameOriginCsrf(req, config) {
+  const secFetchSite =
+    typeof req.headers['sec-fetch-site'] === 'string'
+      ? req.headers['sec-fetch-site'].trim().toLowerCase()
+      : '';
+  if (secFetchSite && secFetchSite !== 'same-origin' && secFetchSite !== 'none') {
+    throw new ValidationError('Solicitud bloqueada por protección CSRF (Sec-Fetch-Site).', 403);
+  }
+
+  const allowedOrigins = new Set();
+  try {
+    allowedOrigins.add(new URL(config.appUrl).origin);
+  } catch {
+    // Ignore malformed appUrl
+  }
+  const reqHost = typeof req.headers.host === 'string' ? req.headers.host.trim() : '';
+  if (reqHost) {
+    allowedOrigins.add(`http://${reqHost}`);
+    allowedOrigins.add(`https://${reqHost}`);
+  }
+
+  const origin = typeof req.headers.origin === 'string' ? req.headers.origin.trim() : '';
+  if (origin) {
+    if (!allowedOrigins.has(origin)) {
+      throw new ValidationError('Origen de solicitud no permitido (protección CSRF).', 403);
+    }
+    return;
+  }
+
+  const referer = typeof req.headers.referer === 'string' ? req.headers.referer.trim() : '';
+  if (referer) {
+    try {
+      const refOrigin = new URL(referer).origin;
+      if (!allowedOrigins.has(refOrigin)) {
+        throw new ValidationError('Referer de solicitud no permitido (protección CSRF).', 403);
+      }
+    } catch (err) {
+      if (err instanceof ValidationError) throw err;
+      throw new ValidationError('Referer de solicitud inválido (protección CSRF).', 403);
+    }
+  }
+}
+
+async function readJsonBody(req, { maxBytes = 512 * 1024 } = {}) {
   const chunks = [];
   let totalBytes = 0;
   for await (const chunk of req) {
     totalBytes += chunk.length;
-    if (totalBytes > 2 * 1024 * 1024) {
+    if (totalBytes > maxBytes) {
       throw new ValidationError('El cuerpo de la solicitud supera el tamaño máximo permitido.', 413);
     }
     chunks.push(chunk);
@@ -125,6 +208,18 @@ async function readJsonBody(req) {
   if (chunks.length === 0) return {};
   const raw = Buffer.concat(chunks).toString('utf8').trim();
   if (!raw) return {};
+
+  const contentType =
+    typeof req.headers['content-type'] === 'string'
+      ? req.headers['content-type'].split(';')[0].trim().toLowerCase()
+      : '';
+  if (contentType !== 'application/json') {
+    throw new ValidationError(
+      'El encabezado Content-Type debe ser application/json.',
+      415,
+    );
+  }
+
   try {
     return JSON.parse(raw);
   } catch {
@@ -158,19 +253,21 @@ function requireModule(session, allowedModules) {
 }
 
 function normalizePath(pathname) {
-  if (pathname.length > 1 && pathname.endsWith('/')) {
-    return pathname.slice(0, -1);
+  const collapsed = path.posix.normalize(pathname.replace(/\/+/g, '/'));
+  if (collapsed.length > 1 && collapsed.endsWith('/')) {
+    return collapsed.slice(0, -1);
   }
-  return pathname;
+  return collapsed.startsWith('/') ? collapsed : `/${collapsed}`;
 }
 
 function stripHtmlSuffix(pathname) {
   let clean = normalizePath(pathname);
-  if (clean.endsWith('/index.html')) {
+  const lower = clean.toLowerCase();
+  if (lower.endsWith('/index.html')) {
     clean = clean.slice(0, -'/index.html'.length) || '/';
-  } else if (clean.endsWith('.html')) {
+  } else if (lower.endsWith('.html')) {
     clean = clean.slice(0, -'.html'.length) || '/';
-  } else if (clean.endsWith('.htm')) {
+  } else if (lower.endsWith('.htm')) {
     clean = clean.slice(0, -'.htm'.length) || '/';
   }
   return normalizePath(clean);
@@ -184,54 +281,116 @@ function isHtmlPageRequest(pathname) {
 }
 
 function matchProtectedPage(pathname) {
-  const clean = stripHtmlSuffix(pathname);
+  const cleanLower = stripHtmlSuffix(pathname).toLowerCase();
   for (const rule of PROTECTED_PAGE_ROUTES) {
-    if (clean === rule.prefix || (rule.prefix !== '/panel' && clean.startsWith(`${rule.prefix}/`))) {
+    if (
+      cleanLower === rule.prefix ||
+      (rule.prefix !== '/panel' && cleanLower.startsWith(`${rule.prefix}/`))
+    ) {
       return rule;
     }
   }
-  if (clean.startsWith('/panel/')) {
+  if (cleanLower.startsWith('/panel/')) {
     return { prefix: '/panel', module: 'dashboard' };
   }
   return null;
 }
 
 function getFallbackRouteForSession(session, deniedPathname) {
+  const deniedLower = deniedPathname.toLowerCase();
   const mods = session?.user?.modulos || [];
   const dashboardMod = mods.find((m) => m.codigo === 'dashboard');
-  if (dashboardMod && normalizePath(dashboardMod.ruta) !== deniedPathname) {
+  if (dashboardMod && normalizePath(dashboardMod.ruta).toLowerCase() !== deniedLower) {
     return dashboardMod.ruta;
   }
-  const otherMod = mods.find((m) => normalizePath(m.ruta) !== deniedPathname);
+  const otherMod = mods.find((m) => normalizePath(m.ruta).toLowerCase() !== deniedLower);
   return otherMod ? otherMod.ruta : '/';
+}
+
+function getClientIp(req, config) {
+  if (config.trustProxy) {
+    const xff = req.headers['x-forwarded-for'];
+    if (typeof xff === 'string' && xff.trim()) {
+      return xff.split(',')[0].trim().slice(0, 64);
+    }
+  }
+  return String(req.socket?.remoteAddress || 'unknown').slice(0, 64);
 }
 
 export function createAppMiddleware({ db: customDb = null, envOverrides = {} } = {}) {
   const config = getEnvConfig(envOverrides);
   const getDb = async () => (customDb ? customDb : getSharedDatabase(envOverrides));
+  const rateLimiter = createRateLimiter();
+
+  function enforceRateLimit(req, bucketName, { max, windowMs }) {
+    if (config.disableRateLimit) return;
+    const ip = getClientIp(req, config);
+    rateLimiter.consume(`${bucketName}:${ip}`, { max, windowMs });
+  }
 
   return async function appMiddleware(req, res, next) {
-    const urlObj = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
-    const pathname = normalizePath(urlObj.pathname);
+    const urlObj = parseRequestUrlSafe(req);
+    if (!urlObj) {
+      return sendJson(res, 400, { error: 'Solicitud HTTP inválida.' });
+    }
+
+    let decodedPathname;
+    try {
+      decodedPathname = decodeURIComponent(urlObj.pathname);
+    } catch {
+      res.writeHead(400, {
+        ...SECURITY_HEADERS,
+        'Content-Type': 'text/plain; charset=utf-8',
+      });
+      res.end('Ruta inválida');
+      return;
+    }
+
+    if (decodedPathname.includes('\0')) {
+      res.writeHead(400, {
+        ...SECURITY_HEADERS,
+        'Content-Type': 'text/plain; charset=utf-8',
+      });
+      res.end('Ruta inválida');
+      return;
+    }
+
+    const pathname = normalizePath(decodedPathname);
     const method = (req.method || 'GET').toUpperCase();
 
-    // 1. Server-side route protection for /panel* HTML pages (Items 17 & 18)
-    if (!pathname.startsWith('/api/') && isHtmlPageRequest(pathname)) {
+    // 1. Server-side route protection for /panel* HTML pages (canonical decoded, case-insensitive, all methods)
+    if (!pathname.toLowerCase().startsWith('/api/') && isHtmlPageRequest(pathname)) {
       const rule = matchProtectedPage(pathname);
-      if (rule && (method === 'GET' || method === 'HEAD')) {
+      if (rule) {
+        if (method !== 'GET' && method !== 'HEAD') {
+          res.writeHead(405, {
+            ...SECURITY_HEADERS,
+            'Content-Type': 'text/plain; charset=utf-8',
+            Allow: 'GET, HEAD',
+          });
+          res.end('Método no permitido');
+          return;
+        }
         try {
           const db = await getDb();
           const cookies = parseCookies(req.headers.cookie);
           const session = await getSessionByCookie(db, config, cookies[SESSION_COOKIE_NAME]);
 
           if (!session) {
-            const nextParam = encodeURIComponent(stripHtmlSuffix(urlObj.pathname) + urlObj.search);
+            const safeNext = stripHtmlSuffix(pathname) + urlObj.search;
+            const nextParam = encodeURIComponent(safeNext);
             return sendRedirect(res, `/acceso?next=${nextParam}&motivo=sesion_requerida`);
           }
 
-          if (!hasAnyModule(session, [rule.module])) {
-            const fallback = getFallbackRouteForSession(session, stripHtmlSuffix(pathname));
-            return sendRedirect(res, `${fallback}?acceso_denegado=${encodeURIComponent(rule.module)}`);
+          if (session.user.perfil?.codigo !== 'admin' || !hasAnyModule(session, [rule.module])) {
+            const fallback =
+              session.user.perfil?.codigo === 'admin'
+                ? getFallbackRouteForSession(session, stripHtmlSuffix(pathname))
+                : '/';
+            return sendRedirect(
+              res,
+              `${fallback}?acceso_denegado=${encodeURIComponent(rule.module)}`,
+            );
           }
         } catch (err) {
           console.error('[Page Guard Error]', err);
@@ -247,14 +406,18 @@ export function createAppMiddleware({ db: customDb = null, envOverrides = {} } =
 
     // 2. API Routes
     try {
+      if (MUTATING_METHODS.has(method)) {
+        assertSameOriginCsrf(req, config);
+      }
+
       const db = await getDb();
       const cookies = parseCookies(req.headers.cookie);
       const sessionCookie = cookies[SESSION_COOKIE_NAME] || null;
       const session = await getSessionByCookie(db, config, sessionCookie);
 
-      // Health
+      // Health (omit internal engine details)
       if (pathname === '/api/health' && method === 'GET') {
-        return sendJson(res, 200, { ok: true, engine: db.engine });
+        return sendJson(res, 200, { ok: true });
       }
 
       // Public catalog (live from master tables)
@@ -271,34 +434,64 @@ export function createAppMiddleware({ db: customDb = null, envOverrides = {} } =
       // Auth routes
       // ----------------------------------------------------------------------
       if (pathname === '/api/auth/register' && method === 'POST') {
-        const body = await readJsonBody(req);
+        enforceRateLimit(req, 'auth:register', { max: 15, windowMs: 15 * 60 * 1000 });
+        const body = await readJsonBody(req, { maxBytes: 16 * 1024 });
         const result = await registerUser(db, config, body);
         return sendJson(res, 201, result);
       }
 
       if (pathname === '/api/auth/verify-email' && method === 'POST') {
-        const body = await readJsonBody(req);
+        enforceRateLimit(req, 'auth:verify', { max: 20, windowMs: 15 * 60 * 1000 });
+        const body = await readJsonBody(req, { maxBytes: 16 * 1024 });
+        const verifyMeta = {
+          ip: getClientIp(req, config),
+          userAgent: req.headers['user-agent'] || null,
+          previousSessionCookie: sessionCookie,
+          rememberMe: true,
+        };
         const result =
           body?.code !== undefined && !body?.token
-            ? await verifyEmailOtp(db, body?.email, body?.code)
-            : await verifyEmailToken(db, body?.token);
-        return sendJson(res, 200, result);
+            ? await verifyEmailOtp(db, body?.email, body?.code, config, verifyMeta)
+            : await verifyEmailToken(db, body?.token, config, verifyMeta);
+        const extraHeaders = {};
+        if (result.signedCookie && result.maxAgeSeconds) {
+          const isHttps = isRequestHttps(req, config);
+          extraHeaders['Set-Cookie'] = makeCookieHeader(
+            SESSION_COOKIE_NAME,
+            result.signedCookie,
+            result.maxAgeSeconds,
+            isHttps,
+          );
+        }
+        return sendJson(
+          res,
+          200,
+          {
+            verified: result.verified,
+            email: result.email,
+            nombre: result.nombre,
+            ...(result.user ? { user: result.user } : {}),
+          },
+          extraHeaders,
+        );
       }
 
       if (pathname === '/api/auth/resend-verification' && method === 'POST') {
-        const body = await readJsonBody(req);
+        enforceRateLimit(req, 'auth:resend', { max: 8, windowMs: 15 * 60 * 1000 });
+        const body = await readJsonBody(req, { maxBytes: 16 * 1024 });
         const result = await resendVerificationEmail(db, config, body?.email);
         return sendJson(res, 200, result);
       }
 
       if (pathname === '/api/auth/login' && method === 'POST') {
-        const body = await readJsonBody(req);
+        enforceRateLimit(req, 'auth:login', { max: 10, windowMs: 15 * 60 * 1000 });
+        const body = await readJsonBody(req, { maxBytes: 16 * 1024 });
         const result = await loginUser(db, config, body, {
-          ip: req.socket?.remoteAddress || null,
+          ip: getClientIp(req, config),
           userAgent: req.headers['user-agent'] || null,
+          previousSessionCookie: sessionCookie,
         });
-        const isHttps =
-          config.appUrl.startsWith('https://') || req.headers['x-forwarded-proto'] === 'https';
+        const isHttps = isRequestHttps(req, config);
         return sendJson(
           res,
           200,
@@ -315,15 +508,20 @@ export function createAppMiddleware({ db: customDb = null, envOverrides = {} } =
       }
 
       if (pathname === '/api/auth/logout' && method === 'POST') {
-        await logoutByCookie(db, config, sessionCookie);
-        const isHttps =
-          config.appUrl.startsWith('https://') || req.headers['x-forwarded-proto'] === 'https';
-        return sendJson(
-          res,
-          200,
-          { ok: true },
-          { 'Set-Cookie': makeCookieHeader(SESSION_COOKIE_NAME, '', 0, isHttps) },
-        );
+        const isHttps = isRequestHttps(req, config);
+        const clearCookie = makeCookieHeader(SESSION_COOKIE_NAME, '', 0, isHttps);
+        try {
+          await logoutByCookie(db, config, sessionCookie);
+        } catch (logoutErr) {
+          console.error('[Logout DB Error]', logoutErr);
+          return sendJson(
+            res,
+            500,
+            { error: 'No se pudo revocar la sesión en el servidor.' },
+            { 'Set-Cookie': clearCookie },
+          );
+        }
+        return sendJson(res, 200, { ok: true }, { 'Set-Cookie': clearCookie });
       }
 
       if (pathname === '/api/auth/me' && method === 'GET') {
@@ -338,25 +536,28 @@ export function createAppMiddleware({ db: customDb = null, envOverrides = {} } =
       }
 
       if (pathname === '/api/auth/forgot-password' && method === 'POST') {
-        const body = await readJsonBody(req);
+        enforceRateLimit(req, 'auth:forgot', { max: 8, windowMs: 15 * 60 * 1000 });
+        const body = await readJsonBody(req, { maxBytes: 16 * 1024 });
         const result = await requestPasswordRecovery(db, config, body?.email);
         return sendJson(res, 200, result);
       }
 
-      if (pathname === '/api/auth/reset-password' && method === 'GET') {
-        const token = urlObj.searchParams.get('token');
-        const result = await checkResetToken(db, token);
+      if (pathname === '/api/auth/reset-password/verify' && method === 'POST') {
+        enforceRateLimit(req, 'auth:reset', { max: 15, windowMs: 15 * 60 * 1000 });
+        const body = await readJsonBody(req, { maxBytes: 16 * 1024 });
+        const result = await checkResetToken(db, body?.token);
         return sendJson(res, 200, result);
       }
 
       if (pathname === '/api/auth/reset-password' && method === 'POST') {
-        const body = await readJsonBody(req);
+        enforceRateLimit(req, 'auth:reset', { max: 15, windowMs: 15 * 60 * 1000 });
+        const body = await readJsonBody(req, { maxBytes: 16 * 1024 });
         const result = await resetPasswordWithToken(db, body);
         return sendJson(res, 200, result);
       }
 
       // ----------------------------------------------------------------------
-      // Dashboard & Outbox
+      // Dashboard & Redacted Outbox Metadata
       // ----------------------------------------------------------------------
       if (pathname === '/api/dashboard' && method === 'GET') {
         const auth = requireModule(session, 'dashboard');
@@ -366,9 +567,10 @@ export function createAppMiddleware({ db: customDb = null, envOverrides = {} } =
           canSeeAllTransactions,
           canSeeUsers,
         });
+        // Never expose enlace_accion or raw SMTP error_detalle in dashboard responses
         const recentEmails = canSeeUsers
           ? await db.all(
-              `SELECT id, para_email, asunto, enlace_accion, tipo, estado, error_detalle, created_at
+              `SELECT id, para_email, asunto, tipo, estado, created_at
                FROM email_outbox
                ORDER BY id DESC
                LIMIT 10`,
@@ -378,7 +580,7 @@ export function createAppMiddleware({ db: customDb = null, envOverrides = {} } =
       }
 
       // ----------------------------------------------------------------------
-      // Users ABM (usuarios)
+      // Users ABM (usuarios) — Exclusive to Sole Admin
       // ----------------------------------------------------------------------
       if (pathname === '/api/users' && method === 'GET') {
         requireModule(session, 'usuarios');
@@ -388,43 +590,43 @@ export function createAppMiddleware({ db: customDb = null, envOverrides = {} } =
       }
 
       if (pathname === '/api/users' && method === 'POST') {
-        requireModule(session, 'usuarios');
+        const auth = requireModule(session, 'usuarios');
         const body = await readJsonBody(req);
-        const user = await createUser(db, body);
+        const user = await createUser(db, body, auth.user);
         return sendJson(res, 201, { user });
       }
 
       let match = pathname.match(/^\/api\/users\/(\d+)$/);
       if (match && method === 'PUT') {
-        requireModule(session, 'usuarios');
+        const auth = requireModule(session, 'usuarios');
         const body = await readJsonBody(req);
-        const user = await updateUser(db, Number(match[1]), body);
+        const user = await updateUser(db, Number(match[1]), body, auth.user);
         return sendJson(res, 200, { user });
       }
 
       if (match && method === 'DELETE') {
-        requireModule(session, 'usuarios');
-        const user = await softDeleteUser(db, Number(match[1]));
+        const auth = requireModule(session, 'usuarios');
+        const user = await softDeleteUser(db, Number(match[1]), auth.user);
         return sendJson(res, 200, { user });
       }
 
       match = pathname.match(/^\/api\/users\/(\d+)\/restore$/);
       if (match && method === 'POST') {
-        requireModule(session, 'usuarios');
-        const user = await restoreUser(db, Number(match[1]));
+        const auth = requireModule(session, 'usuarios');
+        const user = await restoreUser(db, Number(match[1]), auth.user);
         return sendJson(res, 200, { user });
       }
 
       match = pathname.match(/^\/api\/users\/(\d+)\/profile$/);
       if (match && method === 'PATCH') {
-        requireModule(session, 'usuarios');
+        const auth = requireModule(session, 'usuarios');
         const body = await readJsonBody(req);
-        const user = await assignProfileToUser(db, Number(match[1]), body?.perfilId);
+        const user = await assignProfileToUser(db, Number(match[1]), body?.perfilId, auth.user);
         return sendJson(res, 200, { user });
       }
 
       // ----------------------------------------------------------------------
-      // Modules & Profiles ABM (perfiles)
+      // Modules & Profiles ABM (perfiles) — Exclusive to Sole Admin, Two-Role Model
       // ----------------------------------------------------------------------
       if (pathname === '/api/modules' && method === 'GET') {
         requireModule(session, ['perfiles', 'usuarios']);
@@ -437,38 +639,38 @@ export function createAppMiddleware({ db: customDb = null, envOverrides = {} } =
       }
 
       if (pathname === '/api/profiles' && method === 'POST') {
-        requireModule(session, 'perfiles');
+        const auth = requireModule(session, 'perfiles');
         const body = await readJsonBody(req);
-        const profile = await createProfile(db, body);
+        const profile = await createProfile(db, body, auth.user);
         return sendJson(res, 201, { profile });
       }
 
       match = pathname.match(/^\/api\/profiles\/(\d+)$/);
       if (match && method === 'PUT') {
-        requireModule(session, 'perfiles');
+        const auth = requireModule(session, 'perfiles');
         const body = await readJsonBody(req);
-        const profile = await updateProfile(db, Number(match[1]), body);
+        const profile = await updateProfile(db, Number(match[1]), body, auth.user);
         return sendJson(res, 200, { profile });
       }
 
       if (match && method === 'DELETE') {
-        requireModule(session, 'perfiles');
-        const profile = await softDeleteProfile(db, Number(match[1]));
+        const auth = requireModule(session, 'perfiles');
+        const profile = await softDeleteProfile(db, Number(match[1]), auth.user);
         return sendJson(res, 200, { profile });
       }
 
       match = pathname.match(/^\/api\/profiles\/(\d+)\/restore$/);
       if (match && method === 'POST') {
-        requireModule(session, 'perfiles');
-        const profile = await restoreProfile(db, Number(match[1]));
+        const auth = requireModule(session, 'perfiles');
+        const profile = await restoreProfile(db, Number(match[1]), auth.user);
         return sendJson(res, 200, { profile });
       }
 
       match = pathname.match(/^\/api\/profiles\/(\d+)\/modules$/);
       if (match && method === 'PUT') {
-        requireModule(session, 'perfiles');
+        const auth = requireModule(session, 'perfiles');
         const body = await readJsonBody(req);
-        const profile = await setProfileModules(db, Number(match[1]), body?.moduloIds);
+        const profile = await setProfileModules(db, Number(match[1]), body?.moduloIds, auth.user);
         return sendJson(res, 200, { profile });
       }
 
@@ -492,17 +694,22 @@ export function createAppMiddleware({ db: customDb = null, envOverrides = {} } =
       }
       if (match && method === 'DELETE') {
         requireModule(session, 'tablas_maestras');
-        return sendJson(res, 200, { category: await toggleCategoryActive(db, Number(match[1]), false) });
+        return sendJson(res, 200, {
+          category: await toggleCategoryActive(db, Number(match[1]), false),
+        });
       }
       match = pathname.match(/^\/api\/masters\/categories\/(\d+)\/restore$/);
       if (match && method === 'POST') {
         requireModule(session, 'tablas_maestras');
-        return sendJson(res, 200, { category: await toggleCategoryActive(db, Number(match[1]), true) });
+        return sendJson(res, 200, {
+          category: await toggleCategoryActive(db, Number(match[1]), true),
+        });
       }
 
       if (pathname === '/api/masters/products' && method === 'GET') {
-        requireModule(session, ['tablas_maestras', 'transacciones', 'mis_pedidos']);
-        return sendJson(res, 200, { products: await listProducts(db) });
+        const auth = requireModule(session, ['tablas_maestras', 'transacciones']);
+        const onlyActive = !hasAnyModule(auth, ['tablas_maestras']);
+        return sendJson(res, 200, { products: await listProducts(db, { onlyActive }) });
       }
       if (pathname === '/api/masters/products' && method === 'POST') {
         requireModule(session, 'tablas_maestras');
@@ -517,17 +724,24 @@ export function createAppMiddleware({ db: customDb = null, envOverrides = {} } =
       }
       if (match && method === 'DELETE') {
         requireModule(session, 'tablas_maestras');
-        return sendJson(res, 200, { product: await toggleProductActive(db, Number(match[1]), false) });
+        return sendJson(res, 200, {
+          product: await toggleProductActive(db, Number(match[1]), false),
+        });
       }
       match = pathname.match(/^\/api\/masters\/products\/(\d+)\/restore$/);
       if (match && method === 'POST') {
         requireModule(session, 'tablas_maestras');
-        return sendJson(res, 200, { product: await toggleProductActive(db, Number(match[1]), true) });
+        return sendJson(res, 200, {
+          product: await toggleProductActive(db, Number(match[1]), true),
+        });
       }
 
       if (pathname === '/api/masters/payment-methods' && method === 'GET') {
-        requireModule(session, ['tablas_maestras', 'transacciones', 'mis_pedidos']);
-        return sendJson(res, 200, { paymentMethods: await listPaymentMethods(db) });
+        const auth = requireModule(session, ['tablas_maestras', 'transacciones']);
+        const onlyActive = !hasAnyModule(auth, ['tablas_maestras']);
+        return sendJson(res, 200, {
+          paymentMethods: await listPaymentMethods(db, { onlyActive }),
+        });
       }
       if (pathname === '/api/masters/payment-methods' && method === 'POST') {
         requireModule(session, 'tablas_maestras');
@@ -538,21 +752,30 @@ export function createAppMiddleware({ db: customDb = null, envOverrides = {} } =
       if (match && method === 'PUT') {
         requireModule(session, 'tablas_maestras');
         const body = await readJsonBody(req);
-        return sendJson(res, 200, { paymentMethod: await updatePaymentMethod(db, Number(match[1]), body) });
+        return sendJson(res, 200, {
+          paymentMethod: await updatePaymentMethod(db, Number(match[1]), body),
+        });
       }
       if (match && method === 'DELETE') {
         requireModule(session, 'tablas_maestras');
-        return sendJson(res, 200, { paymentMethod: await togglePaymentMethodActive(db, Number(match[1]), false) });
+        return sendJson(res, 200, {
+          paymentMethod: await togglePaymentMethodActive(db, Number(match[1]), false),
+        });
       }
       match = pathname.match(/^\/api\/masters\/payment-methods\/(\d+)\/restore$/);
       if (match && method === 'POST') {
         requireModule(session, 'tablas_maestras');
-        return sendJson(res, 200, { paymentMethod: await togglePaymentMethodActive(db, Number(match[1]), true) });
+        return sendJson(res, 200, {
+          paymentMethod: await togglePaymentMethodActive(db, Number(match[1]), true),
+        });
       }
 
       if (pathname === '/api/masters/order-statuses' && method === 'GET') {
-        requireModule(session, ['tablas_maestras', 'transacciones', 'mis_pedidos']);
-        return sendJson(res, 200, { orderStatuses: await listOrderStatuses(db) });
+        const auth = requireModule(session, ['tablas_maestras', 'transacciones']);
+        const onlyActive = !hasAnyModule(auth, ['tablas_maestras']);
+        return sendJson(res, 200, {
+          orderStatuses: await listOrderStatuses(db, { onlyActive }),
+        });
       }
       if (pathname === '/api/masters/order-statuses' && method === 'POST') {
         requireModule(session, 'tablas_maestras');
@@ -563,23 +786,29 @@ export function createAppMiddleware({ db: customDb = null, envOverrides = {} } =
       if (match && method === 'PUT') {
         requireModule(session, 'tablas_maestras');
         const body = await readJsonBody(req);
-        return sendJson(res, 200, { orderStatus: await updateOrderStatus(db, Number(match[1]), body) });
+        return sendJson(res, 200, {
+          orderStatus: await updateOrderStatus(db, Number(match[1]), body),
+        });
       }
       if (match && method === 'DELETE') {
         requireModule(session, 'tablas_maestras');
-        return sendJson(res, 200, { orderStatus: await toggleOrderStatusActive(db, Number(match[1]), false) });
+        return sendJson(res, 200, {
+          orderStatus: await toggleOrderStatusActive(db, Number(match[1]), false),
+        });
       }
       match = pathname.match(/^\/api\/masters\/order-statuses\/(\d+)\/restore$/);
       if (match && method === 'POST') {
         requireModule(session, 'tablas_maestras');
-        return sendJson(res, 200, { orderStatus: await toggleOrderStatusActive(db, Number(match[1]), true) });
+        return sendJson(res, 200, {
+          orderStatus: await toggleOrderStatusActive(db, Number(match[1]), true),
+        });
       }
 
       // ----------------------------------------------------------------------
       // Functional Transactions & Rollback
       // ----------------------------------------------------------------------
       if (pathname === '/api/transactions' && method === 'GET') {
-        const auth = requireModule(session, ['transacciones', 'mis_pedidos']);
+        const auth = requireAuth(session);
         const hasFull = hasAnyModule(auth, ['transacciones']);
         const scope = urlObj.searchParams.get('scope') || (hasFull ? 'all' : 'mine');
         const statusCode = urlObj.searchParams.get('status') || '';
@@ -591,7 +820,8 @@ export function createAppMiddleware({ db: customDb = null, envOverrides = {} } =
       }
 
       if (pathname === '/api/transactions' && method === 'POST') {
-        const auth = requireModule(session, ['transacciones', 'mis_pedidos']);
+        enforceRateLimit(req, 'transactions:write', { max: 40, windowMs: 15 * 60 * 1000 });
+        const auth = requireAuth(session);
         const body = await readJsonBody(req);
         const transaction = await createOrderTransaction(db, auth.user, body, {
           allowSimulatedFailure: hasAnyModule(auth, ['transacciones']),
@@ -603,29 +833,45 @@ export function createAppMiddleware({ db: customDb = null, envOverrides = {} } =
       if (match && method === 'PATCH') {
         const auth = requireModule(session, 'transacciones');
         const body = await readJsonBody(req);
-        const transaction = await updateOrderStatusTransaction(db, auth.user, Number(match[1]), body?.estadoId);
+        const transaction = await updateOrderStatusTransaction(
+          db,
+          auth.user,
+          Number(match[1]),
+          body?.estadoId,
+        );
         return sendJson(res, 200, { transaction });
       }
 
       match = pathname.match(/^\/api\/transactions\/(\d+)\/rollback$/);
       if (match && method === 'POST') {
-        const auth = requireModule(session, ['transacciones', 'mis_pedidos']);
+        enforceRateLimit(req, 'transactions:write', { max: 40, windowMs: 15 * 60 * 1000 });
+        const auth = requireAuth(session);
         const hasFull = hasAnyModule(auth, ['transacciones']);
         const body = await readJsonBody(req);
-        const transaction = await rollbackOrderTransaction(db, auth.user, Number(match[1]), body?.motivo, {
-          allowOnlyOwnPending: !hasFull,
-        });
+        const transaction = await rollbackOrderTransaction(
+          db,
+          auth.user,
+          Number(match[1]),
+          body?.motivo,
+          { allowOnlyOwnPending: !hasFull },
+        );
         return sendJson(res, 200, { transaction });
       }
 
       return sendJson(res, 404, { error: 'Endpoint no encontrado.' });
     } catch (err) {
       if (err instanceof ValidationError) {
-        return sendJson(res, err.status || 400, {
-          error: err.message,
-          field: err.field || undefined,
-          code: err.code || undefined,
-        });
+        const extraHeaders = err.retryAfter ? { 'Retry-After': String(err.retryAfter) } : {};
+        return sendJson(
+          res,
+          err.status || 400,
+          {
+            error: err.message,
+            field: err.field || undefined,
+            code: err.code || undefined,
+          },
+          extraHeaders,
+        );
       }
       const pgCode = err && typeof err === 'object' ? err.code : null;
       const msg = err instanceof Error ? err.message : String(err);
@@ -633,8 +879,9 @@ export function createAppMiddleware({ db: customDb = null, envOverrides = {} } =
         return sendJson(res, 409, { error: 'Ya existe un registro con ese valor único.' });
       }
       if (pgCode === 'ECONNREFUSED') {
+        console.error('[DB Connection Refused]', err);
         return sendJson(res, 503, {
-          error: 'No se pudo conectar con PostgreSQL. Verificá que el servicio esté activo y revisá DATABASE_URL en .env.',
+          error: 'Servicio temporalmente no disponible. Intentá nuevamente en unos momentos.',
         });
       }
       console.error('[API Error]', err);

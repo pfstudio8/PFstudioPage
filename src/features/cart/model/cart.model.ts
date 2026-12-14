@@ -15,7 +15,7 @@ import {
 
 export type DesignStatus = 'ready' | 'need-help';
 
-export interface CartEntry {
+interface CartEntry {
   key: string;
   productId: string;
   variantId: string;
@@ -26,21 +26,15 @@ export interface CartEntry {
   qty: number;
 }
 
-export interface ToastState {
-  id: number;
-  message: string;
-}
-
 export interface CartState {
   items: Record<string, CartEntry>;
   isDrawerOpen: boolean;
   designStatus: DesignStatus;
   orderNote: string;
-  toast: ToastState | null;
   hydrated: boolean;
 }
 
-export interface CartSummary {
+interface CartSummary {
   entries: CartEntry[];
   totalQty: number;
   subtotal: number;
@@ -59,7 +53,6 @@ export const INITIAL_CART_STATE: CartState = {
   isDrawerOpen: false,
   designStatus: 'ready',
   orderNote: '',
-  toast: null,
   hydrated: false,
 };
 

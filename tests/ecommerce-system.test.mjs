@@ -4,6 +4,7 @@ import net from 'node:net';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { createDatabase, translateSqlForPg } from '../server/db.mjs';
+import { getEnvConfig, SOLE_ADMIN_EMAIL } from '../server/env.mjs';
 import { dispatchEmail } from '../server/mailer.mjs';
 import { createProductionServer } from '../server/start.mjs';
 
@@ -11,8 +12,10 @@ const TEST_ENV = {
   APP_URL: 'http://localhost:4321',
   SESSION_SECRET: 'test_super_secret_key_for_pfstudio_verification_suite_123456',
   ADMIN_DEFAULT_NAME: 'Admin Principal',
-  ADMIN_DEFAULT_EMAIL: 'admin@pfstudio.ar',
+  ADMIN_DEFAULT_EMAIL: SOLE_ADMIN_EMAIL,
   ADMIN_DEFAULT_PASSWORD: 'Admin123!Test',
+  ALLOW_DEV_EMAIL_PREVIEW: 'true',
+  DISABLE_RATE_LIMIT: 'true',
   SMTP_HOST: '',
   SMTP_USER: '',
   SMTP_PASS: '',
@@ -22,12 +25,12 @@ let db;
 let server;
 let baseUrl;
 
-async function httpReq(urlPath, { method = 'GET', json, cookie = '' } = {}) {
-  const headers = {};
+async function httpReq(urlPath, { method = 'GET', json, cookie = '', headers: extraHeaders = {}, rawBody } = {}) {
+  const headers = { ...extraHeaders };
   if (cookie) headers.Cookie = cookie;
-  let body;
+  let body = rawBody;
   if (json !== undefined) {
-    headers['Content-Type'] = 'application/json';
+    if (!headers['Content-Type']) headers['Content-Type'] = 'application/json';
     body = JSON.stringify(json);
   }
   const res = await fetch(`${baseUrl}${urlPath}`, {
@@ -247,7 +250,14 @@ describe('PFstudio E-commerce — Suite completa de requisitos y casos borde', (
 
     const resetToken = extractTokenFromUrl(reqReset.data.emailDelivery.previewUrl);
 
-    const check = await httpReq(`/api/auth/reset-password?token=${encodeURIComponent(resetToken)}`);
+    // GET /api/auth/reset-password?token=... was removed to avoid leaking tokens in query strings
+    const legacyGetCheck = await httpReq(`/api/auth/reset-password?token=${encodeURIComponent(resetToken)}`);
+    assert.equal(legacyGetCheck.status, 404);
+
+    const check = await httpReq('/api/auth/reset-password/verify', {
+      method: 'POST',
+      json: { token: resetToken },
+    });
     assert.equal(check.status, 200);
     assert.equal(check.data.valid, true);
 
@@ -294,17 +304,29 @@ describe('PFstudio E-commerce — Suite completa de requisitos y casos borde', (
     const unauthApi = await httpReq('/api/users');
     assert.equal(unauthApi.status, 401);
 
-    // Cliente user cannot access /panel/usuarios (302) or /api/users (403)
+    // Cliente user cannot access ANY /panel* page (redirects to /) or admin APIs (403)
+    const clientPanelPage = await httpReq('/panel', { cookie: clientCookie });
+    assert.equal(clientPanelPage.status, 302);
+    assert.equal(clientPanelPage.headers.get('location'), '/?acceso_denegado=dashboard');
+
     const clientUsersPage = await httpReq('/panel/usuarios', { cookie: clientCookie });
     assert.equal(clientUsersPage.status, 302);
-    assert.match(clientUsersPage.headers.get('location') || '', /acceso_denegado=usuarios/);
+    assert.equal(clientUsersPage.headers.get('location'), '/?acceso_denegado=usuarios');
+
+    const clientMisPedidosPage = await httpReq('/panel/mis-pedidos', { cookie: clientCookie });
+    assert.equal(clientMisPedidosPage.status, 302);
+    assert.equal(clientMisPedidosPage.headers.get('location'), '/?acceso_denegado=mis_pedidos');
 
     const clientUsersApi = await httpReq('/api/users', { cookie: clientCookie });
     assert.equal(clientUsersApi.status, 403);
 
-    // Cliente user CAN access /panel/mis-pedidos (if dist exists, 200) and /api/transactions?scope=mine
+    const clientDashApi = await httpReq('/api/dashboard', { cookie: clientCookie });
+    assert.equal(clientDashApi.status, 403);
+
+    // Cliente user CAN still access own orders API (/api/transactions?scope=mine) and public /api/catalog
     const clientTxApi = await httpReq('/api/transactions?scope=mine', { cookie: clientCookie });
     assert.equal(clientTxApi.status, 200);
+    assert.equal((await httpReq('/api/catalog')).status, 200);
   });
 
   let adminCookie = '';
@@ -354,7 +376,7 @@ describe('PFstudio E-commerce — Suite completa de requisitos y casos borde', (
     });
     assert.equal(deleteSole.status, 409);
 
-    // Create a second admin -> now modifying the 2nd admin IS allowed, and soft-deleting it leaves 1 protected admin again
+    // Creating a second admin MUST be rejected (strict single-admin policy)
     const secondAdmin = await httpReq('/api/users', {
       method: 'POST',
       cookie: adminCookie,
@@ -367,34 +389,12 @@ describe('PFstudio E-commerce — Suite completa de requisitos y casos borde', (
         emailVerificado: true,
       },
     });
-    assert.equal(secondAdmin.status, 201);
+    assert.equal(secondAdmin.status, 403);
 
-    // Soft-delete second admin -> works
-    const softDel2 = await httpReq(`/api/users/${secondAdmin.data.user.id}`, {
-      method: 'DELETE',
-      cookie: adminCookie,
-    });
-    assert.equal(softDel2.status, 200);
-    assert.equal(softDel2.data.user.activo, 0);
-
-    // Soft-deleted user cannot log in
-    const deletedLogin = await httpReq('/api/auth/login', {
-      method: 'POST',
-      json: { email: 'admin2@pfstudio.ar', password: 'Admin2Password!' },
-    });
-    assert.equal(deletedLogin.status, 403);
-
-    // Restore soft-deleted user
-    const restored2 = await httpReq(`/api/users/${secondAdmin.data.user.id}/restore`, {
-      method: 'POST',
-      cookie: adminCookie,
-    });
-    assert.equal(restored2.status, 200);
-    assert.equal(restored2.data.user.activo, 1);
-
-    // Create custom profile & assign specific modules
+    // Creating a custom profile MUST be rejected (strict two-role policy: admin + cliente)
     const modsRes = await httpReq('/api/modules', { cookie: adminCookie });
     const dashMod = modsRes.data.modules.find((m) => m.codigo === 'dashboard');
+    const misPedidosMod = modsRes.data.modules.find((m) => m.codigo === 'mis_pedidos');
     const mastersMod = modsRes.data.modules.find((m) => m.codigo === 'tablas_maestras');
 
     const newProf = await httpReq('/api/profiles', {
@@ -407,22 +407,87 @@ describe('PFstudio E-commerce — Suite completa de requisitos y casos borde', (
         moduloIds: [dashMod.id, mastersMod.id],
       },
     });
-    assert.equal(newProf.status, 201);
-    assert.equal(newProf.data.profile.moduloIds.length, 2);
+    assert.equal(newProf.status, 403);
 
-    // Assign custom profile to Lucia and verify dynamic route/API permission update
+    // Granting admin modules to cliente profile MUST be rejected (403)
+    const escalateClientProfile = await httpReq(`/api/profiles/${clienteProfile.id}/modules`, {
+      method: 'PUT',
+      cookie: adminCookie,
+      json: { moduloIds: [dashMod.id, mastersMod.id] },
+    });
+    assert.equal(escalateClientProfile.status, 403);
+
+    // Promoting an existing customer to admin MUST be rejected (403)
     const luciaUser = usersRes.data.users.find((u) => u.email === 'lucia@pfstudio.test');
-    const assignRes = await httpReq(`/api/users/${luciaUser.id}/profile`, {
+    const promoteLucia = await httpReq(`/api/users/${luciaUser.id}/profile`, {
       method: 'PATCH',
       cookie: adminCookie,
-      json: { perfilId: newProf.data.profile.id },
+      json: { perfilId: adminProfile.id },
     });
-    assert.equal(assignRes.status, 200);
+    assert.equal(promoteLucia.status, 403);
 
-    const luciaMasters = await httpReq('/api/masters/categories', { cookie: clientCookie });
-    assert.equal(luciaMasters.status, 200);
+    // Create, soft-delete, block login, and restore a regular cliente user
+    const managedClient = await httpReq('/api/users', {
+      method: 'POST',
+      cookie: adminCookie,
+      json: {
+        nombre: 'Cliente Gestionado',
+        email: 'cliente.gestionado@pfstudio.test',
+        password: 'Cliente2Password!',
+        confirmPassword: 'Cliente2Password!',
+        perfilId: clienteProfile.id,
+        emailVerificado: true,
+      },
+    });
+    assert.equal(managedClient.status, 201);
+
+    const softDel2 = await httpReq(`/api/users/${managedClient.data.user.id}`, {
+      method: 'DELETE',
+      cookie: adminCookie,
+    });
+    assert.equal(softDel2.status, 200);
+    assert.equal(softDel2.data.user.activo, 0);
+
+    // Soft-deleted user cannot log in
+    const deletedLogin = await httpReq('/api/auth/login', {
+      method: 'POST',
+      json: { email: 'cliente.gestionado@pfstudio.test', password: 'Cliente2Password!' },
+    });
+    assert.equal(deletedLogin.status, 403);
+
+    // Restore soft-deleted cliente user
+    const restored2 = await httpReq(`/api/users/${managedClient.data.user.id}/restore`, {
+      method: 'POST',
+      cookie: adminCookie,
+    });
+    assert.equal(restored2.status, 200);
+    assert.equal(restored2.data.user.activo, 1);
+
+    // Customer still cannot access admin endpoints
     const luciaStillNoUsers = await httpReq('/api/users', { cookie: clientCookie });
     assert.equal(luciaStillNoUsers.status, 403);
+
+    // Customers cannot receive ANY panel module (even dashboard/mis_pedidos -> 403); empty array is allowed
+    const assignDashToClient = await httpReq(`/api/profiles/${clienteProfile.id}/modules`, {
+      method: 'PUT',
+      cookie: adminCookie,
+      json: { moduloIds: [dashMod.id] },
+    });
+    assert.equal(assignDashToClient.status, 403);
+
+    const assignMisPedidosToClient = await httpReq(`/api/profiles/${clienteProfile.id}/modules`, {
+      method: 'PUT',
+      cookie: adminCookie,
+      json: { moduloIds: [misPedidosMod.id] },
+    });
+    assert.equal(assignMisPedidosToClient.status, 403);
+
+    const keepEmptyClientMods = await httpReq(`/api/profiles/${clienteProfile.id}/modules`, {
+      method: 'PUT',
+      cookie: adminCookie,
+      json: { moduloIds: [] },
+    });
+    assert.equal(keepEmptyClientMods.status, 200);
   });
 
   it('7. Tablas maestras funcionales con validación de unicidad, formatos y baja lógica', async () => {
@@ -623,13 +688,20 @@ describe('PFstudio E-commerce — Suite completa de requisitos y casos borde', (
   it('10. Protección del perfil sistema admin, admin no verificado no desprotege al admin único, HTML protegido y cierre de sesión', async () => {
     const profilesRes = await httpReq('/api/profiles', { cookie: adminCookie });
     const adminProfile = profilesRes.data.profiles.find((p) => p.codigo === 'admin');
+    const clienteProfile = profilesRes.data.profiles.find((p) => p.codigo === 'cliente');
 
-    // System admin profile cannot be soft-deleted
+    // System admin and cliente profiles cannot be soft-deleted
     const delAdminProf = await httpReq(`/api/profiles/${adminProfile.id}`, {
       method: 'DELETE',
       cookie: adminCookie,
     });
     assert.equal(delAdminProf.status, 409);
+
+    const delClientProf = await httpReq(`/api/profiles/${clienteProfile.id}`, {
+      method: 'DELETE',
+      cookie: adminCookie,
+    });
+    assert.equal(delClientProf.status, 409);
 
     // System admin profile cannot lose core modules (empty array rejected)
     const stripAdminMods = await httpReq(`/api/profiles/${adminProfile.id}/modules`, {
@@ -672,11 +744,16 @@ describe('PFstudio E-commerce — Suite completa de requisitos y casos borde', (
     assert.equal(badUri.status, 400);
   });
 
-  it('12. Admin no verificado no desprotege al admin único ni queda bloqueado para editar/verificar', async () => {
-    const freshDb = await createDatabase(':memory:', TEST_ENV);
+  it('12. Invariante de administrador único (facundoesquivel03@gmail.com) y defensa en profundidad en sesión', async () => {
+    // Even if ADMIN_DEFAULT_EMAIL tries to override the sole admin, bootstrap always locks it to SOLE_ADMIN_EMAIL
+    const overrideEnv = {
+      ...TEST_ENV,
+      ADMIN_DEFAULT_EMAIL: 'otro-admin@evil.example',
+    };
+    const freshDb = await createDatabase(':memory:', overrideEnv);
     const freshSrv = createProductionServer({
       db: freshDb,
-      envOverrides: TEST_ENV,
+      envOverrides: overrideEnv,
       distDir: path.resolve(process.cwd(), 'dist'),
     });
     await new Promise((resolve) => freshSrv.listen(0, '127.0.0.1', resolve));
@@ -700,70 +777,57 @@ describe('PFstudio E-commerce — Suite completa de requisitos y casos borde', (
     }
 
     try {
-      const login = await req('/api/auth/login', {
+      // Only 2 system profiles exist: admin and cliente (no operador)
+      const profileCodes = freshDb
+        .prepare('SELECT codigo FROM perfiles WHERE activo = 1 ORDER BY codigo ASC')
+        .all()
+        .map((r) => r.codigo);
+      assert.deepEqual(profileCodes, ['admin', 'cliente']);
+
+      // Only SOLE_ADMIN_EMAIL is seeded as admin
+      const fakeAdminLogin = await req('/api/auth/login', {
         method: 'POST',
-        json: { email: TEST_ENV.ADMIN_DEFAULT_EMAIL, password: TEST_ENV.ADMIN_DEFAULT_PASSWORD },
+        json: { email: 'otro-admin@evil.example', password: TEST_ENV.ADMIN_DEFAULT_PASSWORD },
       });
-      assert.equal(login.status, 200);
-      const cookie = login.cookiePair;
+      assert.equal(fakeAdminLogin.status, 401);
 
-      const profiles = (await req('/api/profiles', { cookie })).data.profiles;
-      const adminProf = profiles.find((p) => p.codigo === 'admin');
-
-      // Create an UNVERIFIED 2nd admin
-      const unverifiedAdmin = await req('/api/users', {
+      const soleLogin = await req('/api/auth/login', {
         method: 'POST',
-        cookie,
+        json: { email: SOLE_ADMIN_EMAIL, password: TEST_ENV.ADMIN_DEFAULT_PASSWORD },
+      });
+      assert.equal(soleLogin.status, 200);
+      assert.equal(soleLogin.data.user.email, SOLE_ADMIN_EMAIL);
+      assert.equal(soleLogin.data.user.perfil.codigo, 'admin');
+
+      // Defense in depth: even if a rogue account is manually given perfil=admin directly in DB,
+      // loginUser refuses to grant admin access
+      const reg = await req('/api/auth/register', {
+        method: 'POST',
         json: {
-          nombre: 'Admin Pendiente',
-          email: 'pendiente@pfstudio.ar',
-          password: 'AdminPending1!',
-          confirmPassword: 'AdminPending1!',
-          perfilId: adminProf.id,
-          emailVerificado: false,
+          name: 'Rogue User',
+          email: 'rogue@pfstudio.test',
+          password: 'RoguePassword1!',
+          confirmPassword: 'RoguePassword1!',
         },
       });
-      assert.equal(unverifiedAdmin.status, 201);
+      assert.equal(reg.status, 201);
+      const adminProfId = freshDb.prepare("SELECT id FROM perfiles WHERE codigo = 'admin'").get().id;
+      freshDb
+        .prepare("UPDATE usuarios SET email_verificado = 1, perfil_id = ? WHERE email = 'rogue@pfstudio.test'")
+        .run(adminProfId);
 
-      // List users: primary verified admin IS sole admin; unverified admin is NOT
-      const list = (await req('/api/users', { cookie })).data.users;
-      const primary = list.find((u) => u.email === TEST_ENV.ADMIN_DEFAULT_EMAIL);
-      const pending = list.find((u) => u.email === 'pendiente@pfstudio.ar');
-      assert.equal(primary.esUnicoAdmin, true);
-      assert.equal(pending.esUnicoAdmin, false);
-
-      // Primary sole admin MUST still be blocked (409)
-      const editPrimary = await req(`/api/users/${primary.id}`, {
-        method: 'PUT',
-        cookie,
-        json: { nombre: 'Cambio Bloqueado', email: primary.email, perfilId: adminProf.id },
+      const rogueLogin = await req('/api/auth/login', {
+        method: 'POST',
+        json: { email: 'rogue@pfstudio.test', password: 'RoguePassword1!' },
       });
-      assert.equal(editPrimary.status, 409);
-
-      // Unverified 2nd admin MUST be editable (e.g., to mark verified) — no deadlock!
-      const verifyPending = await req(`/api/users/${pending.id}`, {
-        method: 'PUT',
-        cookie,
-        json: {
-          nombre: 'Admin Pendiente Verificado',
-          email: pending.email,
-          perfilId: adminProf.id,
-          emailVerificado: true,
-        },
-      });
-      assert.equal(verifyPending.status, 200);
-
-      // Now there are 2 verified admins -> neither is sole admin
-      const listAfter = (await req('/api/users', { cookie })).data.users;
-      assert.equal(listAfter.find((u) => u.id === primary.id).esUnicoAdmin, false);
-      assert.equal(listAfter.find((u) => u.id === pending.id).esUnicoAdmin, false);
+      assert.equal(rogueLogin.status, 403);
     } finally {
       await new Promise((resolve) => freshSrv.close(resolve));
       await freshDb.close();
     }
   });
 
-  it('13. Aislamiento de datos en /api/dashboard, restricción de simularFalloRollback y fallback sin módulo dashboard', async () => {
+  it('13. Aislamiento total del panel (solo admin), restricción de simularFalloRollback y compras de clientes en tienda', async () => {
     // Re-login as admin
     const adminLogin = await httpReq('/api/auth/login', {
       method: 'POST',
@@ -775,8 +839,6 @@ describe('PFstudio E-commerce — Suite completa de requisitos y casos borde', (
     // Create a clean cliente user (verified) directly via admin API
     const profilesRes = await httpReq('/api/profiles', { cookie: freshAdminCookie });
     const clienteProf = profilesRes.data.profiles.find((p) => p.codigo === 'cliente');
-    const modsRes = await httpReq('/api/modules', { cookie: freshAdminCookie });
-    const misPedidosMod = modsRes.data.modules.find((m) => m.codigo === 'mis_pedidos');
 
     const cUser = await httpReq('/api/users', {
       method: 'POST',
@@ -797,20 +859,17 @@ describe('PFstudio E-commerce — Suite completa de requisitos y casos borde', (
       json: { email: 'aislado@pfstudio.test', password: 'ClientePass1!' },
     });
     assert.equal(cLogin.status, 200);
+    assert.deepEqual(cLogin.data.user.modulos, [], 'Un cliente no debe recibir módulos del panel');
     const isolatedCookie = cLogin.cookiePair;
 
-    // Dashboard for cliente MUST NOT leak global user counts or other users' transaction logs
+    // Cliente MUST be denied /api/dashboard (403) and /api/masters/* (403)
     const dashRes = await httpReq('/api/dashboard', { cookie: isolatedCookie });
-    assert.equal(dashRes.status, 200);
-    assert.equal(dashRes.data.stats.scope, 'personal');
-    assert.equal(dashRes.data.stats.usuariosActivos, null);
-    assert.equal(dashRes.data.stats.pedidosConfirmados, 0);
-    assert.equal(dashRes.data.stats.recentLogs.length, 0);
-    assert.equal(dashRes.data.recentEmails.length, 0);
+    assert.equal(dashRes.status, 403);
+    assert.equal((await httpReq('/api/masters/products', { cookie: isolatedCookie })).status, 403);
 
-    // Cliente passing simularFalloRollback=true MUST be ignored (order succeeds normally)
-    const prods = (await httpReq('/api/masters/products', { cookie: isolatedCookie })).data.products;
-    const pays = (await httpReq('/api/masters/payment-methods', { cookie: isolatedCookie })).data.paymentMethods;
+    // Cliente passing simularFalloRollback=true MUST be ignored (order succeeds normally using public catalog/admin ids)
+    const prods = (await httpReq('/api/masters/products', { cookie: freshAdminCookie })).data.products;
+    const pays = (await httpReq('/api/masters/payment-methods', { cookie: freshAdminCookie })).data.paymentMethods;
     const varId = prods[0].variantes[0].id;
     const clientOrder = await httpReq('/api/transactions', {
       method: 'POST',
@@ -825,27 +884,10 @@ describe('PFstudio E-commerce — Suite completa de requisitos y casos borde', (
     });
     assert.equal(clientOrder.status, 201);
 
-    // Profile with ONLY mis_pedidos (no dashboard) hitting /panel/usuarios redirects to /panel/mis-pedidos
-    const soloOrdersProf = await httpReq('/api/profiles', {
-      method: 'POST',
-      cookie: freshAdminCookie,
-      json: {
-        codigo: 'solo_pedidos',
-        nombre: 'Solo Pedidos',
-        moduloIds: [misPedidosMod.id],
-      },
-    });
-    assert.equal(soloOrdersProf.status, 201);
-
-    await httpReq(`/api/users/${cUser.data.user.id}/profile`, {
-      method: 'PATCH',
-      cookie: freshAdminCookie,
-      json: { perfilId: soloOrdersProf.data.profile.id },
-    });
-
+    // Any /panel* hit by a customer redirects to storefront "/"
     const deniedRes = await httpReq('/panel/usuarios/index.html', { cookie: isolatedCookie });
     assert.equal(deniedRes.status, 302);
-    assert.equal(deniedRes.headers.get('location'), '/panel/mis-pedidos?acceso_denegado=usuarios');
+    assert.equal(deniedRes.headers.get('location'), '/?acceso_denegado=usuarios');
   });
 
   it('14. Integridad referencial en reactivación lógica (usuario con perfil inactivo y producto con categoría inactiva)', async () => {
@@ -855,29 +897,18 @@ describe('PFstudio E-commerce — Suite completa de requisitos y casos borde', (
     });
     const cookie = adminLogin.cookiePair;
 
-    // A) Profile + User restore integrity
-    const tempProf = await httpReq('/api/profiles', {
-      method: 'POST',
-      cookie,
-      json: { codigo: 'temp_prof', nombre: 'Perfil Temporal', moduloIds: [] },
-    });
-    const tempUser = await httpReq('/api/users', {
-      method: 'POST',
-      cookie,
-      json: {
-        nombre: 'Usuario Temporal',
-        email: 'tempuser@pfstudio.test',
-        password: 'TempPassword1!',
-        confirmPassword: 'TempPassword1!',
-        perfilId: tempProf.data.profile.id,
-        emailVerificado: true,
-      },
-    });
-    // Soft delete user, then soft delete profile
-    assert.equal((await httpReq(`/api/users/${tempUser.data.user.id}`, { method: 'DELETE', cookie })).status, 200);
-    assert.equal((await httpReq(`/api/profiles/${tempProf.data.profile.id}`, { method: 'DELETE', cookie })).status, 200);
-    // Restoring user while profile is inactive MUST be rejected (409)
-    const restoreUserFail = await httpReq(`/api/users/${tempUser.data.user.id}/restore`, {
+    // A) Legacy inactive profile + User restore integrity (409)
+    const legacyProfInsert = db
+      .prepare(
+        "INSERT INTO perfiles (codigo, nombre, descripcion, es_sistema, activo, deleted_at) VALUES ('legacy_prof', 'Perfil Legacy', 'Desactivado', 0, 0, datetime('now'))",
+      )
+      .run();
+    const legacyUserInsert = db
+      .prepare(
+        "INSERT INTO usuarios (nombre, email, password_hash, perfil_id, email_verificado, activo, deleted_at) VALUES ('Usuario Legacy', 'legacy@pfstudio.test', 'scrypt$00$00', ?, 1, 0, datetime('now'))",
+      )
+      .run(legacyProfInsert.lastInsertRowid);
+    const restoreUserFail = await httpReq(`/api/users/${legacyUserInsert.lastInsertRowid}/restore`, {
       method: 'POST',
       cookie,
     });
@@ -972,13 +1003,45 @@ describe('PFstudio E-commerce — Suite completa de requisitos y casos borde', (
       const port = smtpServer.address().port;
 
       try {
-        const res = await dispatchEmail(
+        // Default requireTls=true MUST refuse plaintext AUTH when server omits STARTTLS
+        const blockedTls = await dispatchEmail(
           db,
           {
+            isProduction: false,
+            allowDevEmailPreview: false,
             smtp: {
               host: '127.0.0.1',
               port,
               secure: false,
+              requireTls: true,
+              user: 'mailer@pfstudio.ar',
+              pass: 'smtp-secret-123',
+              from: 'PFstudio <no-reply@pfstudio.ar>',
+            },
+          },
+          {
+            to: 'destino@pfstudio.test',
+            subject: 'Prueba STARTTLS obligatorio',
+            text: 'No debe enviarse en texto plano',
+            html: '<p>No enviar</p>',
+            actionUrl: 'http://localhost:4321/verificar-email?token=secreto-no-filtrar',
+            tipo: 'verificacion',
+          },
+        );
+        assert.equal(blockedTls.estado, 'error');
+        assert.equal(blockedTls.previewUrl, null, 'Nunca debe devolver previewUrl en error SMTP');
+
+        // Explicit requireTls=false succeeds against mock plaintext TCP server
+        const res = await dispatchEmail(
+          db,
+          {
+            isProduction: false,
+            allowDevEmailPreview: false,
+            smtp: {
+              host: '127.0.0.1',
+              port,
+              secure: false,
+              requireTls: false,
               user: 'mailer@pfstudio.ar',
               pass: 'smtp-secret-123',
               from: 'PFstudio <no-reply@pfstudio.ar>',
@@ -995,6 +1058,7 @@ describe('PFstudio E-commerce — Suite completa de requisitos y casos borde', (
         );
         assert.equal(res.estado, 'enviado_smtp');
         assert.equal(res.errorDetalle, null);
+        assert.equal(res.previewUrl, null);
         assert.equal(authSeen, authMode);
         assert.ok(receivedData.includes('\r\n..Linea con punto inicial\r\n'), 'Debe aplicar dot-stuffing RFC 5321');
       } finally {
@@ -1087,5 +1151,417 @@ describe('PFstudio E-commerce — Suite completa de requisitos y casos borde', (
       q4,
       'INSERT INTO perfil_modulos (perfil_id, modulo_id) VALUES ($1, $2)',
     );
+  });
+
+  it('18. Configuración fail-closed en producción (rechaza SESSION_SECRET débil y contraseña default del admin)', () => {
+    assert.throws(
+      () =>
+        getEnvConfig({
+          NODE_ENV: 'production',
+          SESSION_SECRET: 'short',
+          ADMIN_DEFAULT_PASSWORD: 'StrongProdPassword2026!',
+        }),
+      /SESSION_SECRET/i,
+    );
+    assert.throws(
+      () =>
+        getEnvConfig({
+          NODE_ENV: 'production',
+          SESSION_SECRET: 'a_very_strong_random_production_secret_with_at_least_32_chars',
+          ADMIN_DEFAULT_PASSWORD: 'Admin123!',
+        }),
+      /ADMIN_DEFAULT_PASSWORD/i,
+    );
+    const okProd = getEnvConfig({
+      NODE_ENV: 'production',
+      SESSION_SECRET: 'a_very_strong_random_production_secret_with_at_least_32_chars',
+      ADMIN_DEFAULT_PASSWORD: 'StrongProdPassword2026!',
+      ALLOW_DEV_EMAIL_PREVIEW: 'true',
+      DISABLE_RATE_LIMIT: 'true',
+    });
+    assert.equal(okProd.isProduction, true);
+    assert.equal(okProd.adminSeed.email, SOLE_ADMIN_EMAIL);
+    assert.equal(okProd.allowDevEmailPreview, false, 'ALLOW_DEV_EMAIL_PREVIEW nunca debe activarse en producción');
+    assert.equal(okProd.disableRateLimit, false, 'DISABLE_RATE_LIMIT nunca debe activarse en producción');
+  });
+
+  it('19. Sin ALLOW_DEV_EMAIL_PREVIEW no filtra tokens/OTP en respuestas, redacta email_outbox y oculta engine en /api/health', async () => {
+    const strictEnv = {
+      APP_URL: 'http://localhost:4321',
+      SESSION_SECRET: 'strict_secret_key_for_pfstudio_security_tests_1234567890',
+      ADMIN_DEFAULT_PASSWORD: 'AdminStrictPassword1!',
+      DISABLE_RATE_LIMIT: 'true',
+      SMTP_HOST: '',
+      SMTP_USER: '',
+      SMTP_PASS: '',
+    };
+    const strictDb = await createDatabase(':memory:', strictEnv);
+    const strictSrv = createProductionServer({
+      db: strictDb,
+      envOverrides: strictEnv,
+      distDir: path.resolve(process.cwd(), 'dist'),
+    });
+    await new Promise((resolve) => strictSrv.listen(0, '127.0.0.1', resolve));
+    const strictUrl = `http://127.0.0.1:${strictSrv.address().port}`;
+
+    try {
+      const healthRes = await fetch(`${strictUrl}/api/health`);
+      const healthData = await healthRes.json();
+      assert.equal(healthRes.status, 200);
+      assert.equal(healthData.ok, true);
+      assert.equal('engine' in healthData, false, '/api/health no debe exponer el motor de BD');
+
+      const regRes = await fetch(`${strictUrl}/api/auth/register`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: 'Usuario Estricto',
+          email: 'estricto@pfstudio.test',
+          password: 'StrictUser123!',
+          confirmPassword: 'StrictUser123!',
+        }),
+      });
+      const regData = await regRes.json();
+      assert.equal(regRes.status, 201);
+      assert.equal(regData.emailDelivery.previewUrl, null);
+      assert.equal(regData.emailDelivery.previewCode, null);
+
+      // Outbox rows for verificacion must have redacted content and null enlace_accion
+      const outboxRows = strictDb.prepare('SELECT asunto, cuerpo_texto, cuerpo_html, enlace_accion FROM email_outbox').all();
+      assert.ok(outboxRows.length >= 1);
+      for (const row of outboxRows) {
+        assert.equal(row.enlace_accion, null);
+        assert.doesNotMatch(String(row.asunto), /\d{6}/);
+        assert.doesNotMatch(String(row.cuerpo_texto), /token=/i);
+        assert.doesNotMatch(String(row.cuerpo_html), /token=/i);
+      }
+
+      // Forgot-password must return uniform response for existing and non-existing accounts
+      const fpMissing = await fetch(`${strictUrl}/api/auth/forgot-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: 'noexiste@pfstudio.test' }),
+      });
+      const fpExisting = await fetch(`${strictUrl}/api/auth/forgot-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: 'estricto@pfstudio.test' }),
+      });
+      assert.deepEqual(await fpMissing.json(), await fpExisting.json());
+
+      // Admin dashboard recentEmails must not expose enlace_accion or error_detalle
+      const admLogin = await fetch(`${strictUrl}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: SOLE_ADMIN_EMAIL, password: strictEnv.ADMIN_DEFAULT_PASSWORD }),
+      });
+      const admCookie = (admLogin.headers.get('set-cookie') || '').split(';')[0];
+      const dashRes = await fetch(`${strictUrl}/api/dashboard`, { headers: { Cookie: admCookie } });
+      const dashData = await dashRes.json();
+      assert.equal(dashRes.status, 200);
+      for (const em of dashData.recentEmails) {
+        assert.equal('enlace_accion' in em, false);
+        assert.equal('error_detalle' in em, false);
+      }
+    } finally {
+      await new Promise((resolve) => strictSrv.close(resolve));
+      await strictDb.close();
+    }
+  });
+
+  it('20. Bloqueo de fuerza bruta en OTP de 6 dígitos (lockout tras 5 intentos) y rechazo de prefijo otp: en token', async () => {
+    const reg = await httpReq('/api/auth/register', {
+      method: 'POST',
+      json: {
+        name: 'Usuario Lockout',
+        email: 'lockout.otp@pfstudio.test',
+        password: 'LockoutUser1!',
+        confirmPassword: 'LockoutUser1!',
+      },
+    });
+    assert.equal(reg.status, 201);
+    const validCode = reg.data.emailDelivery.previewCode;
+    const wrongCode = validCode === '123456' ? '654321' : '123456';
+
+    // Token endpoint must reject otp: prefix
+    const otpPrefixAttempt = await httpReq('/api/auth/verify-email', {
+      method: 'POST',
+      json: { token: `otp:${validCode}` },
+    });
+    assert.equal(otpPrefixAttempt.status, 400);
+
+    // 4 wrong OTP attempts -> 400
+    for (let i = 0; i < 4; i++) {
+      const r = await httpReq('/api/auth/verify-email', {
+        method: 'POST',
+        json: { email: 'lockout.otp@pfstudio.test', code: wrongCode },
+      });
+      assert.equal(r.status, 400);
+    }
+
+    // 5th wrong OTP attempt -> 429 and invalidates all active tokens
+    const fifth = await httpReq('/api/auth/verify-email', {
+      method: 'POST',
+      json: { email: 'lockout.otp@pfstudio.test', code: wrongCode },
+    });
+    assert.equal(fifth.status, 429);
+
+    // Now even the previously valid OTP must fail
+    const afterLockout = await httpReq('/api/auth/verify-email', {
+      method: 'POST',
+      json: { email: 'lockout.otp@pfstudio.test', code: validCode },
+    });
+    assert.equal(afterLockout.status, 400);
+  });
+
+  it('21. Protección CSRF (Origin/Sec-Fetch-Site/Content-Type), cabeceras de seguridad y manejo seguro de Host/URL malformada', async () => {
+    const adminLogin = await httpReq('/api/auth/login', {
+      method: 'POST',
+      json: { email: SOLE_ADMIN_EMAIL, password: TEST_ENV.ADMIN_DEFAULT_PASSWORD },
+    });
+    assert.equal(adminLogin.status, 200);
+    const cookie = adminLogin.cookiePair;
+
+    // Security headers on HTML and API responses
+    const homeRes = await httpReq('/');
+    assert.equal(homeRes.headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(homeRes.headers.get('x-frame-options'), 'DENY');
+    assert.equal(homeRes.headers.get('referrer-policy'), 'no-referrer');
+    assert.match(homeRes.headers.get('content-security-policy') || '', /frame-ancestors 'none'/);
+
+    // CSRF: text/plain JSON body rejected with 415
+    const plainCsrf = await httpReq('/api/masters/categories', {
+      method: 'POST',
+      cookie,
+      headers: { 'Content-Type': 'text/plain' },
+      rawBody: JSON.stringify({ codigo: 'csrf_cat', nombre: 'CSRF' }),
+    });
+    assert.equal(plainCsrf.status, 415);
+
+    // CSRF: mismatched Origin rejected with 403
+    const badOrigin = await httpReq('/api/masters/categories', {
+      method: 'POST',
+      cookie,
+      headers: { Origin: 'https://evil.example' },
+      json: { codigo: 'csrf_cat2', nombre: 'CSRF' },
+    });
+    assert.equal(badOrigin.status, 403);
+
+    // CSRF: Sec-Fetch-Site: cross-site rejected with 403
+    const crossSite = await httpReq('/api/masters/categories', {
+      method: 'POST',
+      cookie,
+      headers: { 'Sec-Fetch-Site': 'cross-site' },
+      json: { codigo: 'csrf_cat3', nombre: 'CSRF' },
+    });
+    assert.equal(crossSite.status, 403);
+
+    // Raw socket test for malformed Host and protocol-relative URL (must return 400 cleanly, never crash)
+    const port = server.address().port;
+    const rawResp = await new Promise((resolve, reject) => {
+      const sock = net.connect(port, '127.0.0.1', () => {
+        sock.write('GET //a:99999/ HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n');
+      });
+      let out = '';
+      sock.on('data', (chunk) => {
+        out += chunk.toString('utf8');
+      });
+      sock.on('end', () => resolve(out));
+      sock.on('error', reject);
+    });
+    assert.match(rawResp, /^HTTP\/1\.1 400 /);
+  });
+
+  it('22. Bloqueo de bypasses en /panel* (percent-encoding, dot-segments, mayúsculas y método POST)', async () => {
+    for (const bypassPath of [
+      '/%70anel/usuarios',
+      '/.%2fpanel/usuarios',
+      '/%2fpanel/usuarios',
+      '/PANEL/usuarios',
+    ]) {
+      const res = await httpReq(bypassPath);
+      assert.equal(res.status, 302, `La ruta ${bypassPath} no debe evadir el guard de /panel`);
+    }
+
+    const postPanel = await httpReq('/panel/usuarios', { method: 'POST' });
+    assert.equal(postPanel.status, 405);
+  });
+
+  it('23. Endurecimiento comercial: límites de ítems/cantidades, URL de imagen segura, filtro activo en maestros, anti-IDOR y rollback concurrente', async () => {
+    const adminLogin = await httpReq('/api/auth/login', {
+      method: 'POST',
+      json: { email: SOLE_ADMIN_EMAIL, password: TEST_ENV.ADMIN_DEFAULT_PASSWORD },
+    });
+    const admCookie = adminLogin.cookiePair;
+
+    // Unsafe image URL rejected (400)
+    const cats = (await httpReq('/api/masters/categories', { cookie: admCookie })).data.categories;
+    const badImg = await httpReq('/api/masters/products', {
+      method: 'POST',
+      cookie: admCookie,
+      json: {
+        codigo: 'xss_prod',
+        nombre: 'Producto Malicioso',
+        categoriaId: cats[0].id,
+        precioBase: 1000,
+        imagen: 'javascript:alert(1)',
+      },
+    });
+    assert.equal(badImg.status, 400);
+
+    // Create two distinct customer accounts
+    const profiles = (await httpReq('/api/profiles', { cookie: admCookie })).data.profiles;
+    const clientProf = profiles.find((p) => p.codigo === 'cliente');
+    for (const [nombre, email] of [
+      ['Cliente Uno', 'cliente.uno@pfstudio.test'],
+      ['Cliente Dos', 'cliente.dos@pfstudio.test'],
+    ]) {
+      const r = await httpReq('/api/users', {
+        method: 'POST',
+        cookie: admCookie,
+        json: {
+          nombre,
+          email,
+          password: 'UserSecure1!',
+          confirmPassword: 'UserSecure1!',
+          perfilId: clientProf.id,
+          emailVerificado: true,
+        },
+      });
+      assert.equal(r.status, 201);
+    }
+
+    const c1Cookie = (
+      await httpReq('/api/auth/login', {
+        method: 'POST',
+        json: { email: 'cliente.uno@pfstudio.test', password: 'UserSecure1!' },
+      })
+    ).cookiePair;
+    const c2Cookie = (
+      await httpReq('/api/auth/login', {
+        method: 'POST',
+        json: { email: 'cliente.dos@pfstudio.test', password: 'UserSecure1!' },
+      })
+    ).cookiePair;
+
+    const prods = (await httpReq('/api/masters/products', { cookie: admCookie })).data.products;
+    const pays = (await httpReq('/api/masters/payment-methods', { cookie: admCookie })).data.paymentMethods;
+    const targetVar = prods[0].variantes[0];
+    const stockBefore = db
+      .prepare('SELECT stock FROM producto_variantes WHERE id = ?')
+      .get(targetVar.id).stock;
+
+    // Duplicate items summing > 999 rejected (400)
+    const overQty = await httpReq('/api/transactions', {
+      method: 'POST',
+      cookie: c1Cookie,
+      json: {
+        clienteNombre: 'Cliente Uno',
+        clienteEmail: 'cliente.uno@pfstudio.test',
+        metodoPagoId: pays[0].id,
+        items: [
+          { varianteId: targetVar.id, cantidad: 600 },
+          { varianteId: targetVar.id, cantidad: 500 },
+        ],
+      },
+    });
+    assert.equal(overQty.status, 400);
+
+    // More than 50 line items rejected (400)
+    const tooManyItems = await httpReq('/api/transactions', {
+      method: 'POST',
+      cookie: c1Cookie,
+      json: {
+        clienteNombre: 'Cliente Uno',
+        clienteEmail: 'cliente.uno@pfstudio.test',
+        metodoPagoId: pays[0].id,
+        items: Array.from({ length: 51 }, () => ({ varianteId: targetVar.id, cantidad: 1 })),
+      },
+    });
+    assert.equal(tooManyItems.status, 400);
+
+    // Create valid order for Cliente Uno
+    const orderRes = await httpReq('/api/transactions', {
+      method: 'POST',
+      cookie: c1Cookie,
+      json: {
+        clienteNombre: 'Cliente Uno',
+        clienteEmail: 'cliente.uno@pfstudio.test',
+        metodoPagoId: pays[0].id,
+        items: [{ varianteId: targetVar.id, cantidad: 2 }],
+      },
+    });
+    assert.equal(orderRes.status, 201);
+    const orderId = orderRes.data.transaction.id;
+
+    // Anti-IDOR / anti-oracle: Cliente Dos trying to rollback Cliente Uno's order gets uniform 404
+    const crossRb = await httpReq(`/api/transactions/${orderId}/rollback`, {
+      method: 'POST',
+      cookie: c2Cookie,
+      json: { motivo: 'Intento ajeno' },
+    });
+    assert.equal(crossRb.status, 404);
+
+    // Concurrent double-rollback by Cliente Uno: ONLY ONE succeeds, stock is never double-restored
+    const [rb1, rb2] = await Promise.all([
+      httpReq(`/api/transactions/${orderId}/rollback`, {
+        method: 'POST',
+        cookie: c1Cookie,
+        json: { motivo: 'Cancelación 1' },
+      }),
+      httpReq(`/api/transactions/${orderId}/rollback`, {
+        method: 'POST',
+        cookie: c1Cookie,
+        json: { motivo: 'Cancelación 2' },
+      }),
+    ]);
+    const statuses = [rb1.status, rb2.status].sort((a, b) => a - b);
+    assert.deepEqual(statuses, [200, 409]);
+    const stockAfter = db
+      .prepare('SELECT stock FROM producto_variantes WHERE id = ?')
+      .get(targetVar.id).stock;
+    assert.equal(stockAfter, stockBefore, 'El stock debe restaurarse exactamente una vez');
+  });
+
+  it('24. Rate limiter por ventana deslizante bloquea intentos repetidos de login con HTTP 429 y Retry-After', async () => {
+    const rlEnv = {
+      APP_URL: 'http://localhost:4321',
+      SESSION_SECRET: 'rate_limit_secret_key_for_pfstudio_verification_1234567890',
+      ADMIN_DEFAULT_PASSWORD: 'AdminRateLimit1!',
+      DISABLE_RATE_LIMIT: 'false',
+      SMTP_HOST: '',
+      SMTP_USER: '',
+      SMTP_PASS: '',
+    };
+    const rlDb = await createDatabase(':memory:', rlEnv);
+    const rlSrv = createProductionServer({
+      db: rlDb,
+      envOverrides: rlEnv,
+      distDir: path.resolve(process.cwd(), 'dist'),
+    });
+    await new Promise((resolve) => rlSrv.listen(0, '127.0.0.1', resolve));
+    const rlUrl = `http://127.0.0.1:${rlSrv.address().port}`;
+
+    try {
+      let lastStatus = 0;
+      let retryAfter = '';
+      for (let i = 0; i < 12; i++) {
+        const res = await fetch(`${rlUrl}/api/auth/login`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: SOLE_ADMIN_EMAIL, password: 'WrongPassword1!' }),
+        });
+        lastStatus = res.status;
+        if (lastStatus === 429) {
+          retryAfter = res.headers.get('retry-after') || '';
+          break;
+        }
+      }
+      assert.equal(lastStatus, 429, 'Debe responder 429 al superar el límite de intentos de login');
+      assert.ok(Number(retryAfter) > 0, 'Debe incluir cabecera Retry-After positiva');
+    } finally {
+      await new Promise((resolve) => rlSrv.close(resolve));
+      await rlDb.close();
+    }
   });
 });

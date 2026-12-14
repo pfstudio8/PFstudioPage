@@ -70,11 +70,13 @@ export default function PanelShell({
       return;
     }
 
-    if (!userHasModule(user, requiredModule)) {
+    if (user.perfil.codigo !== 'admin' || !userHasModule(user, requiredModule)) {
       const allowedTarget =
-        (userHasModule(user, 'dashboard') && requiredModule !== 'dashboard'
-          ? '/panel'
-          : user.modulos.find((m) => m.codigo !== requiredModule)?.ruta) || '/';
+        user.perfil.codigo === 'admin'
+          ? (userHasModule(user, 'dashboard') && requiredModule !== 'dashboard'
+              ? '/panel'
+              : user.modulos.find((m) => m.codigo !== requiredModule)?.ruta) || '/'
+          : '/';
       window.location.replace(
         `${allowedTarget}?acceso_denegado=${encodeURIComponent(requiredModule)}`,
       );
@@ -92,7 +94,7 @@ export default function PanelShell({
     );
   }
 
-  if (!user || !userHasModule(user, requiredModule)) {
+  if (!user || user.perfil.codigo !== 'admin' || !userHasModule(user, requiredModule)) {
     return (
       <div className="min-h-screen bg-surface flex flex-col items-center justify-center gap-3 p-6">
         <Loader2 className="w-7 h-7 text-primary animate-spin" aria-hidden="true" />

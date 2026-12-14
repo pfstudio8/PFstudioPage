@@ -1,17 +1,16 @@
 import { useSyncExternalStore } from 'react';
 
-export interface ConfirmDialogRequest {
+interface ConfirmDialogRequest {
   title: string;
   message: string;
   confirmLabel?: string;
-  cancelLabel?: string;
-  tone?: 'primary' | 'danger' | 'warning';
+  tone?: 'primary' | 'danger';
   requireReason?: boolean;
   reasonLabel?: string;
   reasonPlaceholder?: string;
 }
 
-export interface ConfirmDialogResult {
+interface ConfirmDialogResult {
   confirmed: boolean;
   reason: string;
 }

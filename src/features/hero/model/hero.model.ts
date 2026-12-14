@@ -1,22 +1,17 @@
 import { SITE_CONFIG } from '@shared/config/site';
 
-export interface BenefitItem {
+interface BenefitItem {
   title: string;
   desc: string;
-  dotColor: string;
+  barColor: string;
 }
 
 export const HERO_CONTENT = {
-  headline: 'Tu diseño en objetos que se usan todos los días',
+  headline: 'Sublimación de precisión para tus diseños.',
   subcopy:
-    'Sublimamos tazas, remeras, botellas térmicas y kits corporativos a pedido. Enviás tu foto, frase o logo y aprobás la vista previa sin cargo antes de imprimir.',
-  primaryCta: { href: '#productos', label: 'Ver catálogo' },
-  secondaryCta: { href: '#empresas', label: 'Cotizar por mayor' },
-  trustHighlights: [
-    'Desde 1 unidad',
-    `Producción en ${SITE_CONFIG.productionTime}`,
-    'Envíos a todo el país',
-  ],
+    'Estampamos tazas, indumentaria, botellas térmicas y kits corporativos a pedido. Enviás tu archivo y aprobás la vista previa digital sin cargo antes de pasar a prensa.',
+  primaryCta: { href: '#productos', label: 'Explorar catálogo' },
+  secondaryCta: { href: '#empresas', label: 'Pedidos mayoristas' },
   showcaseImage: {
     src: '/images/hero-showcase.jpg',
     width: 1200,
@@ -24,31 +19,30 @@ export const HERO_CONTENT = {
     alt: 'Taza cerámica, remera, botella térmica y tote bag sublimados con diseños CMYK a todo color',
   },
   proofCaption: {
-    title: 'Muestra digital previa sin cargo',
-    subtitle: 'Tintas HD fundidas en el material, no se borran ni cuartean',
-    meta: 'Más de 500 pedidos entregados',
+    left: 'Muestra digital previa sin cargo en cada pedido',
+    right: `Desde 1 unidad — Producción en ${SITE_CONFIG.productionTime}`,
   },
 } as const;
 
 export const BENEFITS: BenefitItem[] = [
   {
-    title: 'Colores nítidos sin relieve',
-    desc: 'La tinta se funde en la cerámica o la tela: soporta lavados y microondas sin despegarse.',
-    dotColor: 'bg-cmyk-cyan',
+    title: 'Tinta fundida sin relieve',
+    desc: 'Se integra en la cerámica y la tela: resiste lavados y microondas sin cuarteo.',
+    barColor: 'bg-cmyk-cyan',
   },
   {
     title: 'Vista previa antes de imprimir',
-    desc: 'Recibís el montaje digital por WhatsApp y solo estampamos cuando confirmás el diseño.',
-    dotColor: 'bg-cmyk-magenta',
+    desc: 'Recibís el montaje digital por WhatsApp y solo estampamos con tu aprobación.',
+    barColor: 'bg-cmyk-magenta',
   },
   {
     title: `Listo en ${SITE_CONFIG.productionTime}`,
-    desc: 'Producción ágil en taller propio para regalos puntuales, ferias y fechas de entrega.',
-    dotColor: 'bg-cmyk-yellow',
+    desc: 'Producción en taller propio con envíos a todo el país y retiro en CABA.',
+    barColor: 'bg-cmyk-yellow',
   },
   {
     title: `${SITE_CONFIG.transferDiscountPct}% OFF por transferencia`,
-    desc: 'Descuento directo al pagar por transferencia, acumulable con precios mayoristas.',
-    dotColor: 'bg-ink',
+    desc: 'Descuento directo al abonar por transferencia en compras por unidad.',
+    barColor: 'bg-ink',
   },
 ];

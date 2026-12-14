@@ -1,6 +1,6 @@
-export type PasswordCheckId = 'length' | 'case' | 'special';
+type PasswordCheckId = 'length' | 'case' | 'special';
 
-export interface PasswordCheck {
+interface PasswordCheck {
   id: PasswordCheckId;
   label: string;
   met: boolean;
@@ -9,8 +9,6 @@ export interface PasswordCheck {
 export interface PasswordStrength {
   score: 0 | 1 | 2 | 3 | 4;
   label: string;
-  colorClass: string;
-  textClass: string;
   checks: PasswordCheck[];
   isValid: boolean;
 }
@@ -49,8 +47,6 @@ export function evaluatePassword(password: string): PasswordStrength {
     return {
       score: 0,
       label: '',
-      colorClass: 'bg-outline-variant',
-      textClass: 'text-ink-muted',
       checks,
       isValid: false,
     };
@@ -60,8 +56,6 @@ export function evaluatePassword(password: string): PasswordStrength {
     return {
       score: 1,
       label: 'Débil',
-      colorClass: 'bg-error',
-      textClass: 'text-error',
       checks,
       isValid: false,
     };
@@ -71,8 +65,6 @@ export function evaluatePassword(password: string): PasswordStrength {
     return {
       score: 2,
       label: 'Media',
-      colorClass: 'bg-amber-500',
-      textClass: 'text-amber-700',
       checks,
       isValid: false,
     };
@@ -83,8 +75,6 @@ export function evaluatePassword(password: string): PasswordStrength {
     return {
       score: 4,
       label: 'Muy fuerte',
-      colorClass: 'bg-success',
-      textClass: 'text-success',
       checks,
       isValid: true,
     };
@@ -93,20 +83,24 @@ export function evaluatePassword(password: string): PasswordStrength {
   return {
     score: 3,
     label: 'Buena',
-    colorClass: 'bg-cmyk-cyan',
-    textClass: 'text-sky-700',
     checks,
     isValid: true,
   };
 }
 
 function getRandomIndex(max: number): number {
-  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
-    const arr = new Uint32Array(1);
-    crypto.getRandomValues(arr);
-    return arr[0] % max;
+  if (typeof crypto === 'undefined' || typeof crypto.getRandomValues !== 'function') {
+    throw new Error('Web Crypto API no disponible para generar contraseñas seguras.');
   }
-  return Math.floor(Math.random() * max);
+  const maxUint32 = 0x100000000;
+  const limit = maxUint32 - (maxUint32 % max);
+  const arr = new Uint32Array(1);
+  while (true) {
+    crypto.getRandomValues(arr);
+    if (arr[0] < limit) {
+      return arr[0] % max;
+    }
+  }
 }
 
 export function generateSecurePassword(length = 14): string {

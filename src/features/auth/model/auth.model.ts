@@ -5,15 +5,15 @@ export type AuthMode = 'login' | 'register';
 
 export type AuthVisualKey = 'login' | 'register' | 'recovery';
 
-export type AuthTransitionKind = 'login' | 'register' | 'logout';
+export type AuthTransitionKind = 'login' | 'logout';
 
-export interface AuthTransitionState {
+interface AuthTransitionState {
   kind: AuthTransitionKind;
   userName?: string;
   exiting: boolean;
 }
 
-export interface AuthModuleSummary {
+interface AuthModuleSummary {
   id: number;
   codigo: string;
   nombre: string;
@@ -23,7 +23,7 @@ export interface AuthModuleSummary {
   orden: number;
 }
 
-export interface AuthProfileSummary {
+interface AuthProfileSummary {
   id: number;
   codigo: string;
   nombre: string;
@@ -54,7 +54,7 @@ export interface EmailDeliveryInfo {
   previewCode?: string | null;
 }
 
-export interface RegisterPayload {
+interface RegisterPayload {
   name: string;
   email: string;
   whatsapp?: string;
@@ -62,14 +62,12 @@ export interface RegisterPayload {
   confirmPassword: string;
 }
 
-export interface AuthVisualCopy {
+interface AuthVisualCopy {
   badgeLabel: string;
-  badgeIcon: 'verified' | 'award' | 'lock';
   title: string;
   subtitle: string;
   image: string;
   imageAlt: string;
-  panelBgClass: string;
   switchPrompt: string;
   switchCta: string;
   switchIcon: 'login' | 'register';
@@ -81,24 +79,14 @@ export const AUTH_LOADER_EXIT_MS = 280;
 export function getAuthLoaderCopy(
   kind: AuthTransitionKind,
   userName?: string,
-): { eyebrow: string; message: string; submessage: string; footerNote: string } {
+): { eyebrow: string; message: string; submessage: string } {
   const firstName = userName?.trim().split(' ')[0];
-
-  if (kind === 'register') {
-    return {
-      eyebrow: 'Creando tu cuenta',
-      message: `Te damos la bienvenida${firstName ? `, ${firstName}` : ''}`,
-      submessage: 'Preparamos tu espacio y enviamos el código de verificación a tu correo.',
-      footerNote: 'Taller PFstudio listo para tus diseños',
-    };
-  }
 
   if (kind === 'logout') {
     return {
       eyebrow: 'Cerrando sesión',
       message: `Hasta pronto${firstName ? `, ${firstName}` : ''}`,
       submessage: 'Tus pedidos y diseños quedan guardados en tu cuenta.',
-      footerNote: 'Volvé cuando quieras retomar tu pedido',
     };
   }
 
@@ -106,49 +94,42 @@ export function getAuthLoaderCopy(
     eyebrow: 'Ingresando a tu cuenta',
     message: `Hola de nuevo${firstName ? `, ${firstName}` : ''}`,
     submessage: 'Cargando tus pedidos, presupuestos y diseños guardados.',
-    footerNote: 'Tu espacio en PFstudio ya está listo',
   };
 }
 
 export const AUTH_COPY: Record<AuthVisualKey, AuthVisualCopy> = {
   login: {
     badgeLabel: 'Muestra digital sin cargo',
-    badgeIcon: 'verified',
     title: 'Retomá tus pedidos donde los dejaste.',
     subtitle:
       'Consultá el estado de tus entregas, revisá presupuestos y repetí pedidos en un solo lugar.',
     image: '/images/auth-studio.jpg',
     imageAlt:
       'Escritorio de PFstudio con cuaderno geométrico CMYK, tarjetas de muestras de color y taza cerámica personalizada',
-    panelBgClass: 'bg-surface-low',
     switchPrompt: '¿Todavía no tenés cuenta?',
     switchCta: 'Crear cuenta',
     switchIcon: 'register',
   },
   register: {
     badgeLabel: 'Producción en 48 hs hábiles',
-    badgeIcon: 'award',
     title: 'Creá tu cuenta y guardá tus diseños.',
     subtitle:
       'Seguí cada etapa de tus pedidos y aprobá la vista previa digital antes de estampar.',
     image: '/images/hero-showcase.jpg',
     imageAlt:
       'Bolsa tote, remera, taza cerámica y botella térmica sublimadas a todo color en PFstudio',
-    panelBgClass: 'bg-surface-low',
     switchPrompt: '¿Ya tenés cuenta?',
     switchCta: 'Iniciar sesión',
     switchIcon: 'login',
   },
   recovery: {
     badgeLabel: 'Acceso protegido',
-    badgeIcon: 'lock',
     title: 'Recuperá el acceso en un minuto.',
     subtitle:
       'Tus pedidos, facturas y archivos siguen resguardados en tu cuenta de PFstudio.',
     image: '/images/gallery-corporate.jpg',
     imageAlt:
       'Kits corporativos sublimados de PFstudio con taza, botella térmica y tote bag',
-    panelBgClass: 'bg-surface-low',
     switchPrompt: '¿Recordaste tu clave?',
     switchCta: 'Iniciar sesión',
     switchIcon: 'login',
@@ -286,6 +267,9 @@ export function userHasModule(user: AuthUser | null, moduleCode: string): boolea
 }
 
 export function getDefaultAuthorizedRoute(user: AuthUser): string {
+  if (user.perfil.codigo !== 'admin') {
+    return '/';
+  }
   return (
     user.modulos.find((m) => m.codigo === 'dashboard')?.ruta ||
     user.modulos[0]?.ruta ||

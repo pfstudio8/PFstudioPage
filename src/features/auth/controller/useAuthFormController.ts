@@ -7,7 +7,6 @@ import {
   queueFlashNotification,
 } from '@shared/ui/notifications';
 import {
-  getDefaultAuthorizedRoute,
   isValidEmail,
   validateLoginInput,
   validateRegisterInput,
@@ -22,6 +21,20 @@ import {
   useAuthSession,
 } from './auth.controller';
 
+export function sanitizeSameOriginRedirect(raw: string | null): string {
+  if (!raw || typeof window === 'undefined') return '';
+  if (/[\u0000-\u001f\u007f\\]/.test(raw)) return '';
+  if (!raw.startsWith('/') || raw.startsWith('//')) return '';
+  try {
+    const parsed = new URL(raw, window.location.origin);
+    if (parsed.origin !== window.location.origin) return '';
+    if (!parsed.pathname.startsWith('/') || parsed.pathname.startsWith('//')) return '';
+    return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+  } catch {
+    return '';
+  }
+}
+
 export function useAuthFormController() {
   const {
     user,
@@ -30,7 +43,6 @@ export function useAuthFormController() {
     transition,
     loginAccount,
     registerAccount,
-    logoutAccount,
   } = useAuthSession();
 
   const [mode, setMode] = useState<AuthMode>('login');
@@ -76,8 +88,9 @@ export function useAuthFormController() {
     const verificado = params.get('verificado');
     const prefillEmail = params.get('email');
 
-    if (next && next.startsWith('/') && !next.startsWith('//')) {
-      setNextPath(next);
+    const safeNext = sanitizeSameOriginRedirect(next);
+    if (safeNext) {
+      setNextPath(safeNext);
     }
     if (prefillEmail && isValidEmail(prefillEmail)) {
       setLoginEmail(prefillEmail);
@@ -105,7 +118,7 @@ export function useAuthFormController() {
   useEffect(() => {
     if (typeof window === 'undefined') return;
     if (hydrated && verifiedWithServer && user && !transition) {
-      const target = nextPath || getDefaultAuthorizedRoute(user);
+      const target = nextPath || '/';
       window.location.replace(target);
     }
   }, [hydrated, verifiedWithServer, user, transition, nextPath]);
@@ -179,10 +192,26 @@ export function useAuthFormController() {
     setTimeout(() => setGeneratedCopied(false), 2400);
   }
 
-  function redirectAfterLogin(authUser: AuthUser) {
+  function redirectAfterLogin() {
     if (typeof window !== 'undefined') {
-      const target = nextPath || getDefaultAuthorizedRoute(authUser);
+      const target = nextPath || '/';
       window.location.assign(target);
+    }
+  }
+
+  function completeVerificationLogin(authUser: AuthUser | null) {
+    if (authUser) {
+      queueFlashNotification({
+        tone: 'success',
+        title: `¡Bienvenido/a, ${authUser.name}!`,
+        message: 'Correo verificado. Tu sesión ya está activa.',
+      });
+    }
+    if (typeof window !== 'undefined') {
+      const target = nextPath || '/';
+      window.setTimeout(() => {
+        window.location.assign(target);
+      }, 900);
     }
   }
 
@@ -224,14 +253,15 @@ export function useAuthFormController() {
     }
 
     setLoginError('');
+    const isAdmin = result.user.perfil.codigo === 'admin';
     notifySuccess(
       `¡Bienvenido/a, ${result.user.name}!`,
-      `Sesión iniciada con perfil ${result.user.perfil.nombre}.`,
+      isAdmin ? 'Sesión iniciada como Administrador.' : 'Tu sesión ya está activa.',
     );
     queueFlashNotification({
       tone: 'success',
       title: `¡Bienvenido/a, ${result.user.name}!`,
-      message: `Sesión activa como ${result.user.perfil.nombre}.`,
+      message: isAdmin ? 'Sesión activa como Administrador.' : 'Tu sesión ya está activa.',
     });
   }
 
@@ -250,10 +280,17 @@ export function useAuthFormController() {
     }
     setResendDelivery(res.emailDelivery);
     setRegDelivery(res.emailDelivery);
-    notifySuccess(
-      'Correo de verificación enviado',
-      `Enviamos un nuevo enlace a ${targetEmail}.`,
-    );
+    if (res.emailDelivery.estado === 'enviado_smtp') {
+      notifySuccess(
+        'Código de verificación enviado',
+        `Enviamos un nuevo código de 6 dígitos a ${targetEmail}.`,
+      );
+    } else {
+      notifyError(
+        'No pudimos enviar el correo',
+        res.emailDelivery.errorDetalle || 'Intentá reenviar el código en unos segundos.',
+      );
+    }
   }
 
   async function handleRegisterSubmit(e: SubmitEvent<HTMLFormElement>) {
@@ -302,10 +339,18 @@ export function useAuthFormController() {
     setRegSuccessEmail(result.email);
     setRegDelivery(result.emailDelivery);
     setLoginEmail(result.email);
-    notifySuccess(
-      'Cuenta registrada',
-      'Te enviamos un correo para confirmar tu email antes de iniciar sesión.',
-    );
+    if (result.emailDelivery.estado === 'enviado_smtp') {
+      notifySuccess(
+        'Código enviado a tu correo',
+        `Enviamos un código de 6 dígitos a ${result.email} para activar tu cuenta.`,
+      );
+    } else {
+      notifyError(
+        'No pudimos enviar el correo',
+        result.emailDelivery.errorDetalle ||
+          'Tu cuenta fue registrada, pero no pudimos entregar el código en este momento. Intentá reenviar.',
+      );
+    }
   }
 
   async function handleRecoverySubmit(e: SubmitEvent<HTMLFormElement>) {
@@ -416,6 +461,7 @@ export function useAuthFormController() {
     handleRegisterSubmit,
     handleRecoverySubmit,
     handleResendVerification,
+    completeVerificationLogin,
     resetRegistrationSuccess: () => {
       setRegSuccessEmail('');
       setRegDelivery(null);
@@ -423,6 +469,5 @@ export function useAuthFormController() {
       setRegConfirmPassword('');
       switchMode('login');
     },
-    logoutAccount,
   };
 }

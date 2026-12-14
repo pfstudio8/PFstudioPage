@@ -9,24 +9,28 @@ const GRID_SPANS = [
 ];
 ---
 
-<section id="trabajos" class="max-w-[1200px] mx-auto px-5 sm:px-6 py-16 md:py-24">
-  <div class="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-10">
-    <h2 class="font-display text-3xl sm:text-4xl font-extrabold tracking-[-0.025em] text-ink text-balance">
-      Trabajos entregados y reseñas
-    </h2>
-    <p class="text-base text-ink-muted max-w-[48ch] text-pretty">
-      Así salen nuestros pedidos del taller: colores fieles al archivo original, terminaciones limpias y empaque cuidado.
-    </p>
+<section id="trabajos" class="max-w-[1280px] mx-auto px-5 sm:px-6 lg:px-8 py-16 md:py-24">
+  <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-end mb-12">
+    <div class="lg:col-span-7">
+      <h2 class="font-display text-3xl sm:text-[40px] leading-[1.08] font-bold tracking-[-0.03em] text-ink text-balance">
+        Trabajos entregados
+      </h2>
+    </div>
+    <div class="lg:col-span-5">
+      <p class="text-[15px] sm:text-base text-ink-muted max-w-[46ch] leading-relaxed text-pretty">
+        Muestras reales salidas del taller: fidelidad de color, terminación limpia y empaque cuidado en cada entrega.
+      </p>
+    </div>
   </div>
 
   <!-- Asymmetric Editorial Contact Sheet (7/5 & 5/7 rhythm) -->
-  <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-5 mb-14">
+  <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-6 mb-16">
     {
       GALLERY_PROJECTS.map((project, index) => (
         <article
-          class={`bg-surface-lowest border border-outline-variant rounded-xl overflow-hidden flex flex-col ${GRID_SPANS[index] ?? 'lg:col-span-6'}`}
+          class={`group bg-surface-lowest border border-outline-variant rounded-sm overflow-hidden flex flex-col ${GRID_SPANS[index] ?? 'lg:col-span-6'}`}
         >
-          <div class="relative aspect-[16/10] sm:aspect-[4/3] lg:h-[260px] lg:aspect-auto bg-surface-low border-b border-outline-variant/70 overflow-hidden">
+          <div class="relative aspect-[16/10] sm:aspect-[4/3] lg:h-[290px] lg:aspect-auto bg-surface-low border-b border-outline-variant overflow-hidden">
             <img
               src={project.imagen}
               width="1200"
@@ -34,15 +38,17 @@ const GRID_SPANS = [
               alt={project.alt}
               loading="lazy"
               decoding="async"
-              class="w-full h-full object-cover block"
+              class="w-full h-full object-cover block transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.03]"
             />
           </div>
-          <div class="p-5 flex flex-col gap-2 flex-1">
+          <div class="p-5 sm:p-6 flex flex-col gap-2 flex-1">
             <div class="flex items-center justify-between gap-2 text-xs">
-              <span class="font-bold text-primary">{project.categoria}</span>
-              <span class="font-semibold text-ink-muted tabular-nums">{project.cantidad}</span>
+              <span class="font-semibold text-primary">{project.categoria}</span>
+              <span class="font-medium text-ink-muted tabular-nums">{project.cantidad}</span>
             </div>
-            <h3 class="font-display text-lg font-bold text-ink leading-snug">{project.titulo}</h3>
+            <h3 class="font-display text-lg font-bold tracking-[-0.015em] text-ink leading-snug mt-0.5">
+              {project.titulo}
+            </h3>
             <p class="text-sm text-ink-muted leading-relaxed text-pretty">{project.detalle}</p>
           </div>
         </article>
@@ -50,31 +56,25 @@ const GRID_SPANS = [
     }
   </div>
 
-  <!-- Ruled Editorial Testimonial Strip (non-card layout) -->
+  <!-- Ruled Editorial Reviews -->
   <div class="border-t border-outline-variant pt-10">
-    <div class="grid grid-cols-1 md:grid-cols-3 gap-8 md:gap-0 md:divide-x md:divide-outline-variant/80">
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-8 md:gap-0 md:divide-x md:divide-outline-variant">
       {
         TESTIMONIALS.map((item) => (
-          <figure class="md:px-7 md:first:pl-0 md:last:pr-0 flex flex-col justify-between gap-5">
+          <figure class="md:px-8 md:first:pl-0 md:last:pr-0 flex flex-col justify-between gap-6">
             <div class="flex flex-col gap-3">
-              <div class="flex items-center justify-between gap-2">
-                <div
-                  role="img"
-                  aria-label="5 de 5 estrellas"
-                  class="text-cmyk-yellow text-sm tracking-wide"
-                >
-                  <span aria-hidden="true">★★★★★</span>
-                </div>
-                <span class="text-xs font-semibold text-ink-muted">{item.producto}</span>
+              <div class="flex items-center justify-between gap-2 text-xs">
+                <span class="font-semibold text-ink tabular-nums">5.0 / 5</span>
+                <span class="font-medium text-ink-muted">{item.producto}</span>
               </div>
               <blockquote class="text-[15px] text-ink leading-relaxed text-pretty">
                 “{item.texto}”
               </blockquote>
             </div>
 
-            <figcaption class="pt-2">
+            <figcaption class="pt-3 border-t border-outline-variant/70">
               <div class="font-display text-sm font-bold text-ink">{item.nombre}</div>
-              <div class="text-xs text-ink-muted">{item.rol}</div>
+              <div class="text-xs text-ink-muted mt-0.5">{item.rol}</div>
             </figcaption>
           </figure>
         ))

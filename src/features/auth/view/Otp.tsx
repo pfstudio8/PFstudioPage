@@ -53,7 +53,7 @@ const SHAKE_MS = 620;
 
 type Phase = 'type' | 'check' | 'ok' | 'no';
 
-export interface OtpProps {
+interface OtpProps {
   length?: number | string;
   answer?: string;
   corner?: number;
@@ -388,5 +388,3 @@ export function Otp({
     </div>
   );
 }
-
-export default Otp;

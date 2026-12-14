@@ -3,16 +3,18 @@ import { BENEFITS } from '../model/hero.model';
 ---
 
 <section aria-label="Garantías del taller" class="bg-surface-lowest border-b border-outline-variant">
-  <div class="max-w-[1200px] mx-auto px-5 sm:px-6">
-    <ul class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 lg:divide-x divide-outline-variant/80">
+  <div class="max-w-[1280px] mx-auto px-5 sm:px-6 lg:px-8">
+    <ul class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 lg:divide-x divide-outline-variant">
       {
         BENEFITS.map((item) => (
-          <li class="py-6 sm:py-7 lg:px-6 lg:first:pl-0 lg:last:pr-0 flex items-start gap-3">
-            <span class={`w-2.5 h-2.5 rounded-full mt-1.5 shrink-0 ${item.dotColor}`} aria-hidden="true"></span>
-            <div class="min-w-0">
-              <h2 class="font-display text-[15px] font-bold text-ink">{item.title}</h2>
-              <p class="text-[13px] sm:text-sm text-ink-muted leading-snug mt-1 text-pretty">{item.desc}</p>
-            </div>
+          <li class="py-6 sm:py-7 lg:px-7 lg:first:pl-0 lg:last:pr-0 flex flex-col gap-2.5">
+            <span class={`w-6 h-[2px] ${item.barColor}`} aria-hidden="true"></span>
+            <h2 class="font-display text-[15px] font-bold tracking-[-0.01em] text-ink">
+              {item.title}
+            </h2>
+            <p class="text-[13px] sm:text-sm text-ink-muted leading-relaxed text-pretty max-w-[32ch]">
+              {item.desc}
+            </p>
           </li>
         ))
       }

@@ -17,9 +17,10 @@ const { title = SITE_CONFIG.title, description = SITE_CONFIG.description } = Ast
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="referrer" content="no-referrer" />
     <title>{title}</title>
     <meta name="description" content={description} />
-    <meta name="theme-color" content="#F7F8FA" />
+    <meta name="theme-color" content="#FAFAFA" />
 
     <!-- Open Graph / Social Sharing -->
     <meta property="og:type" content="website" />
@@ -37,7 +38,7 @@ const { title = SITE_CONFIG.title, description = SITE_CONFIG.description } = Ast
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Alatsi&family=Bricolage+Grotesque:wght@600;700;800&family=Cormorant+Garamond:wght@500;600;700&family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=Instrument+Sans:wght@400;500;600;700&family=Spline+Sans+Mono:wght@500&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800&family=Instrument+Sans:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
   </head>
@@ -46,5 +47,38 @@ const { title = SITE_CONFIG.title, description = SITE_CONFIG.description } = Ast
     <AuthLoaderView client:load />
     <NotificationCenterView client:only="react" />
     <ConfirmDialogView client:load />
+    <script is:inline>
+      (() => {
+        const AWAY_DELAY_MS = 5000;
+        const AWAY_TITLE = '¡Volvé! Tus pedidos te esperan — PFstudio';
+        let originalTitle = document.title;
+        let awayTimer = null;
+        let isShowingAway = false;
+
+        function handleVisibilityChange() {
+          if (document.hidden) {
+            if (!isShowingAway) {
+              originalTitle = document.title;
+            }
+            window.clearTimeout(awayTimer);
+            awayTimer = window.setTimeout(() => {
+              if (document.hidden) {
+                isShowingAway = true;
+                document.title = AWAY_TITLE;
+              }
+            }, AWAY_DELAY_MS);
+          } else {
+            window.clearTimeout(awayTimer);
+            awayTimer = null;
+            if (isShowingAway) {
+              document.title = originalTitle;
+              isShowingAway = false;
+            }
+          }
+        }
+
+        document.addEventListener('visibilitychange', handleVisibilityChange);
+      })();
+    </script>
   </body>
 </html>

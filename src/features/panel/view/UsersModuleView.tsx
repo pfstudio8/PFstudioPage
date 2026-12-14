@@ -91,12 +91,14 @@ export default function UsersModuleView() {
     void loadData();
   }, [loadData]);
 
+  const assignableProfiles = profiles.filter((p) => p.codigo === 'cliente');
+
   function openCreateModal() {
     setEditingUser(null);
     setFormNombre('');
     setFormEmail('');
     setFormWhatsapp('');
-    setFormPerfilId(profiles[0]?.id ?? '');
+    setFormPerfilId(assignableProfiles[0]?.id ?? '');
     setFormPassword('');
     setFormConfirmPassword('');
     setFormVerified(true);
@@ -108,7 +110,7 @@ export default function UsersModuleView() {
     if (u.esUnicoAdmin) {
       notifyWarning(
         'Administrador único protegido',
-        'No se puede modificar el único administrador activo existente. Creá o asigná otro administrador primero.',
+        'La cuenta del único administrador (facundoesquivel03@gmail.com) está protegida y no puede modificarse desde este módulo.',
       );
       return;
     }
@@ -338,7 +340,10 @@ export default function UsersModuleView() {
         <div className="rounded-2xl bg-primary-container/60 border border-primary/25 px-4 py-3 flex items-start gap-2.5 text-xs text-ink">
           <ShieldAlert className="w-4 h-4 text-primary shrink-0 mt-0.5" />
           <p className="leading-relaxed">
-            <strong>Regla de seguridad activa:</strong> cuando existe un único usuario administrador activo, el sistema impide modificarlo, cambiar su perfil o darle baja lógica tanto en la interfaz como en la API.
+            <strong>Regla de seguridad activa:</strong> el sistema admite únicamente un administrador
+            (<code className="font-mono">facundoesquivel03@gmail.com</code>) y usuarios con perfil
+            Cliente. No se pueden crear ni promover administradores adicionales ni dar de baja al
+            administrador único.
           </p>
         </div>
 
@@ -392,11 +397,14 @@ export default function UsersModuleView() {
                         <select
                           aria-label={`Perfil de ${u.nombre}`}
                           value={u.perfilId}
-                          disabled={u.esUnicoAdmin || !u.activo}
+                          disabled={u.esUnicoAdmin || !u.activo || assignableProfiles.length <= 1}
                           onChange={(e) => handleQuickProfileChange(u, Number(e.target.value))}
                           className="h-9 px-3 rounded-xl border border-outline-variant bg-surface-lowest text-xs font-bold text-ink disabled:opacity-60 disabled:cursor-not-allowed focus:border-primary focus:outline-none"
                         >
-                          {profiles.map((p) => (
+                          {(u.esUnicoAdmin || u.perfilCodigo === 'admin'
+                            ? profiles.filter((p) => p.id === u.perfilId)
+                            : assignableProfiles
+                          ).map((p) => (
                             <option key={p.id} value={p.id}>
                               {p.nombre}
                             </option>
@@ -548,10 +556,11 @@ export default function UsersModuleView() {
                   <label className="text-xs font-bold text-ink">Perfil asignado *</label>
                   <select
                     value={formPerfilId}
+                    disabled={assignableProfiles.length <= 1}
                     onChange={(e) => setFormPerfilId(Number(e.target.value))}
-                    className="h-10 px-3 rounded-xl border border-outline-variant bg-surface-low/65 text-sm font-semibold text-ink focus:bg-surface-lowest focus:border-primary focus:outline-none"
+                    className="h-10 px-3 rounded-xl border border-outline-variant bg-surface-low/65 text-sm font-semibold text-ink disabled:opacity-70 focus:bg-surface-lowest focus:border-primary focus:outline-none"
                   >
-                    {profiles.map((p) => (
+                    {assignableProfiles.map((p) => (
                       <option key={p.id} value={p.id}>
                         {p.nombre}
                       </option>

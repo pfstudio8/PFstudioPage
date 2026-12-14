@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { addToCart } from '@features/cart';
 import { apiFetch } from '@shared/lib/api';
-import { applyDiscount, getTransferPrice } from '@shared/lib/format';
+import { getTransferPrice } from '@shared/lib/format';
 import {
   CATEGORY_LABELS,
   FILTER_TABS,
@@ -14,10 +14,9 @@ import {
   type ProductVariant,
 } from '../model/product.model';
 
-export interface ProductCardViewModel {
+interface ProductCardViewModel {
   product: Product;
   activeVariant: ProductVariant;
-  retailPrice: number;
   displayPrice: number;
   transferPrice: number;
   isJustAdded: boolean;
@@ -50,7 +49,6 @@ export function useCatalogController() {
   const [products, setProducts] = useState<Product[]>(PRODUCTS);
   const [categoryTabs, setCategoryTabs] = useState<CatalogCategoryTab[]>(DEFAULT_CATEGORY_TABS);
   const [activeFilter, setActiveFilter] = useState<CatalogFilter>('todos');
-  const [wholesaleView, setWholesaleView] = useState(false);
   const [selectedVariants, setSelectedVariants] = useState<Record<string, string>>(() => {
     const initial: Record<string, string> = {};
     for (const product of PRODUCTS) {
@@ -64,16 +62,12 @@ export function useCatalogController() {
     if (typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
     const urlCategory = params.get('categoria');
-    const urlMode = params.get('modo');
     if (urlCategory) {
       setActiveFilter(urlCategory);
     }
-    if (urlMode === 'mayorista') {
-      setWholesaleView(true);
-    }
   }, []);
 
-  function syncCatalogUrl(nextCategory: CatalogFilter, nextWholesale: boolean) {
+  function syncCatalogUrl(nextCategory: CatalogFilter) {
     if (typeof window === 'undefined') return;
     const url = new URL(window.location.href);
     if (nextCategory === 'todos') {
@@ -81,22 +75,13 @@ export function useCatalogController() {
     } else {
       url.searchParams.set('categoria', nextCategory);
     }
-    if (nextWholesale) {
-      url.searchParams.set('modo', 'mayorista');
-    } else {
-      url.searchParams.delete('modo');
-    }
+    url.searchParams.delete('modo');
     window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
   }
 
   function handleSetActiveFilter(nextCategory: CatalogFilter) {
     setActiveFilter(nextCategory);
-    syncCatalogUrl(nextCategory, wholesaleView);
-  }
-
-  function handleSetWholesaleView(nextWholesale: boolean) {
-    setWholesaleView(nextWholesale);
-    syncCatalogUrl(activeFilter, nextWholesale);
+    syncCatalogUrl(nextCategory);
   }
 
   useEffect(() => {
@@ -159,14 +144,12 @@ export function useCatalogController() {
   const cards: ProductCardViewModel[] = filteredProducts.map((product) => {
     const activeVariantId = selectedVariants[product.id] ?? product.variantes[0].id;
     const activeVariant = findVariantById(product, activeVariantId);
-    const retailPrice = getVariantUnitPrice(product, activeVariant);
-    const displayPrice = wholesaleView ? applyDiscount(retailPrice, 15) : retailPrice;
+    const displayPrice = getVariantUnitPrice(product, activeVariant);
     const transferPrice = getTransferPrice(displayPrice);
 
     return {
       product,
       activeVariant,
-      retailPrice,
       displayPrice,
       transferPrice,
       isJustAdded: recentlyAddedId === product.id,
@@ -195,11 +178,9 @@ export function useCatalogController() {
   return {
     categoryTabs,
     activeFilter,
-    wholesaleView,
     cards,
     countByCategory,
     setActiveFilter: handleSetActiveFilter,
-    setWholesaleView: handleSetWholesaleView,
     selectVariant,
     addProduct,
   };

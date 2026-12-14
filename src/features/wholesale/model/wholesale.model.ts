@@ -2,18 +2,17 @@ import { SITE_CONFIG } from '@shared/config/site';
 import { applyDiscount, formatARS, getWholesaleTier } from '@shared/lib/format';
 import { buildDirectWhatsAppUrl } from '@shared/lib/whatsapp';
 
-export interface WholesaleOption {
+interface WholesaleOption {
   id: string;
   label: string;
   basePrice: number;
 }
 
-export interface WholesaleQuote {
+interface WholesaleQuote {
   product: WholesaleOption;
   qty: number;
   discountPct: number;
   unitPrice: number;
-  retailTotal: number;
   totalPrice: number;
   savedAmount: number;
 }
@@ -51,7 +50,6 @@ export function calculateWholesaleQuote(productId: string, qty: number): Wholesa
     qty,
     discountPct,
     unitPrice,
-    retailTotal,
     totalPrice,
     savedAmount,
   };

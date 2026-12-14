@@ -8,6 +8,7 @@ import { notifyInfo, notifySuccess } from '@shared/ui/notifications';
 import {
   buildCartWhatsAppUrl,
   calculateCartSummary,
+  CART_STORAGE_KEY,
   INITIAL_CART_STATE,
   loadCartFromStorage,
   saveCartToStorage,
@@ -17,7 +18,6 @@ import {
 
 let state: CartState = { ...INITIAL_CART_STATE };
 const listeners = new Set<() => void>();
-let toastTimeout: ReturnType<typeof setTimeout> | null = null;
 
 function emit() {
   for (const listener of listeners) {
@@ -25,7 +25,7 @@ function emit() {
   }
 }
 
-export function hydrateCart() {
+function hydrateCart() {
   if (typeof window === 'undefined' || state.hydrated) return;
   const restored = loadCartFromStorage();
   state = {
@@ -88,10 +88,6 @@ export function addToCart(
         qty: nextQty,
       },
     },
-    toast: {
-      id: Date.now(),
-      message: `${resolvedNombre} (${resolvedVariantLabel})`,
-    },
   };
 
   saveCartToStorage(state);
@@ -101,14 +97,9 @@ export function addToCart(
     actionLabel: 'Ver carrito',
     onAction: openCartDrawer,
   });
-
-  if (toastTimeout) clearTimeout(toastTimeout);
-  toastTimeout = setTimeout(() => {
-    dismissToast();
-  }, 3600);
 }
 
-export function updateItemQty(key: string, delta: number) {
+function updateItemQty(key: string, delta: number) {
   const existing = state.items[key];
   if (!existing) return;
   const nextQty = existing.qty + delta;
@@ -126,7 +117,7 @@ export function updateItemQty(key: string, delta: number) {
   emit();
 }
 
-export function removeFromCart(key: string) {
+function removeFromCart(key: string) {
   const existing = state.items[key];
   if (!existing) return;
   const nextItems = { ...state.items };
@@ -137,41 +128,43 @@ export function removeFromCart(key: string) {
   notifyInfo('Producto quitado', `Se eliminó ${existing.nombre} (${existing.variantLabel}) del carrito.`);
 }
 
-export function clearCart(silent = false) {
-  const hadItems = Object.keys(state.items).length > 0;
-  state = { ...state, items: {} };
+function clearCart() {
+  state = {
+    ...state,
+    items: {},
+    designStatus: INITIAL_CART_STATE.designStatus,
+    orderNote: '',
+  };
   saveCartToStorage(state);
-  emit();
-  if (!silent && hadItems) {
-    notifyInfo('Carrito vaciado', 'Se quitaron todos los productos del carrito.');
+  try {
+    if (typeof window !== 'undefined') {
+      window.localStorage?.removeItem(CART_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore storage access errors
   }
-}
-
-export function openCartDrawer() {
-  state = { ...state, isDrawerOpen: true, toast: null };
   emit();
 }
 
-export function closeCartDrawer() {
+function openCartDrawer() {
+  state = { ...state, isDrawerOpen: true };
+  emit();
+}
+
+function closeCartDrawer() {
   state = { ...state, isDrawerOpen: false };
   emit();
 }
 
-export function setDesignStatus(designStatus: DesignStatus) {
+function setDesignStatus(designStatus: DesignStatus) {
   state = { ...state, designStatus };
   saveCartToStorage(state);
   emit();
 }
 
-export function setOrderNote(orderNote: string) {
+function setOrderNote(orderNote: string) {
   state = { ...state, orderNote };
   saveCartToStorage(state);
-  emit();
-}
-
-export function dismissToast() {
-  if (!state.toast) return;
-  state = { ...state, toast: null };
   emit();
 }
 
@@ -205,7 +198,6 @@ export function useCartController() {
     summary,
     whatsappUrl,
     actions: {
-      addToCart,
       updateItemQty,
       removeFromCart,
       clearCart,
@@ -213,7 +205,6 @@ export function useCartController() {
       closeCartDrawer,
       setDesignStatus,
       setOrderNote,
-      dismissToast,
     },
   };
 }

@@ -3,28 +3,34 @@ import { ACCEPTED_FORMATS, ORDER_STEPS } from '../model/orderProcess.model';
 ---
 
 <section id="pasos" class="bg-surface-lowest border-y border-outline-variant py-16 md:py-24">
-  <div class="max-w-[1200px] mx-auto px-5 sm:px-6">
-    <div class="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-12">
-      <h2 class="font-display text-3xl sm:text-4xl font-extrabold tracking-[-0.025em] text-ink text-balance">
-        Cómo hacer tu pedido
-      </h2>
-      <p class="text-base text-ink-muted max-w-[46ch] text-pretty">
-        Nunca imprimimos a ciegas: siempre ves el montaje digital de tu diseño antes de pasar a prensa.
-      </p>
+  <div class="max-w-[1280px] mx-auto px-5 sm:px-6 lg:px-8">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-end mb-12">
+      <div class="lg:col-span-7">
+        <h2 class="font-display text-3xl sm:text-[40px] leading-[1.08] font-bold tracking-[-0.03em] text-ink text-balance">
+          Cómo trabajamos tu pedido
+        </h2>
+      </div>
+      <div class="lg:col-span-5">
+        <p class="text-[15px] sm:text-base text-ink-muted max-w-[44ch] leading-relaxed text-pretty">
+          Nunca imprimimos a ciegas: siempre revisás el montaje digital de tu diseño antes de pasar a prensa.
+        </p>
+      </div>
     </div>
 
-    <ol class="grid grid-cols-1 md:grid-cols-3 gap-8 md:gap-10 border-t border-outline-variant pt-8">
+    <ol class="grid grid-cols-1 md:grid-cols-3 border-t border-outline-variant divide-y md:divide-y-0 md:divide-x divide-outline-variant">
       {
         ORDER_STEPS.map((step) => (
-          <li class="flex flex-col gap-3">
-            <div class="flex items-center gap-3">
-              <span class={`w-2.5 h-2.5 rounded-full shrink-0 ${step.dotColor}`} aria-hidden="true"></span>
-              <span class="font-display text-3xl font-extrabold tracking-tight text-ink tabular-nums">
+          <li class="py-8 md:py-9 md:px-8 md:first:pl-0 md:last:pr-0 flex flex-col gap-3">
+            <div class="flex items-center justify-between gap-3">
+              <span class="font-display text-3xl sm:text-4xl font-bold tracking-[-0.04em] text-ink tabular-nums">
                 {step.number}
               </span>
+              <span class={`w-7 h-[2px] shrink-0 ${step.dotColor}`} aria-hidden="true"></span>
             </div>
-            <h3 class="font-display text-xl font-bold text-ink mt-1">{step.title}</h3>
-            <p class="text-sm sm:text-[15px] text-ink-muted leading-relaxed text-pretty max-w-[38ch]">
+            <h3 class="font-display text-lg sm:text-xl font-bold tracking-[-0.015em] text-ink mt-2">
+              {step.title}
+            </h3>
+            <p class="text-sm sm:text-[15px] text-ink-muted leading-relaxed text-pretty max-w-[36ch]">
               {step.desc}
             </p>
           </li>
@@ -32,12 +38,14 @@ import { ACCEPTED_FORMATS, ORDER_STEPS } from '../model/orderProcess.model';
       }
     </ol>
 
-    <div class="mt-12 pt-6 border-t border-outline-variant/80 flex flex-wrap items-center justify-between gap-4">
-      <span class="text-sm font-bold text-ink">Formatos que recibimos por WhatsApp:</span>
+    <div class="pt-6 border-t border-outline-variant flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <span class="text-xs sm:text-sm font-semibold text-ink">
+        Formatos aceptados por WhatsApp
+      </span>
       <ul class="flex flex-wrap items-center gap-2" aria-label="Formatos de archivo aceptados">
         {
           ACCEPTED_FORMATS.map((fmt) => (
-            <li class="px-3 py-1 rounded-md bg-surface border border-outline-variant text-xs font-semibold text-ink-muted">
+            <li class="px-2.5 py-1 rounded-xs bg-surface border border-outline-variant text-xs font-medium text-ink-muted">
               {fmt}
             </li>
           ))

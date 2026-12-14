@@ -98,11 +98,13 @@ export default function CartDrawerView() {
           },
         },
       );
-      actions.clearCart(true);
+      actions.clearCart();
       actions.closeCartDrawer();
       notifySuccess(
         `Pedido ${res.transaction.numeroPedido} registrado`,
-        `Total ${formatARS(res.transaction.total)}. Podés verlo o revertirlo desde tu panel.`,
+        user.perfil.codigo === 'admin'
+          ? `Total ${formatARS(res.transaction.total)}. Podés gestionarlo desde el panel.`
+          : `Total ${formatARS(res.transaction.total)}. Te contactaremos para coordinar la vista previa digital.`,
       );
     } catch (err) {
       notifyError(
@@ -138,12 +140,12 @@ export default function CartDrawerView() {
       <div
         onClick={actions.closeCartDrawer}
         aria-hidden="true"
-        className={`fixed inset-0 z-40 bg-ink/45 backdrop-blur-xs transition-opacity duration-200 ${
+        className={`fixed inset-0 z-40 bg-ink/40 backdrop-blur-xs transition-opacity duration-200 ${
           isDrawerOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
         }`}
       />
 
-      {/* Slide-over Drawer */}
+      {/* Slide-over Studio Drawer */}
       <aside
         role="dialog"
         aria-modal="true"
@@ -156,9 +158,9 @@ export default function CartDrawerView() {
         {/* Header */}
         <header className="px-5 py-4 border-b border-outline-variant flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <ShoppingBag className="w-5 h-5 text-primary" aria-hidden="true" />
-            <h2 className="font-display text-xl font-extrabold text-ink">Tu pedido</h2>
-            <span className="px-2 py-0.5 rounded-md bg-surface-low text-xs font-bold text-ink-muted tabular-nums">
+            <ShoppingBag className="w-4 h-4 text-ink" aria-hidden="true" />
+            <h2 className="font-display text-lg font-bold tracking-[-0.02em] text-ink">Tu pedido</h2>
+            <span className="px-2 py-0.5 rounded-xs bg-surface-low border border-outline-variant text-xs font-semibold text-ink-muted tabular-nums">
               {totalQty} u.
             </span>
           </div>
@@ -166,32 +168,31 @@ export default function CartDrawerView() {
             type="button"
             onClick={actions.closeCartDrawer}
             aria-label="Cerrar carrito"
-            className="inline-flex items-center justify-center w-10 h-10 rounded-full border border-outline-variant bg-surface-lowest text-ink hover:bg-surface-container transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            className="inline-flex items-center justify-center w-9 h-9 rounded-sm border border-outline-variant bg-surface-lowest text-ink hover:border-ink transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
           >
             <X className="w-4 h-4" aria-hidden="true" />
           </button>
         </header>
 
-        {/* Wholesale Progress Banner */}
-        <div className="px-5 py-3 bg-surface-low border-b border-outline-variant">
+        {/* Volume Progress Strip */}
+        <div className="px-5 py-3 bg-surface border-b border-outline-variant">
           {wholesaleTier ? (
-            <div className="flex items-center gap-2 text-xs font-bold text-success">
-              <Sparkles className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <div className="flex items-center gap-2 text-xs font-semibold text-success">
+              <Sparkles className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span>
-                Descuento mayorista activo: {wholesaleTier.discountPct}% OFF por llevar {totalQty}{' '}
-                unidades.
+                Descuento por volumen activo: {wholesaleTier.discountPct}% OFF ({totalQty} u.).
               </span>
             </div>
           ) : (
             <div className="flex flex-col gap-1.5">
-              <div className="text-xs font-semibold text-ink-muted">
+              <div className="text-xs font-medium text-ink-muted">
                 {nextTierInfo
-                  ? `Sumá ${nextTierInfo.remaining} u. más para activar ${nextTierInfo.tier.discountPct}% OFF mayorista`
-                  : 'Descuentos mayoristas desde 10 unidades'}
+                  ? `Sumá ${nextTierInfo.remaining} u. más para activar ${nextTierInfo.tier.discountPct}% OFF por volumen`
+                  : 'Descuentos por volumen desde 10 unidades'}
               </div>
-              <div className="h-1.5 w-full rounded-full bg-surface-high overflow-hidden">
+              <div className="h-1 w-full bg-surface-high overflow-hidden">
                 <div
-                  className="h-full bg-primary transition-[width] duration-300"
+                  className="h-full bg-ink transition-[width] duration-300"
                   style={{ width: `${Math.min(100, (totalQty / 10) * 100)}%` }}
                 />
               </div>
@@ -203,20 +204,20 @@ export default function CartDrawerView() {
         <div className="flex-1 overflow-y-auto overscroll-contain drawer-scroll px-5 py-4 flex flex-col gap-4">
           {entries.length === 0 ? (
             <div className="my-auto py-12 text-center flex flex-col items-center gap-3">
-              <div className="w-14 h-14 rounded-full bg-surface-low flex items-center justify-center text-ink-muted">
-                <ShoppingBag className="w-6 h-6" aria-hidden="true" />
+              <div className="w-12 h-12 rounded-sm bg-surface-low border border-outline-variant flex items-center justify-center text-ink-muted">
+                <ShoppingBag className="w-5 h-5" aria-hidden="true" />
               </div>
-              <div className="font-display text-lg font-bold text-ink">Tu carrito está vacío</div>
-              <p className="text-sm text-ink-muted max-w-xs">
-                Elegí una taza, remera o accesorio del catálogo para armar tu pedido y recibir tu
-                muestra gratis.
+              <div className="font-display text-base font-bold text-ink">Tu carrito está vacío</div>
+              <p className="text-sm text-ink-muted max-w-xs leading-relaxed">
+                Elegí una pieza del catálogo para armar tu pedido y recibir la vista previa digital
+                sin cargo.
               </p>
               <button
                 type="button"
                 onClick={actions.closeCartDrawer}
-                className="mt-1 px-5 py-2.5 rounded-full bg-primary text-on-primary text-sm font-bold hover:bg-primary-hover transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                className="mt-1 px-5 py-2.5 rounded-sm bg-ink text-on-primary text-sm font-semibold hover:bg-primary transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
               >
-                Ver productos
+                Explorar catálogo
               </button>
             </div>
           ) : (
@@ -224,7 +225,7 @@ export default function CartDrawerView() {
               {entries.map((item) => (
                 <div
                   key={item.key}
-                  className="flex items-start gap-3 pb-4 border-b border-outline-variant/70"
+                  className="flex items-start gap-3.5 pb-4 border-b border-outline-variant"
                 >
                   <img
                     src={item.imagen}
@@ -232,7 +233,7 @@ export default function CartDrawerView() {
                     height={64}
                     alt={item.nombre}
                     fetchPriority="low"
-                    className="w-16 h-16 rounded-lg object-cover bg-surface-low border border-outline-variant/60 shrink-0"
+                    className="w-16 h-16 rounded-sm object-cover bg-surface-low border border-outline-variant shrink-0"
                   />
                   <div className="flex-1 min-w-0">
                     <div className="flex items-start justify-between gap-2">
@@ -243,40 +244,40 @@ export default function CartDrawerView() {
                         type="button"
                         onClick={() => actions.removeFromCart(item.key)}
                         aria-label={`Eliminar ${item.nombre}`}
-                        className="text-ink-muted hover:text-error p-1 rounded-md cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                        className="text-ink-muted hover:text-error p-1 cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
                       >
                         <Trash2 className="w-4 h-4" aria-hidden="true" />
                       </button>
                     </div>
-                    <span className="inline-block mt-0.5 px-2 py-0.5 rounded-md bg-surface-low text-[11px] font-semibold text-ink-muted">
+                    <span className="inline-block mt-0.5 text-xs font-medium text-ink-muted">
                       {item.variantLabel}
                     </span>
 
                     <div className="mt-2.5 flex items-center justify-between gap-2">
-                      <div className="inline-flex items-center rounded-full border border-outline-variant bg-surface">
+                      <div className="inline-flex items-center rounded-sm border border-outline-variant bg-surface">
                         <button
                           type="button"
                           onClick={() => actions.updateItemQty(item.key, -1)}
                           aria-label={`Quitar uno de ${item.nombre}`}
-                          className="w-8 h-8 inline-flex items-center justify-center text-ink hover:bg-surface-container rounded-l-full cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                          className="w-8 h-8 inline-flex items-center justify-center text-ink hover:bg-surface-container cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
                         >
                           <Minus className="w-3.5 h-3.5" aria-hidden="true" />
                         </button>
-                        <span className="w-7 text-center text-xs font-bold tabular-nums text-ink">
+                        <span className="w-7 text-center text-xs font-semibold tabular-nums text-ink">
                           {item.qty}
                         </span>
                         <button
                           type="button"
                           onClick={() => actions.updateItemQty(item.key, 1)}
                           aria-label={`Sumar uno de ${item.nombre}`}
-                          className="w-8 h-8 inline-flex items-center justify-center text-ink hover:bg-surface-container rounded-r-full cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                          className="w-8 h-8 inline-flex items-center justify-center text-ink hover:bg-surface-container cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
                         >
                           <Plus className="w-3.5 h-3.5" aria-hidden="true" />
                         </button>
                       </div>
 
                       <div className="text-right">
-                        <div className="text-sm font-extrabold text-ink tabular-nums">
+                        <div className="font-display text-sm font-bold text-ink tabular-nums">
                           {formatARS(item.unitPrice * item.qty)}
                         </div>
                         <div className="text-[11px] text-ink-muted tabular-nums">
@@ -289,17 +290,17 @@ export default function CartDrawerView() {
               ))}
 
               {/* Design Status & Note */}
-              <div className="rounded-xl bg-surface p-4 border border-outline-variant flex flex-col gap-3">
-                <div className="text-xs font-bold text-ink">¿Cómo estamos con el diseño?</div>
+              <div className="rounded-sm bg-surface p-4 border border-outline-variant flex flex-col gap-3">
+                <div className="text-xs font-semibold text-ink">Estado de tu diseño</div>
                 <div className="grid grid-cols-2 gap-2" role="group" aria-label="Estado del diseño">
                   <button
                     type="button"
                     aria-pressed={designStatus === 'ready'}
                     onClick={() => actions.setDesignStatus('ready')}
-                    className={`px-3 py-2 rounded-lg text-xs font-bold border transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                    className={`px-3 py-2 rounded-xs text-xs font-semibold border transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink ${
                       designStatus === 'ready'
                         ? 'bg-ink text-on-primary border-ink'
-                        : 'bg-surface-lowest text-ink-muted border-outline-variant hover:text-ink'
+                        : 'bg-surface-lowest text-ink-muted border-outline-variant hover:border-ink hover:text-ink'
                     }`}
                   >
                     Ya tengo imagen o logo
@@ -308,10 +309,10 @@ export default function CartDrawerView() {
                     type="button"
                     aria-pressed={designStatus === 'need-help'}
                     onClick={() => actions.setDesignStatus('need-help')}
-                    className={`px-3 py-2 rounded-lg text-xs font-bold border transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                    className={`px-3 py-2 rounded-xs text-xs font-semibold border transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink ${
                       designStatus === 'need-help'
                         ? 'bg-ink text-on-primary border-ink'
-                        : 'bg-surface-lowest text-ink-muted border-outline-variant hover:text-ink'
+                        : 'bg-surface-lowest text-ink-muted border-outline-variant hover:border-ink hover:text-ink'
                     }`}
                   >
                     Ayuda para diseñarlo
@@ -330,7 +331,7 @@ export default function CartDrawerView() {
                     value={orderNote}
                     onChange={(e) => actions.setOrderNote(e.target.value)}
                     placeholder="Ej: entregar el viernes, nombre Sofía…"
-                    className="w-full px-3 py-2 rounded-lg bg-surface-lowest border border-outline-variant text-xs text-ink placeholder:text-outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                    className="w-full px-3 py-2 rounded-xs bg-surface-lowest border border-outline-variant text-xs text-ink placeholder:text-outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
                   />
                 </div>
               </div>
@@ -348,17 +349,17 @@ export default function CartDrawerView() {
                     <span>Subtotal</span>
                     <span className="tabular-nums">{formatARS(subtotal)}</span>
                   </div>
-                  <div className="flex items-center justify-between text-primary text-xs font-bold">
-                    <span>Descuento mayorista ({discountPct}% OFF)</span>
+                  <div className="flex items-center justify-between text-primary text-xs font-semibold">
+                    <span>Descuento por volumen ({discountPct}% OFF)</span>
                     <span className="tabular-nums">- {formatARS(savedWholesale)}</span>
                   </div>
                 </>
               )}
-              <div className="flex items-center justify-between font-display text-lg font-extrabold text-ink pt-1">
+              <div className="flex items-center justify-between font-display text-lg font-bold text-ink pt-1">
                 <span>Total estimado</span>
                 <span className="tabular-nums">{formatARS(finalTotal)}</span>
               </div>
-              <div className="flex items-center justify-between text-xs font-bold text-success">
+              <div className="flex items-center justify-between text-xs font-semibold text-success">
                 <span>
                   {selectedPayment
                     ? selectedPayPct > 0
@@ -373,7 +374,7 @@ export default function CartDrawerView() {
 
           {entries.length > 0 && paymentMethods.length > 0 && (
             <div className="flex flex-col gap-1">
-              <label htmlFor="cart-payment-method" className="text-[11px] font-bold text-ink-muted">
+              <label htmlFor="cart-payment-method" className="text-[11px] font-semibold text-ink-muted">
                 Método de pago
               </label>
               <select
@@ -381,7 +382,7 @@ export default function CartDrawerView() {
                 name="paymentMethod"
                 value={selectedPaymentId}
                 onChange={(e) => setSelectedPaymentId(Number(e.target.value))}
-                className="w-full h-10 px-3 rounded-lg border border-outline-variant bg-surface-low text-xs font-semibold text-ink focus-visible:bg-surface-lowest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                className="w-full h-10 px-3 rounded-sm border border-outline-variant bg-surface text-xs font-medium text-ink focus-visible:bg-surface-lowest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
               >
                 {paymentMethods.map((pm) => (
                   <option key={pm.id} value={pm.id} className="bg-surface-lowest text-ink">
@@ -398,7 +399,7 @@ export default function CartDrawerView() {
               type="button"
               disabled={submittingOrder || (Boolean(user) && loadingPayments && !selectedPaymentId)}
               onClick={handleConfirmOrder}
-              className="w-full inline-flex items-center justify-center gap-2 min-h-[46px] px-5 rounded-full bg-ink text-on-primary font-bold text-sm hover:bg-ink/90 disabled:opacity-60 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              className="w-full inline-flex items-center justify-center gap-2 min-h-[44px] px-5 rounded-sm bg-ink text-on-primary font-semibold text-sm hover:bg-ink/88 disabled:opacity-60 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
             >
               {submittingOrder ? (
                 <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
@@ -421,7 +422,7 @@ export default function CartDrawerView() {
             href={whatsappUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="w-full inline-flex items-center justify-center gap-2 min-h-[46px] px-6 rounded-full bg-primary text-on-primary font-bold text-sm hover:bg-primary-hover transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            className="w-full inline-flex items-center justify-center gap-2 min-h-[44px] px-5 rounded-sm bg-primary text-on-primary font-semibold text-sm hover:bg-primary-hover transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
           >
             <Send className="w-4 h-4" aria-hidden="true" />
             <span>{entries.length > 0 ? 'Pedir por WhatsApp' : 'Consultar por WhatsApp'}</span>

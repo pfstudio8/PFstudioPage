@@ -2,10 +2,11 @@
 import { AuthNavButtonView } from '@features/auth';
 import { CartTriggerView } from '@features/cart';
 import { SITE_CONFIG } from '@shared/config/site';
+import EyeTracker from '@shared/ui/EyeTracker';
 
 const NAV_LINKS = [
-  { href: '#productos', label: 'Productos' },
-  { href: '#pasos', label: 'Cómo pedir' },
+  { href: '#productos', label: 'Catálogo' },
+  { href: '#pasos', label: 'Proceso' },
   { href: '#trabajos', label: 'Trabajos' },
   { href: '#empresas', label: 'Mayorista' },
   { href: '#preguntas', label: 'Preguntas' },
@@ -14,34 +15,43 @@ const NAV_LINKS = [
 
 <a
   href="#contenido-principal"
-  class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:px-4 focus:py-2 focus:rounded-full focus:bg-primary focus:text-on-primary focus:font-bold focus:text-sm focus:shadow-lg"
+  class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:px-4 focus:py-2 focus:rounded-sm focus:bg-ink focus:text-on-primary focus:font-semibold focus:text-sm"
 >
   Ir al contenido principal
 </a>
 
-<header class="sticky top-0 z-30 w-full bg-surface/92 backdrop-blur-md border-b border-outline-variant/85 pt-[env(safe-area-inset-top)]">
-  <div class="w-full max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 h-[68px] sm:h-[72px] flex items-center justify-between md:grid md:grid-cols-[1fr_auto_1fr] gap-2 sm:gap-4">
-    <a
-      href="#inicio"
-      translate="no"
-      class="md:justify-self-start inline-flex items-center gap-2 sm:gap-2.5 shrink-0 rounded-lg py-1 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary"
-    >
-      <span class="flex items-center gap-0.5 sm:gap-1" aria-hidden="true">
-        <span class="w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-cmyk-cyan"></span>
-        <span class="w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-cmyk-magenta"></span>
-        <span class="w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-cmyk-yellow"></span>
-      </span>
-      <span class="font-display text-[17px] min-[390px]:text-xl sm:text-2xl font-extrabold tracking-tight text-ink whitespace-nowrap">
-        {SITE_CONFIG.brandName}
-      </span>
-    </a>
+<header class="sticky top-0 z-30 w-full bg-surface/94 backdrop-blur-md border-b border-outline-variant pt-[env(safe-area-inset-top)]">
+  <div class="w-full pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] sm:pl-[max(1rem,env(safe-area-inset-left))] sm:pr-[max(1rem,env(safe-area-inset-right))] h-16 flex items-center justify-between min-[920px]:grid min-[920px]:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] gap-3 lg:gap-6">
+    <div class="min-[920px]:justify-self-start flex items-center shrink-0">
+      <a
+        href="#inicio"
+        translate="no"
+        class="inline-flex items-center gap-2 shrink-0 py-1 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ink"
+      >
+        <span class="logo-test inline-flex items-center shrink-0">
+          <EyeTracker
+            client:load
+            size={28}
+            shape="Cube"
+            eyes="Slant"
+            eyeScale={1.35}
+            follow={75}
+            bounce={35}
+            within="body"
+          />
+        </span>
+        <span class="font-display text-[17px] min-[390px]:text-lg sm:text-[19px] font-bold tracking-[-0.03em] text-ink whitespace-nowrap">
+          {SITE_CONFIG.brandName}
+        </span>
+      </a>
+    </div>
 
-    <nav aria-label="Navegación principal" class="hidden md:flex md:justify-self-center items-center gap-7 lg:gap-9">
+    <nav aria-label="Navegación principal" class="hidden md:flex min-[920px]:justify-self-center items-center justify-center gap-5 lg:gap-7 xl:gap-10">
       {
         NAV_LINKS.map((link) => (
           <a
             href={link.href}
-            class="text-[15px] font-semibold text-ink-muted hover:text-ink transition-colors whitespace-nowrap rounded-md py-1 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary"
+            class="text-[13px] lg:text-[14px] font-medium text-ink-muted hover:text-ink transition-colors whitespace-nowrap py-1.5 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ink"
           >
             {link.label}
           </a>
@@ -49,7 +59,7 @@ const NAV_LINKS = [
       }
     </nav>
 
-    <div class="md:justify-self-end flex items-center justify-end gap-1.5 sm:gap-2.5 min-w-0">
+    <div class="min-[920px]:justify-self-end flex items-center justify-end gap-1.5 sm:gap-2 min-w-0">
       <AuthNavButtonView client:load />
       <CartTriggerView client:load />
     </div>

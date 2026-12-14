@@ -3,7 +3,6 @@ import {
   ArrowLeft,
   ArrowRight,
   CheckCircle2,
-  ExternalLink,
   Info,
   Loader2,
   LockKeyhole,
@@ -16,7 +15,7 @@ import { SITE_CONFIG } from '@shared/config/site';
 import { ApiError, apiFetch } from '@shared/lib/api';
 import { notifyError, notifySuccess } from '@shared/ui/notifications';
 import { requestPasswordRecoveryAccount } from '../controller/auth.controller';
-import { isValidEmail, type EmailDeliveryInfo } from '../model/auth.model';
+import { isValidEmail } from '../model/auth.model';
 import { evaluatePassword } from '../model/password.model';
 import AuthVisualPanel from './AuthVisualPanel';
 import PasswordField from './PasswordField';
@@ -39,20 +38,28 @@ export default function PasswordResetView() {
   const [requestEmail, setRequestEmail] = useState('');
   const [requestSent, setRequestSent] = useState(false);
   const [requestMessage, setRequestMessage] = useState('');
-  const [requestDelivery, setRequestDelivery] = useState<EmailDeliveryInfo | null>(null);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const t = params.get('token') || '';
+    if (params.has('token')) {
+      params.delete('token');
+      const nextUrl =
+        window.location.pathname +
+        (params.toString() ? `?${params.toString()}` : '') +
+        window.location.hash;
+      window.history.replaceState({}, '', nextUrl);
+    }
     setToken(t);
     if (!t) {
       setTokenState('request');
       return;
     }
 
-    apiFetch<{ valid: boolean; email: string }>(
-      `/api/auth/reset-password?token=${encodeURIComponent(t)}`,
-    )
+    apiFetch<{ valid: boolean; email: string }>('/api/auth/reset-password/verify', {
+      method: 'POST',
+      json: { token: t },
+    })
       .then((res) => {
         setAccountEmail(res.email);
         setTokenState('valid');
@@ -91,7 +98,6 @@ export default function PasswordResetView() {
 
     setRequestSent(true);
     setRequestMessage(res.message);
-    setRequestDelivery(res.emailDelivery);
     notifySuccess('¡Enlace enviado!', res.message);
   }
 
@@ -242,15 +248,6 @@ export default function PasswordResetView() {
                         <p className="text-sm text-auth-ink-muted leading-[21px]">
                           {requestMessage} El enlace vence en 30 minutos.
                         </p>
-                        {requestDelivery?.previewUrl && (
-                          <a
-                            href={requestDelivery.previewUrl}
-                            className="mt-1 inline-flex items-center gap-1.5 text-xs font-bold text-auth-primary hover:underline break-all"
-                          >
-                            <ExternalLink className="w-3.5 h-3.5 shrink-0" />
-                            <span>Abrir enlace de recuperación (modo local)</span>
-                          </a>
-                        )}
                       </div>
                     </div>
                   )}

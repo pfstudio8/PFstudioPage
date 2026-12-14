@@ -1,6 +1,6 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import { ApiError, apiFetch } from '@shared/lib/api';
-import { notifyInfo, queueFlashNotification } from '@shared/ui/notifications';
+import { notifyError, notifyInfo, queueFlashNotification } from '@shared/ui/notifications';
 import {
   AUTH_LOADER_DURATION_MS,
   AUTH_LOADER_EXIT_MS,
@@ -145,13 +145,16 @@ export async function refreshSessionFromServer(): Promise<AuthUser | null> {
       if (requestEpoch !== sessionEpoch) {
         return state.user;
       }
+      // Fail closed on verification errors so stale localStorage PII is never promoted as server-verified
+      saveStoredSession(null);
       state = {
         ...state,
+        user: null,
         hydrated: true,
         verifiedWithServer: true,
       };
       emit();
-      return state.user;
+      return null;
     })
     .finally(() => {
       if (serverSyncPromise === currentPromise) {
@@ -163,7 +166,7 @@ export async function refreshSessionFromServer(): Promise<AuthUser | null> {
   return currentPromise;
 }
 
-export function hydrateAuthSession() {
+function hydrateAuthSession() {
   if (typeof window === 'undefined') return;
 
   if (!storageListenerAttached) {
@@ -240,7 +243,6 @@ export async function registerAccount(
     password: string;
     confirmPassword: string;
   },
-  onComplete?: () => void,
 ): Promise<
   | { ok: true; email: string; nombre: string; emailDelivery: EmailDeliveryInfo }
   | { ok: false; error: string }
@@ -255,14 +257,6 @@ export async function registerAccount(
       method: 'POST',
       json: payload,
     });
-
-    runAuthTransition(
-      'register',
-      data.nombre || payload.name,
-      () => {
-        onComplete?.();
-      },
-    );
 
     return {
       ok: true,
@@ -282,18 +276,28 @@ export async function verifyEmailOtpAccount(
   email: string,
   code: string,
 ): Promise<
-  | { ok: true; email: string; nombre: string }
+  | { ok: true; email: string; nombre: string; user: AuthUser | null }
   | { ok: false; error: string }
 > {
   try {
-    const data = await apiFetch<{ verified: boolean; email: string; nombre: string }>(
-      '/api/auth/verify-email',
-      {
-        method: 'POST',
-        json: { email, code },
-      },
-    );
-    return { ok: true, email: data.email, nombre: data.nombre };
+    const data = await apiFetch<{
+      verified: boolean;
+      email: string;
+      nombre: string;
+      user?: ServerUserPayload;
+    }>('/api/auth/verify-email', {
+      method: 'POST',
+      json: { email, code },
+    });
+
+    let authUser: AuthUser | null = null;
+    if (data.user) {
+      authUser = mapServerUserToAuthUser(data.user);
+      invalidatePendingServerSync();
+      saveStoredSession(authUser);
+    }
+
+    return { ok: true, email: data.email, nombre: data.nombre, user: authUser };
   } catch (err) {
     if (err instanceof ApiError) {
       return { ok: false, error: err.message };
@@ -361,9 +365,24 @@ export function logoutAccount(redirectPath?: string) {
   invalidatePendingServerSync();
   const currentName = state.user?.name;
 
-  // Clear localStorage session cache immediately so a fast reload/navigation never resurrects it
+  // Clear localStorage session and cart PII immediately so a fast reload/navigation never resurrects it
   saveStoredSession(null);
-  const logoutReq = apiFetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
+  try {
+    if (typeof window !== 'undefined') {
+      window.localStorage?.removeItem('pfstudio_cart_v1');
+    }
+  } catch {
+    // Ignore storage access errors
+  }
+
+  let logoutOk = false;
+  const logoutReq = apiFetch('/api/auth/logout', { method: 'POST' })
+    .then(() => {
+      logoutOk = true;
+    })
+    .catch(() => {
+      logoutOk = false;
+    });
 
   runAuthTransition(
     'logout',
@@ -380,6 +399,15 @@ export function logoutAccount(redirectPath?: string) {
     },
     (finishTransition) => {
       void logoutReq.finally(() => {
+        if (!logoutOk) {
+          notifyError(
+            'Error al cerrar sesión',
+            'No pudimos confirmar el cierre de sesión en el servidor. Recargá la página e intentá nuevamente.',
+          );
+          finishTransition();
+          return;
+        }
+
         if (redirectPath) {
           queueFlashNotification({
             tone: 'info',
@@ -431,7 +459,6 @@ export function useAuthSession(): AuthSessionState & {
   registerAccount: typeof registerAccount;
   logoutAccount: typeof logoutAccount;
   refreshSessionFromServer: typeof refreshSessionFromServer;
-  setSessionUser: (user: AuthUser | null) => void;
 } {
   const snapshot = useSyncExternalStore(
     subscribeAuthSession,
@@ -449,11 +476,5 @@ export function useAuthSession(): AuthSessionState & {
     registerAccount,
     logoutAccount,
     refreshSessionFromServer,
-    setSessionUser: (user) => {
-      invalidatePendingServerSync();
-      saveStoredSession(user);
-      state = { ...state, user, hydrated: true, verifiedWithServer: true };
-      emit();
-    },
   };
 }
