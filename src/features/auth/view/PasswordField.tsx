@@ -50,13 +50,13 @@ export default function PasswordField({
       <div
         className={`flex items-center ${
           compact ? 'h-10' : 'h-11'
-        } rounded-sm border bg-surface transition-colors duration-150 focus-within:bg-surface-lowest ${
+        } rounded-xl border bg-surface transition-[border-color,background-color,box-shadow] duration-150 focus-within:bg-surface-lowest ${
           hasError
-            ? 'border-error focus-within:border-error focus-within:ring-1 focus-within:ring-error'
-            : 'border-outline-variant hover:border-outline focus-within:border-ink focus-within:ring-1 focus-within:ring-ink'
+            ? 'border-error focus-within:border-error focus-within:ring-2 focus-within:ring-error/15'
+            : 'border-ink/[0.09] hover:border-ink/25 focus-within:border-ink focus-within:ring-2 focus-within:ring-primary/15'
         }`}
       >
-        <span className="pl-3 text-ink-muted shrink-0" aria-hidden="true">
+        <span className="pl-3.5 text-ink-muted shrink-0" aria-hidden="true">
           <Lock className="w-4 h-4" />
         </span>
 
@@ -82,7 +82,7 @@ export default function PasswordField({
           tabIndex={tabIndex}
           aria-label={visible ? 'Ocultar contraseña' : 'Mostrar contraseña'}
           aria-pressed={visible}
-          className="mr-1 inline-flex items-center justify-center w-8 h-8 rounded-xs text-ink-muted hover:text-ink hover:bg-surface-low transition-colors duration-150 cursor-pointer shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+          className="mr-1.5 inline-flex items-center justify-center w-8 h-8 rounded-lg text-ink-muted hover:text-ink hover:bg-surface-low transition-colors duration-150 cursor-pointer shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
         >
           {visible ? (
             <EyeOff className="w-4 h-4" aria-hidden="true" />

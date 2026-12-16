@@ -39,6 +39,6 @@ export const FAQ_ITEMS: FaqItem[] = [
     id: 'pagos',
     pregunta: '¿Qué medios de pago aceptan?',
     respuesta:
-      'Aceptamos transferencia bancaria (con 10% OFF extra sobre el total), efectivo al retirar y tarjetas / links de Mercado Pago.',
+      'Aceptamos transferencia bancaria, efectivo al retirar y tarjetas o links de Mercado Pago. Consultanos por promociones y descuentos vigentes al coordinar tu pedido.',
   },
 ];

@@ -1,0 +1,22 @@
+---
+import { MyOrdersPageView } from '@features/account';
+import { CartDrawerView } from '@features/cart';
+import Footer from '@shared/ui/Footer.astro';
+import Header from '@shared/ui/Header.astro';
+import Layout from '@shared/ui/Layout.astro';
+---
+
+<Layout
+  title="Mis pedidos — PFstudio"
+  description="Seguí el estado de producción y revisá el historial completo de tus compras en PFstudio."
+>
+  <Header />
+
+  <main id="contenido-principal" class="flex-1">
+    <MyOrdersPageView client:load />
+  </main>
+
+  <Footer />
+
+  <CartDrawerView client:load />
+</Layout>

@@ -353,8 +353,56 @@ export async function requestPasswordRecoveryAccount(
   }
 }
 
-function isPanelPath(pathname: string): boolean {
-  return pathname === '/panel' || pathname.startsWith('/panel/');
+function isProtectedAccountPath(pathname: string): boolean {
+  const clean = pathname.replace(/\/+$/, '') || '/';
+  return (
+    clean === '/panel' ||
+    clean.startsWith('/panel/') ||
+    clean === '/mi-perfil' ||
+    clean.startsWith('/mi-perfil/') ||
+    clean === '/mis-pedidos' ||
+    clean.startsWith('/mis-pedidos/')
+  );
+}
+
+export async function updateOwnProfileAccount(payload: {
+  name: string;
+  whatsapp?: string;
+  currentPassword?: string;
+  newPassword?: string;
+  confirmPassword?: string;
+}): Promise<
+  | { ok: true; user: AuthUser; passwordChanged: boolean }
+  | { ok: false; error: string }
+> {
+  try {
+    const res = await apiFetch<{ user: ServerUserPayload; passwordChanged?: boolean }>(
+      '/api/auth/me',
+      {
+        method: 'PATCH',
+        json: payload,
+      },
+    );
+    const updatedUser = mapServerUserToAuthUser(res.user);
+    saveStoredSession(updatedUser);
+    state = {
+      ...state,
+      user: updatedUser,
+      hydrated: true,
+      verifiedWithServer: true,
+    };
+    emit();
+    return {
+      ok: true,
+      user: updatedUser,
+      passwordChanged: Boolean(res.passwordChanged),
+    };
+  } catch (err) {
+    if (err instanceof ApiError) {
+      return { ok: false, error: err.message };
+    }
+    return { ok: false, error: 'No pudimos guardar los cambios de tu perfil.' };
+  }
 }
 
 export function logoutAccount(redirectPath?: string) {
@@ -422,7 +470,7 @@ export function logoutAccount(redirectPath?: string) {
           return;
         }
 
-        if (typeof window !== 'undefined' && isPanelPath(window.location.pathname)) {
+        if (typeof window !== 'undefined' && isProtectedAccountPath(window.location.pathname)) {
           queueFlashNotification({
             tone: 'info',
             title: 'Sesión cerrada',

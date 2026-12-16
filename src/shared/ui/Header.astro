@@ -4,12 +4,14 @@ import { CartTriggerView } from '@features/cart';
 import { SITE_CONFIG } from '@shared/config/site';
 import EyeTracker from '@shared/ui/EyeTracker';
 
+const currentPath = Astro.url.pathname.replace(/\/+$/, '') || '/';
+
 const NAV_LINKS = [
-  { href: '#productos', label: 'Catálogo' },
-  { href: '#pasos', label: 'Proceso' },
-  { href: '#trabajos', label: 'Trabajos' },
-  { href: '#empresas', label: 'Mayorista' },
-  { href: '#preguntas', label: 'Preguntas' },
+  { href: '/catalogo', label: 'Categorías', active: currentPath === '/catalogo' },
+  { href: '/#pasos', label: 'Proceso', active: false },
+  { href: '/#empresas', label: 'Mayorista', active: false },
+  { href: '/#trabajos', label: 'Trabajos', active: false },
+  { href: '/#preguntas', label: 'Preguntas', active: false },
 ];
 ---
 
@@ -24,7 +26,7 @@ const NAV_LINKS = [
   <div class="w-full pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] sm:pl-[max(1rem,env(safe-area-inset-left))] sm:pr-[max(1rem,env(safe-area-inset-right))] h-16 flex items-center justify-between min-[920px]:grid min-[920px]:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] gap-3 lg:gap-6">
     <div class="min-[920px]:justify-self-start flex items-center shrink-0">
       <a
-        href="#inicio"
+        href="/"
         translate="no"
         class="inline-flex items-center gap-2 shrink-0 py-1 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ink"
       >
@@ -51,7 +53,12 @@ const NAV_LINKS = [
         NAV_LINKS.map((link) => (
           <a
             href={link.href}
-            class="text-[13px] lg:text-[14px] font-medium text-ink-muted hover:text-ink transition-colors whitespace-nowrap py-1.5 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ink"
+            aria-current={link.active ? 'page' : undefined}
+            class={`text-[13px] lg:text-[14px] transition-colors whitespace-nowrap py-1.5 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ink ${
+              link.active
+                ? 'font-semibold text-ink'
+                : 'font-medium text-ink-muted hover:text-ink'
+            }`}
           >
             {link.label}
           </a>

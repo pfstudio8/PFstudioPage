@@ -23,20 +23,14 @@ export const WHOLESALE_PRODUCTS: WholesaleOption[] = [
   { id: 'botella', label: 'Botella térmica 500ml', basePrice: 14500 },
   { id: 'gorra', label: 'Gorra trucker', basePrice: 9800 },
   { id: 'totebag', label: 'Tote bag de lienzo', basePrice: 11200 },
-  { id: 'buzo', label: 'Buzo canguro frisa', basePrice: 32500 },
+  { id: 'buzo', label: 'Buzo canguro frisa', basePrice: 36500 },
   { id: 'kit', label: 'Kit Corporativo (Taza + Botella + Tote)', basePrice: 34200 },
 ];
 
-export const QUICK_QUANTITIES = [10, 25, 50, 100];
+export const QUICK_QUANTITIES = [10, 30, 50, 100];
 
-export const WHOLESALE_PERKS = [
-  { text: '15% OFF desde 10 unidades', dotClass: 'bg-cmyk-cyan' },
-  { text: '25% OFF desde 30 unidades', dotClass: 'bg-cmyk-magenta' },
-  { text: '30% OFF desde 100 unidades', dotClass: 'bg-cmyk-yellow' },
-  { text: 'Emitimos Factura A o B', dotClass: 'bg-ink' },
-] as const;
-
-export function calculateWholesaleQuote(productId: string, qty: number): WholesaleQuote {
+export function calculateWholesaleQuote(productId: string, rawQty: number): WholesaleQuote {
+  const qty = Math.min(500, Math.max(10, Math.floor(Number(rawQty) || 10)));
   const product = WHOLESALE_PRODUCTS.find((p) => p.id === productId) ?? WHOLESALE_PRODUCTS[0];
   const activeTier = getWholesaleTier(qty);
   const discountPct = activeTier?.discountPct ?? 15;

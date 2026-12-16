@@ -4,8 +4,25 @@ const ARS_INTEGER_FORMATTER = new Intl.NumberFormat('es-AR', {
   maximumFractionDigits: 0,
 });
 
+const SHORT_DATE_AR_FORMATTER = new Intl.DateTimeFormat('es-AR', {
+  day: 'numeric',
+  month: 'short',
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
+});
+
 export function formatARS(amount: number): string {
   return `$\u00A0${ARS_INTEGER_FORMATTER.format(Math.round(amount))}`;
+}
+
+export function formatShortDateAR(raw: string | null | undefined): string {
+  if (!raw) return '—';
+  const str = String(raw).trim();
+  const iso = str.includes('T') ? str : `${str.replace(' ', 'T')}Z`;
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) return str;
+  return SHORT_DATE_AR_FORMATTER.format(parsed);
 }
 
 export function getWholesaleTier(totalQty: number): WholesaleTier | null {
@@ -19,26 +36,7 @@ export function getWholesaleTier(totalQty: number): WholesaleTier | null {
   return matched;
 }
 
-export function getNextWholesaleTier(totalQty: number): {
-  tier: WholesaleTier;
-  remaining: number;
-} | null {
-  for (const tier of SITE_CONFIG.wholesaleTiers) {
-    if (totalQty < tier.minQty) {
-      return {
-        tier,
-        remaining: tier.minQty - totalQty,
-      };
-    }
-  }
-  return null;
-}
-
 export function applyDiscount(amount: number, discountPct: number): number {
   if (discountPct <= 0) return Math.round(amount);
   return Math.round(amount * (1 - discountPct / 100));
-}
-
-export function getTransferPrice(amount: number): number {
-  return applyDiscount(amount, SITE_CONFIG.transferDiscountPct);
 }

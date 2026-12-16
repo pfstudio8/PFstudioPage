@@ -17,7 +17,6 @@ export const SITE_CONFIG = {
   schedule: 'Lunes a viernes de 9 a 18 hs',
   location: 'CABA, envíos a todo el país',
   productionTime: '48 hs hábiles',
-  transferDiscountPct: 10,
   wholesaleTiers: [
     { minQty: 10, discountPct: 15, label: '10+ u.' },
     { minQty: 30, discountPct: 25, label: '30+ u.' },

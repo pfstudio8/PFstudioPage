@@ -28,9 +28,9 @@ const GRID_SPANS = [
     {
       GALLERY_PROJECTS.map((project, index) => (
         <article
-          class={`group bg-surface-lowest border border-outline-variant rounded-sm overflow-hidden flex flex-col ${GRID_SPANS[index] ?? 'lg:col-span-6'}`}
+          class={`group bg-surface-lowest border border-outline-variant rounded-sm overflow-hidden flex flex-col transition-colors duration-200 hover:border-outline ${GRID_SPANS[index] ?? 'lg:col-span-6'}`}
         >
-          <div class="relative aspect-[16/10] sm:aspect-[4/3] lg:h-[290px] lg:aspect-auto bg-surface-low border-b border-outline-variant overflow-hidden">
+          <div class="relative aspect-[16/10] sm:aspect-[4/3] lg:h-[300px] lg:aspect-auto bg-surface-low border-b border-outline-variant overflow-hidden">
             <img
               src={project.imagen}
               width="1200"
@@ -42,11 +42,13 @@ const GRID_SPANS = [
             />
           </div>
           <div class="p-5 sm:p-6 flex flex-col gap-2 flex-1">
-            <div class="flex items-center justify-between gap-2 text-xs">
+            <div class="flex items-center justify-between gap-2 text-xs pb-2 border-b border-outline-variant/60">
               <span class="font-semibold text-primary">{project.categoria}</span>
-              <span class="font-medium text-ink-muted tabular-nums">{project.cantidad}</span>
+              <span class="font-mono-tech text-[11.5px] font-medium text-ink-muted tabular-nums">
+                {project.cantidad}
+              </span>
             </div>
-            <h3 class="font-display text-lg font-bold tracking-[-0.015em] text-ink leading-snug mt-0.5">
+            <h3 class="font-display text-[19px] font-bold tracking-[-0.02em] text-ink leading-snug mt-1">
               {project.titulo}
             </h3>
             <p class="text-sm text-ink-muted leading-relaxed text-pretty">{project.detalle}</p>
@@ -64,10 +66,10 @@ const GRID_SPANS = [
           <figure class="md:px-8 md:first:pl-0 md:last:pr-0 flex flex-col justify-between gap-6">
             <div class="flex flex-col gap-3">
               <div class="flex items-center justify-between gap-2 text-xs">
-                <span class="font-semibold text-ink tabular-nums">5.0 / 5</span>
+                <span class="font-mono-tech font-semibold text-ink tabular-nums">5.0 / 5</span>
                 <span class="font-medium text-ink-muted">{item.producto}</span>
               </div>
-              <blockquote class="text-[15px] text-ink leading-relaxed text-pretty">
+              <blockquote class="font-editorial text-[16px] sm:text-[17px] text-ink leading-[1.65] text-pretty">
                 “{item.texto}”
               </blockquote>
             </div>

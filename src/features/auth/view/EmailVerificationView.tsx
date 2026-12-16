@@ -58,7 +58,7 @@ export default function EmailVerificationView() {
     }
 
     setStatus('loading');
-    setMessage('Validando tu enlace de confirmación...');
+    setMessage('Validando tu enlace de confirmación…');
     apiFetch<{ verified: boolean; email: string; nombre: string; user?: ServerUserPayload }>(
       '/api/auth/verify-email',
       {
@@ -197,6 +197,7 @@ export default function EmailVerificationView() {
                       placeholder="vos@ejemplo.com"
                       autoComplete="email"
                       inputMode="email"
+                      spellCheck={false}
                       className="flex-1 min-w-0 h-full px-3 bg-transparent text-sm text-auth-ink placeholder:text-auth-ink-muted/70 focus:outline-none"
                     />
                   </div>
@@ -232,7 +233,7 @@ export default function EmailVerificationView() {
                   className="inline-flex items-center gap-1.5 rounded-full border border-auth-outline-variant bg-white px-4 py-2.5 text-xs font-semibold text-auth-ink hover:bg-auth-surface-container transition-colors disabled:opacity-60 cursor-pointer"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${resending ? 'animate-spin' : ''}`} />
-                  <span>{resending ? 'Enviando...' : 'Reenviar código por correo'}</span>
+                  <span>{resending ? 'Enviando…' : 'Reenviar código por correo'}</span>
                 </button>
               </>
             )}

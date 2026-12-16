@@ -66,6 +66,7 @@ interface AuthVisualCopy {
   badgeLabel: string;
   title: string;
   subtitle: string;
+  highlights: string[];
   image: string;
   imageAlt: string;
   switchPrompt: string;
@@ -99,39 +100,42 @@ export function getAuthLoaderCopy(
 
 export const AUTH_COPY: Record<AuthVisualKey, AuthVisualCopy> = {
   login: {
-    badgeLabel: 'Muestra digital sin cargo',
-    title: 'Retomá tus pedidos donde los dejaste.',
+    badgeLabel: 'Nuevo por acá',
+    title: '¿Primera vez en PFstudio?',
     subtitle:
-      'Consultá el estado de tus entregas, revisá presupuestos y repetí pedidos en un solo lugar.',
-    image: '/images/auth-studio.jpg',
+      'Sumate en un minuto y guardá tus diseños, pedidos y muestras digitales para volver cuando quieras.',
+    highlights: ['Muestra previa gratis', 'Desde 1 unidad', 'Envíos a todo el país'],
+    image: '/images/auth-login-visual.jpg',
     imageAlt:
-      'Escritorio de PFstudio con cuaderno geométrico CMYK, tarjetas de muestras de color y taza cerámica personalizada',
+      'Taza cerámica y botella térmica personalizadas con diseño geométrico CMYK sobre mesa de estudio luminosa',
     switchPrompt: '¿Todavía no tenés cuenta?',
-    switchCta: 'Crear cuenta',
+    switchCta: 'Crear mi cuenta',
     switchIcon: 'register',
   },
   register: {
-    badgeLabel: 'Producción en 48 hs hábiles',
-    title: 'Creá tu cuenta y guardá tus diseños.',
+    badgeLabel: '¡Qué lindo que te sumes!',
+    title: 'Tus ideas, listas para cobrar vida.',
     subtitle:
-      'Seguí cada etapa de tus pedidos y aprobá la vista previa digital antes de estampar.',
-    image: '/images/hero-showcase.jpg',
+      'Te acompañamos en cada paso: elegís el producto, aprobás la vista previa por WhatsApp y nosotros lo estampamos.',
+    highlights: ['Colores vibrantes HD', 'Atención cercana', 'Listo en 48 hs hábiles'],
+    image: '/images/auth-register-visual.jpg',
     imageAlt:
-      'Bolsa tote, remera, taza cerámica y botella térmica sublimadas a todo color en PFstudio',
-    switchPrompt: '¿Ya tenés cuenta?',
+      'Remera, tote bag, taza sublimada y muestras de color dispuestas sobre tela natural con luz de taller',
+    switchPrompt: '¿Ya sos parte de PFstudio?',
     switchCta: 'Iniciar sesión',
     switchIcon: 'login',
   },
   recovery: {
-    badgeLabel: 'Acceso protegido',
-    title: 'Recuperá el acceso en un minuto.',
+    badgeLabel: 'Te ayudamos a volver',
+    title: 'Tranquilo, a cualquiera le pasa.',
     subtitle:
-      'Tus pedidos, facturas y archivos siguen resguardados en tu cuenta de PFstudio.',
-    image: '/images/gallery-corporate.jpg',
+      'Te mandamos un enlace seguro a tu correo para crear una clave nueva en segundos. Tus pedidos siguen intactos.',
+    highlights: ['Enlace seguro', 'Sin perder tus datos', 'Listo en segundos'],
+    image: '/images/auth-recovery-visual.jpg',
     imageAlt:
-      'Kits corporativos sublimados de PFstudio con taza, botella térmica y tote bag',
-    switchPrompt: '¿Recordaste tu clave?',
-    switchCta: 'Iniciar sesión',
+      'Rincón luminoso de estudio con cuaderno de tapa dura, taza de café y bolígrafo sobre escritorio cálido',
+    switchPrompt: '¿Ya recordaste tu clave?',
+    switchCta: 'Volver a ingresar',
     switchIcon: 'login',
   },
 };

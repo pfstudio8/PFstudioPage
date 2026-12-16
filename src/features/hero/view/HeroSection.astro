@@ -1,59 +1,169 @@
 ---
-import { HERO_CONTENT } from '../model/hero.model';
+import { SITE_CONFIG } from '@shared/config/site';
+import { HERO_CONTENT, HERO_SPECIMENS } from '../model/hero.model';
 ---
 
-<section class="relative bg-surface border-b border-outline-variant">
-  <div class="max-w-[1280px] mx-auto px-5 sm:px-6 lg:px-8 pt-10 pb-12 md:pt-16 md:pb-16">
-    <!-- Asymmetric Architectural Editorial Header -->
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10 items-end pb-9 md:pb-12">
-      <div class="lg:col-span-7">
-        <h1 class="font-display text-[38px] leading-[1.02] sm:text-[52px] lg:text-[64px] font-bold tracking-[-0.035em] text-ink text-balance max-w-[16ch]">
-          {HERO_CONTENT.headline}
-        </h1>
-      </div>
+<section class="relative bg-surface-lowest border-b border-outline-variant">
+  <div class="max-w-[1280px] mx-auto px-5 sm:px-6 lg:px-8 py-8 sm:py-14 lg:py-20">
+    <!-- Spacious Print-Studio Split Hero -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 sm:gap-10 lg:gap-14 items-center">
+      <!-- Left Editorial Voice (5 cols) -->
+      <div class="lg:col-span-5 flex flex-col gap-5 sm:gap-6">
+        <div class="flex flex-col gap-3.5 sm:gap-4">
+          <p class="inline-flex items-center gap-2 text-xs font-medium text-ink-muted">
+            <span class="w-5 h-[2px] bg-primary" aria-hidden="true"></span>
+            <span>Taller de sublimación HD a pedido</span>
+          </p>
 
-      <div class="lg:col-span-5 flex flex-col gap-6 lg:pb-1">
-        <p class="text-[15px] sm:text-base text-ink-muted max-w-[46ch] leading-relaxed text-pretty">
-          {HERO_CONTENT.subcopy}
-        </p>
+          <h1 class="font-display text-[34px] min-[390px]:text-[38px] leading-[1.02] sm:text-[52px] lg:text-[56px] xl:text-[62px] font-extrabold tracking-[-0.035em] text-ink text-balance">
+            {HERO_CONTENT.headline}
+          </h1>
 
-        <div class="flex flex-wrap items-center gap-3">
+          <p class="text-[15px] sm:text-[17px] text-ink-muted max-w-[42ch] leading-[1.6] text-pretty">
+            {HERO_CONTENT.subcopy}
+          </p>
+        </div>
+
+        <div class="flex flex-col min-[420px]:flex-row flex-wrap items-stretch min-[420px]:items-center gap-3 sm:gap-4 pt-1">
           <a
             href={HERO_CONTENT.primaryCta.href}
-            class="inline-flex items-center justify-center min-h-[46px] px-6 rounded-sm bg-ink text-on-primary font-semibold text-sm hover:bg-primary transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+            class="inline-flex items-center justify-center min-h-[48px] px-7 rounded-sm bg-ink text-on-primary font-semibold text-sm hover:bg-primary transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
           >
             {HERO_CONTENT.primaryCta.label}
           </a>
 
           <a
             href={HERO_CONTENT.secondaryCta.href}
-            class="inline-flex items-center justify-center min-h-[46px] px-6 rounded-sm border border-outline-variant bg-surface-lowest text-ink font-semibold text-sm hover:border-ink transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+            class="inline-flex items-center justify-center min-h-[44px] px-2 font-semibold text-sm text-ink underline decoration-outline underline-offset-4 hover:text-primary hover:decoration-primary transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
           >
             {HERO_CONTENT.secondaryCta.label}
           </a>
         </div>
+
+        <!-- Editorial Atelier Guarantee (Fraunces Serif) -->
+        <div class="pt-6 mt-2 border-t border-outline-variant max-w-[42ch]">
+          <p class="font-editorial italic text-[15.5px] sm:text-[16.5px] text-ink-muted leading-[1.65] text-pretty">
+            “Colores calibrados, tinta integrada al material y aprobación digital antes de cada prensa.”
+          </p>
+        </div>
       </div>
+
+      <!-- Right Studio Specimen Showcase (7 cols) -->
+      <figure class="lg:col-span-7 animate-specimen-reveal">
+        <div class="overflow-hidden rounded-sm border border-outline-variant bg-surface-lowest">
+          <div class="relative bg-surface-low overflow-hidden">
+            <img
+              id="hero-specimen-img"
+              src={HERO_CONTENT.showcaseImage.src}
+              width={HERO_CONTENT.showcaseImage.width}
+              height={HERO_CONTENT.showcaseImage.height}
+              alt={HERO_CONTENT.showcaseImage.alt}
+              class="w-full aspect-[4/3] lg:aspect-[16/11] max-h-[520px] object-cover object-center block transition-opacity duration-200"
+              fetchpriority="high"
+              decoding="async"
+            />
+
+            <!-- Tactile 3-Specimen Switcher (zero React JS overhead) -->
+            <div
+              class="absolute bottom-3 left-3 right-3 sm:right-auto inline-flex items-center gap-1 p-1 rounded-sm bg-surface-lowest/92 backdrop-blur-md border border-outline-variant/90 shadow-xs"
+              role="group"
+              aria-label="Cambiar muestra del taller"
+            >
+              {
+                HERO_SPECIMENS.map((spec, idx) => (
+                  <button
+                    type="button"
+                    data-hero-specimen
+                    data-src={spec.src}
+                    data-alt={spec.alt}
+                    aria-pressed={idx === 0 ? 'true' : 'false'}
+                    class={`flex-1 sm:flex-none px-2.5 py-1 rounded-xs font-mono-tech text-[11px] font-medium transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ink ${
+                      idx === 0
+                        ? 'bg-ink text-on-primary'
+                        : 'text-ink-muted hover:text-ink hover:bg-surface-low'
+                    }`}
+                  >
+                    {spec.label}
+                  </button>
+                ))
+              }
+            </div>
+          </div>
+
+          <!-- Calibrated CMYK Seam -->
+          <div class="h-[3px] w-full cmyk-bar" aria-hidden="true"></div>
+
+          <!-- Docked 3-Cell Workshop Proof Strip -->
+          <figcaption class="grid grid-cols-3 divide-x divide-outline-variant bg-surface">
+            <div class="px-3.5 py-3.5 sm:px-5 sm:py-4 flex flex-col gap-0.5">
+              <span class="text-[11px] sm:text-xs text-ink-muted">Producción</span>
+              <span class="font-mono-tech text-xs sm:text-sm font-semibold text-ink tabular-nums">
+                {SITE_CONFIG.productionTime}
+              </span>
+            </div>
+            <div class="px-3.5 py-3.5 sm:px-5 sm:py-4 flex flex-col gap-0.5">
+              <span class="text-[11px] sm:text-xs text-ink-muted">Pedido mínimo</span>
+              <span class="font-mono-tech text-xs sm:text-sm font-semibold text-ink tabular-nums">
+                Desde 1&nbsp;u.
+              </span>
+            </div>
+            <div class="px-3.5 py-3.5 sm:px-5 sm:py-4 flex flex-col gap-0.5">
+              <span class="text-[11px] sm:text-xs text-ink-muted">Muestra digital</span>
+              <span class="font-mono-tech text-xs sm:text-sm font-semibold text-success">
+                Sin cargo
+              </span>
+            </div>
+          </figcaption>
+        </div>
+      </figure>
     </div>
-
-    <!-- Unobstructed Full-Width Studio Specimen Photograph -->
-    <figure class="animate-specimen-reveal">
-      <div class="overflow-hidden rounded-sm border border-outline-variant bg-surface-low">
-        <img
-          src={HERO_CONTENT.showcaseImage.src}
-          width={HERO_CONTENT.showcaseImage.width}
-          height={HERO_CONTENT.showcaseImage.height}
-          alt={HERO_CONTENT.showcaseImage.alt}
-          class="w-full aspect-[4/3] sm:aspect-[16/10] lg:aspect-[16/9] max-h-[560px] object-cover object-center block"
-          fetchpriority="high"
-          decoding="async"
-        />
-        <div class="h-[2px] w-full cmyk-bar" aria-hidden="true"></div>
-      </div>
-
-      <figcaption class="pt-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs sm:text-[13px] text-ink-muted">
-        <span class="font-medium text-ink">{HERO_CONTENT.proofCaption.left}</span>
-        <span>{HERO_CONTENT.proofCaption.right}</span>
-      </figcaption>
-    </figure>
   </div>
 </section>
+
+<script is:inline>
+  (() => {
+    const img = document.getElementById('hero-specimen-img');
+    const buttons = Array.from(document.querySelectorAll('[data-hero-specimen]'));
+    if (!img || buttons.length === 0) return;
+
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const ACTIVE_CLS = ['bg-ink', 'text-on-primary'];
+    const IDLE_CLS = ['text-ink-muted', 'hover:text-ink', 'hover:bg-surface-low'];
+    let loadSeq = 0;
+
+    function select(btn) {
+      const nextSrc = btn.getAttribute('data-src');
+      const nextAlt = btn.getAttribute('data-alt') || '';
+      if (!nextSrc || img.getAttribute('src') === nextSrc) return;
+      const mySeq = ++loadSeq;
+
+      buttons.forEach((b) => {
+        const active = b === btn;
+        b.setAttribute('aria-pressed', active ? 'true' : 'false');
+        ACTIVE_CLS.forEach((c) => b.classList.toggle(c, active));
+        IDLE_CLS.forEach((c) => b.classList.toggle(c, !active));
+      });
+
+      if (reduced) {
+        img.src = nextSrc;
+        img.alt = nextAlt;
+        return;
+      }
+      img.style.opacity = '0.35';
+      const loader = new Image();
+      loader.onload = () => {
+        if (mySeq !== loadSeq) return;
+        img.src = nextSrc;
+        img.alt = nextAlt;
+        img.style.opacity = '1';
+      };
+      loader.onerror = () => {
+        if (mySeq !== loadSeq) return;
+        img.style.opacity = '1';
+      };
+      loader.src = nextSrc;
+    }
+
+    buttons.forEach((btn) => btn.addEventListener('click', () => select(btn)));
+  })();
+</script>

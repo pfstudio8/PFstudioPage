@@ -2,6 +2,7 @@ import path from 'node:path';
 import { getSharedDatabase } from './db.mjs';
 import { getEnvConfig } from './env.mjs';
 import { createRateLimiter } from './rate-limit.mjs';
+import { listUserAuditLogs } from './services/audit.service.mjs';
 import {
   checkResetToken,
   getSessionByCookie,
@@ -12,6 +13,7 @@ import {
   resendVerificationEmail,
   resetPasswordWithToken,
   SESSION_COOKIE_NAME,
+  updateOwnProfile,
   verifyEmailOtp,
   verifyEmailToken,
 } from './services/auth.service.mjs';
@@ -58,28 +60,39 @@ import {
 } from './services/transactions.service.mjs';
 import { ValidationError } from './validation.mjs';
 
+const BASE_CSP =
+  "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https: data:; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
+
 export const SECURITY_HEADERS = Object.freeze({
   'X-Content-Type-Options': 'nosniff',
   'X-Frame-Options': 'DENY',
   'Referrer-Policy': 'no-referrer',
-  'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
-  'Content-Security-Policy':
-    "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https: data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
+  'Cross-Origin-Opener-Policy': 'same-origin',
+  'Cross-Origin-Resource-Policy': 'same-origin',
+  'X-Permitted-Cross-Domain-Policies': 'none',
+  'X-DNS-Prefetch-Control': 'off',
+  'Content-Security-Policy': BASE_CSP,
 });
 
+const MAX_REQUEST_URL_LENGTH = 2048;
+
 const PROTECTED_PAGE_ROUTES = [
+  { prefix: '/panel/auditoria', module: 'dashboard' },
   { prefix: '/panel/usuarios', module: 'usuarios' },
   { prefix: '/panel/perfiles', module: 'perfiles' },
   { prefix: '/panel/maestros', module: 'tablas_maestras' },
   { prefix: '/panel/transacciones', module: 'transacciones' },
   { prefix: '/panel/mis-pedidos', module: 'mis_pedidos' },
   { prefix: '/panel', module: 'dashboard' },
+  { prefix: '/mi-perfil', authOnly: true },
+  { prefix: '/mis-pedidos', authOnly: true },
 ];
 
 const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
 function parseCookies(cookieHeader) {
-  const result = {};
+  const result = Object.create(null);
   if (!cookieHeader) return result;
   for (const part of cookieHeader.split(';')) {
     const idx = part.indexOf('=');
@@ -116,10 +129,26 @@ function isRequestHttps(req, config) {
   return firstProto === 'https';
 }
 
+export function buildSecurityHeaders(req, config) {
+  if (!isRequestHttps(req, config)) {
+    return SECURITY_HEADERS;
+  }
+  return {
+    ...SECURITY_HEADERS,
+    'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
+    'Content-Security-Policy': config.isProduction
+      ? `${BASE_CSP}; upgrade-insecure-requests`
+      : BASE_CSP,
+  };
+}
+
+const responseSecHeaders = new WeakMap();
+
 function sendJson(res, status, data, extraHeaders = {}) {
+  const baseHeaders = responseSecHeaders.get(res) || SECURITY_HEADERS;
   const body = JSON.stringify(data);
   res.writeHead(status, {
-    ...SECURITY_HEADERS,
+    ...baseHeaders,
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
     ...extraHeaders,
@@ -128,8 +157,9 @@ function sendJson(res, status, data, extraHeaders = {}) {
 }
 
 function sendRedirect(res, location) {
+  const baseHeaders = responseSecHeaders.get(res) || SECURITY_HEADERS;
   res.writeHead(302, {
-    ...SECURITY_HEADERS,
+    ...baseHeaders,
     Location: location,
     'Cache-Control': 'no-store',
   });
@@ -162,15 +192,20 @@ function assertSameOriginCsrf(req, config) {
   }
 
   const allowedOrigins = new Set();
+  const appIsHttps = config.appUrl.startsWith('https://');
   try {
     allowedOrigins.add(new URL(config.appUrl).origin);
   } catch {
     // Ignore malformed appUrl
   }
-  const reqHost = typeof req.headers.host === 'string' ? req.headers.host.trim() : '';
-  if (reqHost) {
-    allowedOrigins.add(`http://${reqHost}`);
-    allowedOrigins.add(`https://${reqHost}`);
+  if (!config.isProduction) {
+    const reqHost = typeof req.headers.host === 'string' ? req.headers.host.trim() : '';
+    if (reqHost) {
+      if (!appIsHttps) {
+        allowedOrigins.add(`http://${reqHost}`);
+      }
+      allowedOrigins.add(`https://${reqHost}`);
+    }
   }
 
   const origin = typeof req.headers.origin === 'string' ? req.headers.origin.trim() : '';
@@ -188,9 +223,24 @@ function assertSameOriginCsrf(req, config) {
       if (!allowedOrigins.has(refOrigin)) {
         throw new ValidationError('Referer de solicitud no permitido (protección CSRF).', 403);
       }
+      return;
     } catch (err) {
       if (err instanceof ValidationError) throw err;
       throw new ValidationError('Referer de solicitud inválido (protección CSRF).', 403);
+    }
+  }
+
+  // Fail closed in production when a cookie-authenticated mutation arrives without Origin/Referer
+  if (config.isProduction && req.headers.cookie) {
+    const xrw =
+      typeof req.headers['x-requested-with'] === 'string'
+        ? req.headers['x-requested-with'].trim().toLowerCase()
+        : '';
+    if (secFetchSite !== 'same-origin' && xrw !== 'xmlhttprequest') {
+      throw new ValidationError(
+        'Falta verificación de origen en solicitud con sesión activa (protección CSRF).',
+        403,
+      );
     }
   }
 }
@@ -309,9 +359,24 @@ function getFallbackRouteForSession(session, deniedPathname) {
 
 function getClientIp(req, config) {
   if (config.trustProxy) {
+    if (config.trustCloudflare) {
+      const cfIp = req.headers['cf-connecting-ip'];
+      if (typeof cfIp === 'string' && cfIp.trim()) {
+        return cfIp.trim().slice(0, 64);
+      }
+    }
     const xff = req.headers['x-forwarded-for'];
     if (typeof xff === 'string' && xff.trim()) {
-      return xff.split(',')[0].trim().slice(0, 64);
+      const parts = xff
+        .split(',')
+        .map((p) => p.trim())
+        .filter(Boolean);
+      if (parts.length > 0) {
+        // Pick rightmost untrusted hop added by our trusted proxy (immune to client-prepended XFF spoofing)
+        const hops = Math.max(1, Number(config.trustProxyHops) || 1);
+        const idx = Math.max(0, parts.length - hops);
+        return parts[idx].slice(0, 64);
+      }
     }
   }
   return String(req.socket?.remoteAddress || 'unknown').slice(0, 64);
@@ -328,10 +393,29 @@ export function createAppMiddleware({ db: customDb = null, envOverrides = {} } =
     rateLimiter.consume(`${bucketName}:${ip}`, { max, windowMs });
   }
 
+  function enforceAccountRateLimit(bucketName, rawEmail, { max, windowMs }) {
+    if (config.disableRateLimit) return;
+    const key = String(rawEmail || '').trim().toLowerCase().slice(0, 160);
+    if (!key) return;
+    rateLimiter.consume(`${bucketName}:acct:${key}`, { max, windowMs });
+  }
+
   return async function appMiddleware(req, res, next) {
+    const secHeaders = buildSecurityHeaders(req, config);
+    responseSecHeaders.set(res, secHeaders);
+
+    if (typeof req.url === 'string' && req.url.length > MAX_REQUEST_URL_LENGTH) {
+      res.writeHead(414, {
+        ...secHeaders,
+        'Content-Type': 'text/plain; charset=utf-8',
+      });
+      res.end('URL demasiado extensa');
+      return;
+    }
+
     const urlObj = parseRequestUrlSafe(req);
     if (!urlObj) {
-      return sendJson(res, 400, { error: 'Solicitud HTTP inválida.' });
+      return sendJson(res, 400, { error: 'Solicitud HTTP inválida.' }, {}, secHeaders);
     }
 
     let decodedPathname;
@@ -339,16 +423,16 @@ export function createAppMiddleware({ db: customDb = null, envOverrides = {} } =
       decodedPathname = decodeURIComponent(urlObj.pathname);
     } catch {
       res.writeHead(400, {
-        ...SECURITY_HEADERS,
+        ...secHeaders,
         'Content-Type': 'text/plain; charset=utf-8',
       });
       res.end('Ruta inválida');
       return;
     }
 
-    if (decodedPathname.includes('\0')) {
+    if (/[\u0000-\u001f\u007f\\]/.test(decodedPathname)) {
       res.writeHead(400, {
-        ...SECURITY_HEADERS,
+        ...secHeaders,
         'Content-Type': 'text/plain; charset=utf-8',
       });
       res.end('Ruta inválida');
@@ -364,7 +448,7 @@ export function createAppMiddleware({ db: customDb = null, envOverrides = {} } =
       if (rule) {
         if (method !== 'GET' && method !== 'HEAD') {
           res.writeHead(405, {
-            ...SECURITY_HEADERS,
+            ...secHeaders,
             'Content-Type': 'text/plain; charset=utf-8',
             Allow: 'GET, HEAD',
           });
@@ -379,10 +463,13 @@ export function createAppMiddleware({ db: customDb = null, envOverrides = {} } =
           if (!session) {
             const safeNext = stripHtmlSuffix(pathname) + urlObj.search;
             const nextParam = encodeURIComponent(safeNext);
-            return sendRedirect(res, `/acceso?next=${nextParam}&motivo=sesion_requerida`);
+            return sendRedirect(res, `/acceso?next=${nextParam}&motivo=sesion_requerida`, secHeaders);
           }
 
-          if (session.user.perfil?.codigo !== 'admin' || !hasAnyModule(session, [rule.module])) {
+          if (
+            !rule.authOnly &&
+            (session.user.perfil?.codigo !== 'admin' || !hasAnyModule(session, [rule.module]))
+          ) {
             const fallback =
               session.user.perfil?.codigo === 'admin'
                 ? getFallbackRouteForSession(session, stripHtmlSuffix(pathname))
@@ -390,11 +477,12 @@ export function createAppMiddleware({ db: customDb = null, envOverrides = {} } =
             return sendRedirect(
               res,
               `${fallback}?acceso_denegado=${encodeURIComponent(rule.module)}`,
+              secHeaders,
             );
           }
         } catch (err) {
           console.error('[Page Guard Error]', err);
-          return sendRedirect(res, '/acceso?motivo=sesion_requerida');
+          return sendRedirect(res, '/acceso?motivo=sesion_requerida', secHeaders);
         }
       }
       return next();
@@ -404,21 +492,34 @@ export function createAppMiddleware({ db: customDb = null, envOverrides = {} } =
       return next();
     }
 
+    // Reject cross-origin CORS preflights cleanly with no Access-Control-Allow-Origin
+    if (method === 'OPTIONS') {
+      res.writeHead(204, {
+        ...secHeaders,
+        'Cache-Control': 'no-store',
+      });
+      res.end();
+      return;
+    }
+
     // 2. API Routes
     try {
+      // General API flood protection BEFORE DB/session lookup
+      enforceRateLimit(req, 'api:global', { max: 120, windowMs: 60 * 1000 });
+
       if (MUTATING_METHODS.has(method)) {
         assertSameOriginCsrf(req, config);
+      }
+
+      // Health (lightweight, no DB/session hit needed)
+      if (pathname === '/api/health' && method === 'GET') {
+        return sendJson(res, 200, { ok: true }, {}, secHeaders);
       }
 
       const db = await getDb();
       const cookies = parseCookies(req.headers.cookie);
       const sessionCookie = cookies[SESSION_COOKIE_NAME] || null;
       const session = await getSessionByCookie(db, config, sessionCookie);
-
-      // Health (omit internal engine details)
-      if (pathname === '/api/health' && method === 'GET') {
-        return sendJson(res, 200, { ok: true });
-      }
 
       // Public catalog (live from master tables)
       if (pathname === '/api/catalog' && method === 'GET') {
@@ -479,13 +580,15 @@ export function createAppMiddleware({ db: customDb = null, envOverrides = {} } =
       if (pathname === '/api/auth/resend-verification' && method === 'POST') {
         enforceRateLimit(req, 'auth:resend', { max: 8, windowMs: 15 * 60 * 1000 });
         const body = await readJsonBody(req, { maxBytes: 16 * 1024 });
+        enforceAccountRateLimit('auth:resend', body?.email, { max: 5, windowMs: 15 * 60 * 1000 });
         const result = await resendVerificationEmail(db, config, body?.email);
-        return sendJson(res, 200, result);
+        return sendJson(res, 200, result, {}, secHeaders);
       }
 
       if (pathname === '/api/auth/login' && method === 'POST') {
         enforceRateLimit(req, 'auth:login', { max: 10, windowMs: 15 * 60 * 1000 });
         const body = await readJsonBody(req, { maxBytes: 16 * 1024 });
+        enforceAccountRateLimit('auth:login', body?.email, { max: 20, windowMs: 15 * 60 * 1000 });
         const result = await loginUser(db, config, body, {
           ip: getClientIp(req, config),
           userAgent: req.headers['user-agent'] || null,
@@ -504,6 +607,7 @@ export function createAppMiddleware({ db: customDb = null, envOverrides = {} } =
               isHttps,
             ),
           },
+          secHeaders,
         );
       }
 
@@ -535,11 +639,20 @@ export function createAppMiddleware({ db: customDb = null, envOverrides = {} } =
         });
       }
 
+      if (pathname === '/api/auth/me' && method === 'PATCH') {
+        enforceRateLimit(req, 'auth:profile', { max: 20, windowMs: 15 * 60 * 1000 });
+        const auth = requireAuth(session);
+        const body = await readJsonBody(req, { maxBytes: 16 * 1024 });
+        const result = await updateOwnProfile(db, auth, body);
+        return sendJson(res, 200, result);
+      }
+
       if (pathname === '/api/auth/forgot-password' && method === 'POST') {
         enforceRateLimit(req, 'auth:forgot', { max: 8, windowMs: 15 * 60 * 1000 });
         const body = await readJsonBody(req, { maxBytes: 16 * 1024 });
+        enforceAccountRateLimit('auth:forgot', body?.email, { max: 5, windowMs: 15 * 60 * 1000 });
         const result = await requestPasswordRecovery(db, config, body?.email);
-        return sendJson(res, 200, result);
+        return sendJson(res, 200, result, {}, secHeaders);
       }
 
       if (pathname === '/api/auth/reset-password/verify' && method === 'POST') {
@@ -577,6 +690,18 @@ export function createAppMiddleware({ db: customDb = null, envOverrides = {} } =
             )
           : [];
         return sendJson(res, 200, { stats, recentEmails });
+      }
+
+      // ----------------------------------------------------------------------
+      // User Audit Log (Auditoría de usuarios) — Exclusive to Sole Admin
+      // ----------------------------------------------------------------------
+      if (pathname === '/api/audit/users' && method === 'GET') {
+        requireModule(session, 'dashboard');
+        const search = urlObj.searchParams.get('search') || '';
+        const evento = urlObj.searchParams.get('evento') || 'all';
+        const limit = Number(urlObj.searchParams.get('limit') || 150);
+        const result = await listUserAuditLogs(db, { search, evento, limit });
+        return sendJson(res, 200, result);
       }
 
       // ----------------------------------------------------------------------
@@ -871,21 +996,28 @@ export function createAppMiddleware({ db: customDb = null, envOverrides = {} } =
             code: err.code || undefined,
           },
           extraHeaders,
+          secHeaders,
         );
       }
       const pgCode = err && typeof err === 'object' ? err.code : null;
       const msg = err instanceof Error ? err.message : String(err);
       if (pgCode === '23505' || msg.includes('UNIQUE constraint failed')) {
-        return sendJson(res, 409, { error: 'Ya existe un registro con ese valor único.' });
+        return sendJson(res, 409, { error: 'Ya existe un registro con ese valor único.' }, {}, secHeaders);
       }
       if (pgCode === 'ECONNREFUSED') {
         console.error('[DB Connection Refused]', err);
-        return sendJson(res, 503, {
-          error: 'Servicio temporalmente no disponible. Intentá nuevamente en unos momentos.',
-        });
+        return sendJson(
+          res,
+          503,
+          {
+            error: 'Servicio temporalmente no disponible. Intentá nuevamente en unos momentos.',
+          },
+          {},
+          secHeaders,
+        );
       }
       console.error('[API Error]', err);
-      return sendJson(res, 500, { error: 'Error interno del servidor.' });
+      return sendJson(res, 500, { error: 'Error interno del servidor.' }, {}, secHeaders);
     }
   };
 }

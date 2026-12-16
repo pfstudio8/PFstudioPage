@@ -283,6 +283,17 @@ function EyeTracker({
        Off screen or in a background tab the loop stops; it starts
        again the moment the ball comes back into view */
     let seen = true;
+    let blinkTimer = 0;
+
+    const scheduleBlinkWake = (now: number) => {
+      window.clearTimeout(blinkTimer);
+      if (!seen || document.hidden) return;
+      const delay = Math.max(16, nextBlink - now);
+      blinkTimer = window.setTimeout(() => {
+        if (seen && !document.hidden) resume();
+      }, delay);
+    };
+
     const tick = (now: number) => {
       if (!seen || document.hidden) { raf = 0; prev = 0; return; }
       const dt = prev ? Math.min(2.5, (now - prev) / 16.67) : 1;
@@ -290,6 +301,8 @@ function EyeTracker({
       if (still) {
         t.x = t.tx;
         t.y = t.ty;
+        t.vx = 0;
+        t.vy = 0;
       } else {
         /* one spring for both axes; Bounce loosens the damping */
         const k = 0.06;
@@ -298,47 +311,81 @@ function EyeTracker({
         t.vy += ((t.ty - t.y) * k - t.vy * d) * dt;
         t.x += t.vx * dt;
         t.y += t.vy * dt;
+        if (
+          Math.abs(t.tx - t.x) < 0.001 &&
+          Math.abs(t.vx) < 0.001 &&
+          Math.abs(t.ty - t.y) < 0.001 &&
+          Math.abs(t.vy) < 0.001
+        ) {
+          t.x = t.tx;
+          t.y = t.ty;
+          t.vx = 0;
+          t.vy = 0;
+        }
       }
       draw(now);
-      raf = requestAnimationFrame(tick);
+      const isBlinking = now - blink < 160;
+      const isMoving =
+        t.x !== t.tx || t.y !== t.ty || t.vx !== 0 || t.vy !== 0;
+      if (isMoving || isBlinking) {
+        raf = requestAnimationFrame(tick);
+      } else {
+        /* Park the rAF loop once settled; wake only for next blink or pointer input */
+        raf = 0;
+        prev = 0;
+        scheduleBlinkWake(now);
+      }
+    };
+    const resume = () => {
+      if (!raf && seen && !document.hidden) {
+        prev = 0;
+        raf = requestAnimationFrame(tick);
+      }
     };
     raf = requestAnimationFrame(tick);
-    const resume = () => { if (!raf && seen && !document.hidden) raf = requestAnimationFrame(tick); };
-    const io = new IntersectionObserver(([e]) => { seen = e.isIntersecting; resume(); });
+    const io = new IntersectionObserver(([e]) => {
+      seen = e.isIntersecting;
+      if (seen) resume();
+      else window.clearTimeout(blinkTimer);
+    });
     io.observe(el);
     document.addEventListener("visibilitychange", resume);
-    const unwatch = () => { io.disconnect(); document.removeEventListener("visibilitychange", resume); };
+    const unwatch = () => {
+      window.clearTimeout(blinkTimer);
+      io.disconnect();
+      document.removeEventListener("visibilitychange", resume);
+    };
 
-    /* ── the face goes where you are ──────────────────────────
-       A spot out along the pointer's direction, further the
-       further away you are — so on top of it the face is dead
-       centre, and off in a corner it is out by that corner's
-       rim, turned, one eye smaller and the pair leaning. */
-    /* ── only while you are in its card ─────────────────────
-       It watches the pointer while the pointer is inside the
-       card, stage or board it sits in, and faces front again the
-       moment you leave — a wall of these all turning after a
-       cursor crossing the page read as noise. The reach is
-       measured against that card, so the eyes arrive at the rim
-       as you arrive at its edge. */
     const frame = el.closest<HTMLElement>(within ?? ".bench-card, .dtl-block, .board, .sf-thumb") ?? el;
+    const frameIsBody = frame === document.body;
     const aim = (e: PointerEvent) => {
-      const f = frame.getBoundingClientRect();
-      if (e.clientX < f.left || e.clientX > f.right || e.clientY < f.top || e.clientY > f.bottom) {
-        t.tx = 0;
-        t.ty = 0;
-        return;
+      if (!seen || document.hidden) return;
+      let reachBase: number;
+      if (frameIsBody) {
+        reachBase = Math.min(window.innerWidth, window.innerHeight);
+      } else {
+        const f = frame.getBoundingClientRect();
+        if (e.clientX < f.left || e.clientX > f.right || e.clientY < f.top || e.clientY > f.bottom) {
+          if (t.tx !== 0 || t.ty !== 0) {
+            t.tx = 0;
+            t.ty = 0;
+            resume();
+          }
+          return;
+        }
+        reachBase = Math.min(f.width, f.height);
       }
       const r = el.getBoundingClientRect();
       const dx = e.clientX - (r.left + r.width / 2);
       const dy = e.clientY - (r.top + r.height / 2);
       const d = Math.hypot(dx, dy) || 1;
-      const reach = Math.max(60, Math.min(f.width, f.height) * 0.28);
+      const reach = Math.max(60, reachBase * 0.28);
       const far = Math.min(0.85, Math.tanh(d / reach) * (clamp(knobs.current.follow, 0, 100) / 100) * 1.5);
       t.tx = (dx / d) * far;
       t.ty = (dy / d) * far;
+      resume();
     };
-    const rest = () => { t.tx = 0; t.ty = 0; };
+    const rest = () => { t.tx = 0; t.ty = 0; resume(); };
 
     /* ── idle: straight ahead, and now and then a glance ──────
        Every 5 seconds it looks off in a random direction,
@@ -350,6 +397,7 @@ function EyeTracker({
         const far = 0.45 + Math.random() * 0.25;
         t.tx = Math.cos(a) * far;
         t.ty = Math.sin(a) * far;
+        resume();
         glance = window.setTimeout(() => {
           rest();
           glance = window.setTimeout(look, 5000 - 900);

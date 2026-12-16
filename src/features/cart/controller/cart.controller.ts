@@ -1,10 +1,10 @@
-import { useEffect, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import {
   findProductById,
   findVariantById,
   getVariantUnitPrice,
 } from '@features/catalog/model/product.model';
-import { notifyInfo, notifySuccess } from '@shared/ui/notifications';
+import { notifySuccess } from '@shared/ui/notifications';
 import {
   buildCartWhatsAppUrl,
   calculateCartSummary,
@@ -13,7 +13,6 @@ import {
   loadCartFromStorage,
   saveCartToStorage,
   type CartState,
-  type DesignStatus,
 } from '../model/cart.model';
 
 let state: CartState = { ...INITIAL_CART_STATE };
@@ -71,7 +70,7 @@ export function addToCart(
 
   const key = `${productId}::${resolvedVariantId}`;
   const existing = state.items[key];
-  const nextQty = (existing?.qty ?? 0) + 1;
+  const nextQty = Math.min(999, (existing?.qty ?? 0) + 1);
 
   state = {
     ...state,
@@ -107,7 +106,6 @@ function updateItemQty(key: string, delta: number) {
 
   if (nextQty <= 0) {
     delete nextItems[key];
-    notifyInfo('Producto quitado', `Se quitó ${existing.nombre} (${existing.variantLabel}) del carrito.`);
   } else {
     nextItems[key] = { ...existing, qty: Math.min(999, nextQty) };
   }
@@ -125,17 +123,13 @@ function removeFromCart(key: string) {
   state = { ...state, items: nextItems };
   saveCartToStorage(state);
   emit();
-  notifyInfo('Producto quitado', `Se eliminó ${existing.nombre} (${existing.variantLabel}) del carrito.`);
 }
 
 function clearCart() {
   state = {
     ...state,
     items: {},
-    designStatus: INITIAL_CART_STATE.designStatus,
-    orderNote: '',
   };
-  saveCartToStorage(state);
   try {
     if (typeof window !== 'undefined') {
       window.localStorage?.removeItem(CART_STORAGE_KEY);
@@ -147,6 +141,9 @@ function clearCart() {
 }
 
 function openCartDrawer() {
+  if (typeof window !== 'undefined' && typeof window.__PF_SONNER_DISMISS__ === 'function') {
+    window.__PF_SONNER_DISMISS__();
+  }
   state = { ...state, isDrawerOpen: true };
   emit();
 }
@@ -156,17 +153,13 @@ function closeCartDrawer() {
   emit();
 }
 
-function setDesignStatus(designStatus: DesignStatus) {
-  state = { ...state, designStatus };
-  saveCartToStorage(state);
-  emit();
-}
-
-function setOrderNote(orderNote: string) {
-  state = { ...state, orderNote };
-  saveCartToStorage(state);
-  emit();
-}
+const CART_ACTIONS = Object.freeze({
+  updateItemQty,
+  removeFromCart,
+  clearCart,
+  openCartDrawer,
+  closeCartDrawer,
+});
 
 function subscribe(listener: () => void) {
   listeners.add(listener);
@@ -190,21 +183,13 @@ export function useCartController() {
     hydrateCart();
   }, []);
 
-  const summary = calculateCartSummary(snapshot.items);
-  const whatsappUrl = buildCartWhatsAppUrl(summary, snapshot.designStatus, snapshot.orderNote);
+  const summary = useMemo(() => calculateCartSummary(snapshot.items), [snapshot.items]);
+  const whatsappUrl = useMemo(() => buildCartWhatsAppUrl(summary), [summary]);
 
   return {
     ...snapshot,
     summary,
     whatsappUrl,
-    actions: {
-      updateItemQty,
-      removeFromCart,
-      clearCart,
-      openCartDrawer,
-      closeCartDrawer,
-      setDesignStatus,
-      setOrderNote,
-    },
+    actions: CART_ACTIONS,
   };
 }

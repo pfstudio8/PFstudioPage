@@ -646,12 +646,15 @@ describe('Frontend auth logout transition & PanelShell brand navigation', () => 
         },
       };
       const htmlCliente = renderToStaticMarkup(React.createElement(AuthNavButtonView));
-      assert.match(htmlCliente, /href="\/"/);
+      assert.match(htmlCliente, /href="\/mi-perfil"/);
+      assert.match(htmlCliente, /href="\/mis-pedidos"/);
+      assert.match(htmlCliente, />Mi perfil</);
+      assert.match(htmlCliente, />Mis pedidos</);
       assert.doesNotMatch(htmlCliente, /href="\/panel/);
       assert.doesNotMatch(htmlCliente, />Panel</);
       assert.doesNotMatch(htmlCliente, /\(Cliente\)/);
 
-      // Admin account WITH modules DOES render "Panel" linking to authorized route
+      // Admin account WITH modules DOES render "Panel" linking to authorized route + account menu
       currentState = {
         ...currentState,
         user: {
@@ -676,6 +679,8 @@ describe('Frontend auth logout transition & PanelShell brand navigation', () => 
       const htmlAdmin = renderToStaticMarkup(React.createElement(AuthNavButtonView));
       assert.match(htmlAdmin, /href="\/panel"/);
       assert.match(htmlAdmin, />Panel</);
+      assert.match(htmlAdmin, /href="\/mi-perfil"/);
+      assert.match(htmlAdmin, /href="\/mis-pedidos"/);
     } finally {
       delete globalThis.__PF_TEST_AUTH_STATE__;
     }
@@ -841,6 +846,126 @@ describe('Frontend auth logout transition & PanelShell brand navigation', () => 
       assert.equal(sanitizeSameOriginRedirect(null), '');
     } finally {
       globalThis.window = prevWindow;
+    }
+  });
+
+  it('13. calculateCartSummary, calculateWholesaleQuote, formatShortDateAR y drawer colapsable de PanelShell funcionan correctamente', async () => {
+    const bundleCjs = async (entryRel) => {
+      const result = await esbuild.build({
+        entryPoints: [path.resolve(ROOT_DIR, entryRel)],
+        bundle: true,
+        write: false,
+        format: 'cjs',
+        platform: 'node',
+        tsconfig: path.resolve(ROOT_DIR, 'tsconfig.json'),
+        external: ['react', 'react-dom', 'lucide-react'],
+      });
+      const mod = { exports: {} };
+      new Function('require', 'exports', 'module', result.outputFiles[0].text)(
+        requireFromWorkspace,
+        mod.exports,
+        mod,
+      );
+      return mod.exports;
+    };
+
+    // Bloque 3: Cart wholesale tier + next tier + WhatsApp breakdown
+    const cartModel = await bundleCjs('src/features/cart/model/cart.model.ts');
+    const underTier = cartModel.calculateCartSummary({
+      'taza::blanco': {
+        key: 'taza::blanco',
+        productId: 'taza',
+        nombre: 'Taza Sublimada',
+        variantId: 'blanco',
+        variantLabel: 'Blanca',
+        unitPrice: 10000,
+        qty: 6,
+        imagen: '/images/taza.webp',
+      },
+    });
+    assert.equal(underTier.totalQty, 6);
+    assert.equal(underTier.subtotal, 60000);
+    assert.equal(underTier.discountPct, 0);
+    assert.equal(underTier.finalTotal, 60000);
+    assert.equal(underTier.nextTier?.minQty, 10);
+    assert.equal(underTier.nextTier?.remaining, 4);
+
+    const tier10 = cartModel.calculateCartSummary({
+      'taza::blanco': {
+        key: 'taza::blanco',
+        productId: 'taza',
+        nombre: 'Taza Sublimada',
+        variantId: 'blanco',
+        variantLabel: 'Blanca',
+        unitPrice: 10000,
+        qty: 10,
+        imagen: '/images/taza.webp',
+      },
+    });
+    assert.equal(tier10.discountPct, 15);
+    assert.equal(tier10.discountAmount, 15000);
+    assert.equal(tier10.finalTotal, 85000);
+    assert.equal(tier10.nextTier?.minQty, 30);
+    const waUrl = cartModel.buildCartWhatsAppUrl(tier10);
+    assert.match(decodeURIComponent(waUrl), /Descuento mayorista \(15% OFF\)/);
+
+    // Bloque 4: Wholesale quote clamp & buzo price sync
+    const wholesaleModel = await bundleCjs('src/features/wholesale/model/wholesale.model.ts');
+    const buzo = wholesaleModel.WHOLESALE_PRODUCTS.find((p) => p.id === 'buzo');
+    assert.equal(buzo?.basePrice, 36500);
+    const clampedLow = wholesaleModel.calculateWholesaleQuote('buzo', 2);
+    assert.equal(clampedLow.qty, 10);
+    const clampedHigh = wholesaleModel.calculateWholesaleQuote('buzo', 999);
+    assert.equal(clampedHigh.qty, 500);
+
+    // Bloque 1 & 5: formatShortDateAR
+    const formatLib = await bundleCjs('src/shared/lib/format.ts');
+    assert.match(formatLib.formatShortDateAR('2026-04-15 14:30:00'), /15/);
+    assert.equal(formatLib.formatShortDateAR(''), '—');
+
+    // Bloque 5: PanelShell collapsible slide-out drawer with 4 sections
+    let currentState = null;
+    const PanelShell = await loadComponentWithAuthState(
+      'src/features/panel/view/PanelShell.tsx',
+      () => currentState,
+    );
+    try {
+      currentState = {
+        hydrated: true,
+        verifiedWithServer: true,
+        logoutAccount: () => {},
+        refreshSessionFromServer: async () => currentState.user,
+        user: {
+          id: 1,
+          name: 'Facundo',
+          email: 'facundoesquivel03@gmail.com',
+          emailVerificado: true,
+          perfil: { id: 1, codigo: 'admin', nombre: 'Administrador' },
+          modulos: [
+            { id: 1, codigo: 'dashboard', nombre: 'Panel General', descripcion: '', ruta: '/panel', icono: 'layout-dashboard', orden: 1 },
+            { id: 2, codigo: 'auditoria', nombre: 'Auditoría', descripcion: '', ruta: '/panel/auditoria', icono: 'history', orden: 2 },
+            { id: 3, codigo: 'perfiles', nombre: 'Perfiles', descripcion: '', ruta: '/panel/perfiles', icono: 'shield-check', orden: 3 },
+            { id: 4, codigo: 'mis_pedidos', nombre: 'Mis Pedidos', descripcion: '', ruta: '/panel/mis-pedidos', icono: 'shopping-bag', orden: 4 },
+          ],
+        },
+      };
+      const html = renderToStaticMarkup(
+        React.createElement(
+          PanelShell,
+          { requiredModule: 'dashboard', title: 'Resumen', subtitle: 'Panel' },
+          React.createElement('div', null, 'OK'),
+        ),
+      );
+      assert.match(html, /aria-controls="panel-nav-drawer"/);
+      assert.match(html, /aria-expanded="false"/);
+      assert.match(html, /id="panel-nav-drawer"/);
+      assert.match(html, /-translate-x-full/);
+      assert.match(html, /Panel General/);
+      assert.match(html, /Auditoría/);
+      assert.match(html, /Perfiles/);
+      assert.match(html, /Mis Pedidos/);
+    } finally {
+      delete globalThis.__PF_TEST_AUTH_STATE__;
     }
   });
 });

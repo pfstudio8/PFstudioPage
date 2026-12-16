@@ -1,0 +1,24 @@
+---
+import { CartDrawerView } from '@features/cart';
+import { CatalogPageView } from '@features/catalog';
+import FloatingWhatsApp from '@shared/ui/FloatingWhatsApp';
+import Footer from '@shared/ui/Footer.astro';
+import Header from '@shared/ui/Header.astro';
+import Layout from '@shared/ui/Layout.astro';
+---
+
+<Layout
+  title="Catálogo de productos — PFstudio"
+  description="Explorá todas las categorías de PFstudio: Polímero, Vinilo, Vasos & Tazas, Textil, Aluminio, Cartón y Friselina. Sublimación HD a pedido con muestra digital sin cargo."
+>
+  <Header />
+
+  <main id="contenido-principal" class="flex-1">
+    <CatalogPageView client:load />
+  </main>
+
+  <Footer />
+
+  <CartDrawerView client:load />
+  <FloatingWhatsApp />
+</Layout>

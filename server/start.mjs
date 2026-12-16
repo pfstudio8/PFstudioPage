@@ -3,7 +3,9 @@ import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { getEnvConfig } from './env.mjs';
-import { createAppMiddleware, SECURITY_HEADERS } from './middleware.mjs';
+import { buildSecurityHeaders, createAppMiddleware } from './middleware.mjs';
+
+const MAX_REQUEST_URL_LENGTH = 2048;
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -42,16 +44,19 @@ export function createProductionServer({
   db = null,
   envOverrides = {},
 } = {}) {
+  const config = getEnvConfig(envOverrides);
   const middleware = createAppMiddleware({ db, envOverrides });
   const rootDir = fs.existsSync(distDir) ? fs.realpathSync(distDir) : path.resolve(distDir);
 
   const server = http.createServer((req, res) => {
+    const secHeaders = buildSecurityHeaders(req, config);
+
     Promise.resolve(
-      middleware(req, res, () => {
+      middleware(req, res, async () => {
         const method = (req.method || 'GET').toUpperCase();
         if (method !== 'GET' && method !== 'HEAD') {
           res.writeHead(405, {
-            ...SECURITY_HEADERS,
+            ...secHeaders,
             'Content-Type': 'text/plain; charset=utf-8',
             Allow: 'GET, HEAD',
           });
@@ -59,10 +64,19 @@ export function createProductionServer({
           return;
         }
 
+        if (typeof req.url === 'string' && req.url.length > MAX_REQUEST_URL_LENGTH) {
+          res.writeHead(414, {
+            ...secHeaders,
+            'Content-Type': 'text/plain; charset=utf-8',
+          });
+          res.end('URL demasiado extensa');
+          return;
+        }
+
         const urlObj = parseRequestUrlSafe(req);
         if (!urlObj) {
           res.writeHead(400, {
-            ...SECURITY_HEADERS,
+            ...secHeaders,
             'Content-Type': 'text/plain; charset=utf-8',
           });
           res.end('Solicitud inválida');
@@ -74,16 +88,16 @@ export function createProductionServer({
           decodedPathname = decodeURIComponent(urlObj.pathname);
         } catch {
           res.writeHead(400, {
-            ...SECURITY_HEADERS,
+            ...secHeaders,
             'Content-Type': 'text/plain; charset=utf-8',
           });
           res.end('Ruta inválida');
           return;
         }
 
-        if (decodedPathname.includes('\0')) {
+        if (/[\u0000-\u001f\u007f\\]/.test(decodedPathname)) {
           res.writeHead(400, {
-            ...SECURITY_HEADERS,
+            ...secHeaders,
             'Content-Type': 'text/plain; charset=utf-8',
           });
           res.end('Ruta inválida');
@@ -92,6 +106,25 @@ export function createProductionServer({
 
         let relPath = decodedPathname.replace(/^\/+/, '');
         if (!relPath) relPath = 'index.html';
+
+        // Never serve dotfiles or hidden segments from dist/
+        if (relPath.split('/').some((seg) => seg.startsWith('.'))) {
+          res.writeHead(404, {
+            ...secHeaders,
+            'Content-Type': 'text/plain; charset=utf-8',
+          });
+          res.end('Página no encontrada');
+          return;
+        }
+
+        const lowerPath = decodedPathname.toLowerCase();
+        const isPrivatePagePath =
+          lowerPath === '/panel' ||
+          lowerPath.startsWith('/panel/') ||
+          lowerPath === '/mi-perfil' ||
+          lowerPath.startsWith('/mi-perfil/') ||
+          lowerPath === '/mis-pedidos' ||
+          lowerPath.startsWith('/mis-pedidos/');
 
         const candidates = [
           path.join(rootDir, relPath),
@@ -102,10 +135,9 @@ export function createProductionServer({
         for (const filePath of candidates) {
           const resolved = path.resolve(filePath);
           if (resolved !== rootDir && !resolved.startsWith(rootDir + path.sep)) continue;
-          if (!fs.existsSync(resolved)) continue;
           let realFile;
           try {
-            realFile = fs.realpathSync(resolved);
+            realFile = await fs.promises.realpath(resolved);
           } catch {
             continue;
           }
@@ -113,15 +145,24 @@ export function createProductionServer({
 
           let stat;
           try {
-            stat = fs.statSync(realFile);
+            stat = await fs.promises.stat(realFile);
           } catch {
             continue;
           }
           if (!stat.isFile()) continue;
 
           const ext = path.extname(realFile).toLowerCase();
+          const cacheHeaders = isPrivatePagePath
+            ? { 'Cache-Control': 'no-store, private', Pragma: 'no-cache' }
+            : decodedPathname.startsWith('/_astro/')
+              ? { 'Cache-Control': 'public, max-age=31536000, immutable' }
+              : ext === '.html'
+                ? { 'Cache-Control': 'no-cache' }
+                : { 'Cache-Control': 'public, max-age=3600' };
+
           res.writeHead(200, {
-            ...SECURITY_HEADERS,
+            ...secHeaders,
+            ...cacheHeaders,
             'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
           });
           if (method === 'HEAD') {
@@ -132,7 +173,7 @@ export function createProductionServer({
               console.error('[Static Stream Error]', err);
               if (!res.headersSent) {
                 res.writeHead(500, {
-                  ...SECURITY_HEADERS,
+                  ...secHeaders,
                   'Content-Type': 'text/plain; charset=utf-8',
                 });
               }
@@ -147,7 +188,7 @@ export function createProductionServer({
         }
 
         res.writeHead(404, {
-          ...SECURITY_HEADERS,
+          ...secHeaders,
           'Content-Type': 'text/plain; charset=utf-8',
         });
         res.end('Página no encontrada');
@@ -156,7 +197,7 @@ export function createProductionServer({
       console.error('[Server Unhandled Error]', err);
       if (!res.headersSent) {
         res.writeHead(500, {
-          ...SECURITY_HEADERS,
+          ...secHeaders,
           'Content-Type': 'application/json; charset=utf-8',
           'Cache-Control': 'no-store',
         });
@@ -168,6 +209,8 @@ export function createProductionServer({
   server.headersTimeout = 15000;
   server.requestTimeout = 30000;
   server.keepAliveTimeout = 5000;
+  server.maxHeadersCount = 64;
+  server.maxRequestsPerSocket = 100;
 
   return server;
 }

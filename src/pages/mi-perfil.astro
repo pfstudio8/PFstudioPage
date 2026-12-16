@@ -1,0 +1,22 @@
+---
+import { ProfilePageView } from '@features/account';
+import { CartDrawerView } from '@features/cart';
+import Footer from '@shared/ui/Footer.astro';
+import Header from '@shared/ui/Header.astro';
+import Layout from '@shared/ui/Layout.astro';
+---
+
+<Layout
+  title="Mi perfil — PFstudio"
+  description="Administrá tus datos personales, WhatsApp y contraseña en PFstudio."
+>
+  <Header />
+
+  <main id="contenido-principal" class="flex-1">
+    <ProfilePageView client:load />
+  </main>
+
+  <Footer />
+
+  <CartDrawerView client:load />
+</Layout>

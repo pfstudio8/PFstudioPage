@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import {
   generateSecureToken,
   hashPassword,
+  hmacSha256,
   MAX_PASSWORD_LENGTH,
   sha256,
   signValue,
@@ -23,10 +24,14 @@ import {
   validatePasswordPolicy,
   ValidationError,
 } from '../validation.mjs';
+import { recordUserAuditEvent } from './audit.service.mjs';
 import { isSoleAdminEmail } from './rbac.service.mjs';
 
 export const SESSION_COOKIE_NAME = 'pfstudio_sid';
 const MAX_OTP_FAILED_ATTEMPTS = 5;
+// Constant dummy scrypt hash (16-byte salt + 64-byte key) to equalize login timing for non-existent emails
+const DUMMY_PASSWORD_HASH =
+  'scrypt$000102030405060708090a0b0c0d0e0f$000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f';
 
 async function buildUserSessionDTO(db, userRow) {
   // Defense-in-depth at the last decision point: only the sole admin holds panel modules;
@@ -90,8 +95,9 @@ function generateSixDigitOtp() {
   return String(crypto.randomInt(100000, 1000000));
 }
 
-function hashVerificationOtp(email, code) {
-  return sha256(`otp:${String(email).trim().toLowerCase()}:${String(code).trim()}`);
+function hashVerificationOtp(email, code, config = null) {
+  const payload = `otp:${String(email).trim().toLowerCase()}:${String(code).trim()}`;
+  return config?.sessionSecret ? hmacSha256(payload, config.sessionSecret) : sha256(payload);
 }
 
 async function pruneExpiredAuthRecords(db) {
@@ -137,7 +143,7 @@ export async function registerUser(db, config, payload) {
   const rawToken = generateSecureToken(32);
   const tokenHash = sha256(rawToken);
   const otpCode = generateSixDigitOtp();
-  const otpHash = hashVerificationOtp(email, otpCode);
+  const otpHash = hashVerificationOtp(email, otpCode, config);
   const expiresAt = futureUtcTimestamp(db, config.emailVerifyTtlHours * 60);
   const passwordHash = await hashPassword(password);
 
@@ -185,6 +191,14 @@ export async function registerUser(db, config, payload) {
     previewCode: canExposePreview ? otpCode : null,
   };
 
+  await recordUserAuditEvent(db, {
+    usuarioId: userId,
+    usuarioNombre: nombre,
+    usuarioEmail: email,
+    evento: 'REGISTRO',
+    detalle: 'Nueva cuenta creada. Código OTP enviado para verificar el correo.',
+  });
+
   return {
     userId,
     nombre,
@@ -221,6 +235,15 @@ async function createSessionForUserRow(db, config, userRow, meta = {}) {
 
   await pruneExpiredAuthRecords(db);
 
+  await recordUserAuditEvent(db, {
+    usuarioId: userRow.id,
+    usuarioNombre: userRow.nombre,
+    usuarioEmail: userRow.email,
+    evento: 'LOGIN_EXITOSO',
+    detalle: `Inicio de sesión exitoso como ${userRow.perfil_nombre}.`,
+    ip: meta.ip || null,
+  });
+
   const userDto = await buildUserSessionDTO(db, userRow);
   const signedCookie = signValue(rawSessionToken, config.sessionSecret);
 
@@ -254,7 +277,7 @@ export async function verifyEmailToken(db, rawToken, config = null, meta = {}) {
 
   const verified = await runInTransaction(db, async (tx) => {
     const row = await tx.get(
-      `SELECT et.id, et.usuario_id, et.expires_at, et.used_at, u.email, u.nombre, u.activo
+      `SELECT et.id, et.usuario_id, et.expires_at, et.used_at, u.email, u.nombre, u.activo, u.deleted_at, u.email_verificado
        FROM email_tokens et
        INNER JOIN usuarios u ON u.id = et.usuario_id
        WHERE et.token_hash = ? AND et.tipo = 'verificacion'`,
@@ -264,10 +287,10 @@ export async function verifyEmailToken(db, rawToken, config = null, meta = {}) {
     if (!row) {
       throw new ValidationError('El enlace de verificación no es válido.', 400, 'token');
     }
-    if (row.used_at) {
+    if (row.used_at || row.email_verificado) {
       throw new ValidationError('Este enlace de verificación ya fue utilizado.', 400, 'token');
     }
-    if (!row.activo) {
+    if (!row.activo || row.deleted_at) {
       throw new ValidationError('La cuenta asociada está inactiva.', 403, 'token');
     }
     if (isTimestampExpired(row.expires_at)) {
@@ -294,6 +317,15 @@ export async function verifyEmailToken(db, rawToken, config = null, meta = {}) {
     return { userId: row.usuario_id, email: row.email, nombre: row.nombre, verified: true };
   });
 
+  await recordUserAuditEvent(db, {
+    usuarioId: verified.userId,
+    usuarioNombre: verified.nombre,
+    usuarioEmail: verified.email,
+    evento: 'VERIFICACION_EMAIL',
+    detalle: 'Correo electrónico confirmado mediante enlace de verificación.',
+    ip: meta.ip || null,
+  });
+
   const session = await createSessionByUserId(db, config, verified.userId, meta);
   return {
     email: verified.email,
@@ -309,19 +341,27 @@ export async function verifyEmailOtp(db, rawEmail, rawCode, config = null, meta 
   if (!/^\d{6}$/.test(code)) {
     throw new ValidationError('El código debe tener exactamente 6 dígitos numéricos.', 400, 'code');
   }
-  const otpHash = hashVerificationOtp(email, code);
+  const otpHash = hashVerificationOtp(email, code, config);
 
   const txOutcome = await runInTransaction(db, async (tx) => {
     const user = await tx.get(
-      'SELECT id, email, nombre, activo FROM usuarios WHERE lower(email) = ?',
+      'SELECT id, email, nombre, activo, deleted_at, email_verificado FROM usuarios WHERE lower(email) = ?',
       [email],
     );
 
-    if (!user || !user.activo) {
+    if (!user || !user.activo || user.deleted_at) {
       return {
         ok: false,
         status: 400,
         error: 'El código ingresado es incorrecto. Revisá tu correo e intentá nuevamente.',
+      };
+    }
+
+    if (user.email_verificado) {
+      return {
+        ok: false,
+        status: 400,
+        error: 'Este código de verificación ya fue utilizado.',
       };
     }
 
@@ -415,8 +455,25 @@ export async function verifyEmailOtp(db, rawEmail, rawCode, config = null, meta 
   });
 
   if (!txOutcome.ok) {
+    if (txOutcome.status === 429) {
+      await recordUserAuditEvent(db, {
+        usuarioEmail: email,
+        evento: 'ALERTA_VERIFICACION',
+        detalle: 'Código OTP invalidado tras alcanzar el máximo de intentos fallidos.',
+        ip: meta.ip || null,
+      });
+    }
     throw new ValidationError(txOutcome.error, txOutcome.status, 'code');
   }
+
+  await recordUserAuditEvent(db, {
+    usuarioId: txOutcome.data.userId,
+    usuarioNombre: txOutcome.data.nombre,
+    usuarioEmail: txOutcome.data.email,
+    evento: 'VERIFICACION_EMAIL',
+    detalle: 'Correo electrónico verificado con código OTP de 6 dígitos.',
+    ip: meta.ip || null,
+  });
 
   const session = await createSessionByUserId(db, config, txOutcome.data.userId, meta);
   return {
@@ -444,7 +501,7 @@ export async function resendVerificationEmail(db, config, rawEmail) {
   const rawToken = generateSecureToken(32);
   const tokenHash = sha256(rawToken);
   const otpCode = generateSixDigitOtp();
-  const otpHash = hashVerificationOtp(user.email, otpCode);
+  const otpHash = hashVerificationOtp(user.email, otpCode, config);
   const expiresAt = futureUtcTimestamp(db, config.emailVerifyTtlHours * 60);
 
   await runInTransaction(db, async (tx) => {
@@ -508,6 +565,8 @@ export async function loginUser(db, config, payload, meta = {}) {
   );
 
   if (!userRow) {
+    // Run a dummy scrypt verification to prevent timing-based email enumeration
+    await verifyPassword(password, DUMMY_PASSWORD_HASH);
     throw new ValidationError('No existe una cuenta registrada con ese email.', 401, 'email');
   }
 
@@ -537,6 +596,14 @@ export async function loginUser(db, config, payload, meta = {}) {
   }
 
   if (!(await verifyPassword(password, userRow.password_hash))) {
+    await recordUserAuditEvent(db, {
+      usuarioId: userRow.id,
+      usuarioNombre: userRow.nombre,
+      usuarioEmail: userRow.email,
+      evento: 'LOGIN_FALLIDO',
+      detalle: 'Intento de inicio de sesión rechazado por contraseña incorrecta.',
+      ip: meta.ip || null,
+    });
     throw new ValidationError(
       'La contraseña ingresada es inválida. Verificá mayúsculas y caracteres especiales.',
       401,
@@ -545,6 +612,14 @@ export async function loginUser(db, config, payload, meta = {}) {
   }
 
   if (!userRow.email_verificado) {
+    await recordUserAuditEvent(db, {
+      usuarioId: userRow.id,
+      usuarioNombre: userRow.nombre,
+      usuarioEmail: userRow.email,
+      evento: 'LOGIN_FALLIDO',
+      detalle: 'Intento de acceso bloqueado porque el correo todavía no fue verificado.',
+      ip: meta.ip || null,
+    });
     const err = new ValidationError(
       'Tu email todavía no fue verificado. Revisá tu correo o reenviá el enlace de verificación.',
       403,
@@ -554,33 +629,7 @@ export async function loginUser(db, config, payload, meta = {}) {
     throw err;
   }
 
-  // Revoke any previous session cookie presented during re-login
-  if (meta.previousSessionCookie) {
-    await logoutByCookie(db, config, meta.previousSessionCookie);
-  }
-
-  const rawSessionToken = generateSecureToken(32);
-  const tokenHash = sha256(rawSessionToken);
-  const ttlHours = rememberMe ? config.sessionTtlHours : Math.min(8, config.sessionTtlHours);
-  const expiresAt = futureUtcTimestamp(db, ttlHours * 60);
-  const safeUserAgent = meta.userAgent ? String(meta.userAgent).slice(0, 256) : null;
-
-  await db.run(
-    `INSERT INTO sesiones (token_hash, usuario_id, ip, user_agent, expires_at)
-     VALUES (?, ?, ?, ?, ?)`,
-    [tokenHash, userRow.id, meta.ip ? String(meta.ip).slice(0, 64) : null, safeUserAgent, expiresAt],
-  );
-
-  await pruneExpiredAuthRecords(db);
-
-  const userDto = await buildUserSessionDTO(db, userRow);
-  const signedCookie = signValue(rawSessionToken, config.sessionSecret);
-
-  return {
-    user: userDto,
-    signedCookie,
-    maxAgeSeconds: ttlHours * 3600,
-  };
+  return createSessionForUserRow(db, config, userRow, { ...meta, rememberMe });
 }
 
 export async function getSessionByCookie(db, config, signedCookie) {
@@ -625,7 +674,24 @@ export async function logoutByCookie(db, config, signedCookie) {
   const rawToken = verifySignedValue(signedCookie, config.sessionSecret);
   if (!rawToken) return;
   const tokenHash = sha256(rawToken);
+  const existingSession = await db.get(
+    `SELECT s.usuario_id, s.ip, u.nombre, u.email
+     FROM sesiones s
+     INNER JOIN usuarios u ON u.id = s.usuario_id
+     WHERE s.token_hash = ? AND s.revoked_at IS NULL`,
+    [tokenHash],
+  );
   await db.run("UPDATE sesiones SET revoked_at = datetime('now') WHERE token_hash = ?", [tokenHash]);
+  if (existingSession) {
+    await recordUserAuditEvent(db, {
+      usuarioId: existingSession.usuario_id,
+      usuarioNombre: existingSession.nombre,
+      usuarioEmail: existingSession.email,
+      evento: 'LOGOUT',
+      detalle: 'El usuario cerró su sesión activa.',
+      ip: existingSession.ip || null,
+    });
+  }
 }
 
 export async function requestPasswordRecovery(db, config, rawEmail) {
@@ -675,6 +741,14 @@ export async function requestPasswordRecovery(db, config, rawEmail) {
     tipo: 'recuperacion',
   });
 
+  await recordUserAuditEvent(db, {
+    usuarioId: user.id,
+    usuarioNombre: user.nombre,
+    usuarioEmail: user.email,
+    evento: 'SOLICITUD_RECUPERACION',
+    detalle: 'Se solicitó un enlace de recuperación de contraseña por correo.',
+  });
+
   await pruneExpiredAuthRecords(db);
 
   const canExposePreview =
@@ -691,14 +765,14 @@ export async function checkResetToken(db, rawToken) {
   const token = requireString(rawToken, 'Token', { min: 16, max: 200, field: 'token' });
   const tokenHash = sha256(token);
   const row = await db.get(
-    `SELECT et.id, et.expires_at, et.used_at, u.email, u.nombre, u.activo
+    `SELECT et.id, et.expires_at, et.used_at, u.email, u.nombre, u.activo, u.deleted_at
      FROM email_tokens et
      INNER JOIN usuarios u ON u.id = et.usuario_id
      WHERE et.token_hash = ? AND et.tipo = 'recuperacion'`,
     [tokenHash],
   );
 
-  if (!row || row.used_at || !row.activo) {
+  if (!row || row.used_at || !row.activo || row.deleted_at) {
     throw new ValidationError('El enlace de recuperación es inválido o ya fue utilizado.', 400, 'token');
   }
   if (isTimestampExpired(row.expires_at)) {
@@ -715,16 +789,16 @@ export async function resetPasswordWithToken(db, payload) {
   const tokenHash = sha256(token);
   const newHash = await hashPassword(password);
 
-  return runInTransaction(db, async (tx) => {
+  const outcome = await runInTransaction(db, async (tx) => {
     const row = await tx.get(
-      `SELECT et.id, et.usuario_id, et.expires_at, et.used_at, u.email, u.activo
+      `SELECT et.id, et.usuario_id, et.expires_at, et.used_at, u.email, u.nombre, u.activo, u.deleted_at
        FROM email_tokens et
        INNER JOIN usuarios u ON u.id = et.usuario_id
        WHERE et.token_hash = ? AND et.tipo = 'recuperacion'`,
       [tokenHash],
     );
 
-    if (!row || row.used_at || !row.activo) {
+    if (!row || row.used_at || !row.activo || row.deleted_at) {
       throw new ValidationError('El enlace de recuperación es inválido o ya fue utilizado.', 400, 'token');
     }
     if (isTimestampExpired(row.expires_at)) {
@@ -743,11 +817,130 @@ export async function resetPasswordWithToken(db, payload) {
       "UPDATE usuarios SET password_hash = ?, email_verificado = TRUE, updated_at = datetime('now') WHERE id = ?",
       [newHash, row.usuario_id],
     );
+    // Invalidate all remaining unused verification & recovery tokens so old links/OTPs cannot mint sessions post-reset
+    await tx.run(
+      "UPDATE email_tokens SET used_at = datetime('now') WHERE usuario_id = ? AND used_at IS NULL",
+      [row.usuario_id],
+    );
     await tx.run(
       "UPDATE sesiones SET revoked_at = datetime('now') WHERE usuario_id = ? AND revoked_at IS NULL",
       [row.usuario_id],
     );
 
-    return { reset: true, email: row.email };
+    return { reset: true, email: row.email, nombre: row.nombre, userId: row.usuario_id };
   });
+
+  await recordUserAuditEvent(db, {
+    usuarioId: outcome.userId,
+    usuarioNombre: outcome.nombre,
+    usuarioEmail: outcome.email,
+    evento: 'CAMBIO_CLAVE',
+    detalle: 'Contraseña restablecida mediante enlace seguro; sesiones previas revocadas.',
+  });
+
+  return { reset: true, email: outcome.email };
+}
+
+export async function updateOwnProfile(db, session, payload) {
+  if (!session?.user?.id) {
+    throw new ValidationError('Debés iniciar sesión para actualizar tu perfil.', 401);
+  }
+
+  const nombre = requireString(payload?.name ?? payload?.nombre, 'Nombre', {
+    min: 2,
+    max: 120,
+    field: 'name',
+  });
+  const whatsapp = validateOptionalPhone(payload?.whatsapp ?? '', 'whatsapp');
+
+  const wantsPasswordChange = Boolean(
+    payload?.currentPassword || payload?.newPassword || payload?.confirmPassword,
+  );
+  let nextPasswordHash = null;
+
+  if (wantsPasswordChange) {
+    const currentPassword =
+      typeof payload?.currentPassword === 'string' ? payload.currentPassword : '';
+    if (!currentPassword) {
+      throw new ValidationError(
+        'Ingresá tu contraseña actual para poder cambiarla.',
+        400,
+        'currentPassword',
+      );
+    }
+    if (currentPassword.length > MAX_PASSWORD_LENGTH) {
+      throw new ValidationError('La contraseña actual no es correcta.', 400, 'currentPassword');
+    }
+
+    const newPassword = validatePasswordPolicy(payload?.newPassword, 'newPassword');
+    validatePasswordConfirmation(newPassword, payload?.confirmPassword);
+
+    const existing = await db.get(
+      'SELECT password_hash FROM usuarios WHERE id = ? AND activo = TRUE AND deleted_at IS NULL',
+      [session.user.id],
+    );
+    if (!existing) {
+      throw new ValidationError('Usuario no encontrado.', 404);
+    }
+    if (!(await verifyPassword(currentPassword, existing.password_hash))) {
+      throw new ValidationError('La contraseña actual no es correcta.', 400, 'currentPassword');
+    }
+    nextPasswordHash = await hashPassword(newPassword);
+  }
+
+  await runInTransaction(db, async (tx) => {
+    if (nextPasswordHash) {
+      await tx.run(
+        "UPDATE usuarios SET nombre = ?, whatsapp = ?, password_hash = ?, updated_at = datetime('now') WHERE id = ?",
+        [nombre, whatsapp, nextPasswordHash, session.user.id],
+      );
+      // Revoke other active sessions after a password change while keeping the current session alive
+      if (session.sessionId) {
+        await tx.run(
+          "UPDATE sesiones SET revoked_at = datetime('now') WHERE usuario_id = ? AND id != ? AND revoked_at IS NULL",
+          [session.user.id, session.sessionId],
+        );
+      }
+    } else {
+      await tx.run(
+        "UPDATE usuarios SET nombre = ?, whatsapp = ?, updated_at = datetime('now') WHERE id = ?",
+        [nombre, whatsapp, session.user.id],
+      );
+    }
+  });
+
+  const updatedRow = await db.get(
+    `SELECT u.id, u.nombre, u.email, u.whatsapp, u.perfil_id, u.email_verificado,
+            p.codigo AS perfil_codigo, p.nombre AS perfil_nombre
+     FROM usuarios u
+     INNER JOIN perfiles p ON p.id = u.perfil_id
+     WHERE u.id = ? AND u.activo = TRUE AND u.deleted_at IS NULL`,
+    [session.user.id],
+  );
+  if (!updatedRow) {
+    throw new ValidationError('Usuario no encontrado.', 404);
+  }
+
+  if (nextPasswordHash) {
+    await recordUserAuditEvent(db, {
+      usuarioId: updatedRow.id,
+      usuarioNombre: updatedRow.nombre,
+      usuarioEmail: updatedRow.email,
+      evento: 'CAMBIO_CLAVE',
+      detalle: 'El usuario actualizó su contraseña desde Mi perfil; otras sesiones revocadas.',
+    });
+  } else {
+    await recordUserAuditEvent(db, {
+      usuarioId: updatedRow.id,
+      usuarioNombre: updatedRow.nombre,
+      usuarioEmail: updatedRow.email,
+      evento: 'PERFIL_ACTUALIZADO',
+      detalle: 'El usuario actualizó sus datos personales desde Mi perfil.',
+    });
+  }
+
+  return {
+    user: await buildUserSessionDTO(db, updatedRow),
+    passwordChanged: Boolean(nextPasswordHash),
+  };
 }

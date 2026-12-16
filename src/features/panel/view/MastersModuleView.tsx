@@ -126,6 +126,15 @@ export default function MastersModuleView() {
     void loadAll();
   }, [loadAll]);
 
+  useEffect(() => {
+    if (!modalKind) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setModalKind(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [modalKind]);
+
   function openNewModal(kind: MasterTab) {
     setModalKind(kind);
     setEditingId(null);
@@ -284,8 +293,8 @@ export default function MastersModuleView() {
         return;
       }
       const ord = Number(orden);
-      if (!Number.isInteger(ord) || ord < 0) {
-        setFormError('El orden debe ser un entero mayor o igual a 0.');
+      if (!Number.isInteger(ord) || ord < 0 || ord > 999) {
+        failValidation('El orden debe ser un entero entre 0 y 999.');
         return;
       }
       body = {
@@ -409,7 +418,7 @@ export default function MastersModuleView() {
           {loading ? (
             <div className="py-16 flex items-center justify-center gap-2 text-ink-muted">
               <Loader2 className="w-5 h-5 animate-spin text-primary" />
-              <span className="text-sm font-semibold">Cargando tabla maestra...</span>
+              <span className="text-sm font-semibold">Cargando tabla maestra…</span>
             </div>
           ) : tab === 'categories' ? (
             <div className="overflow-x-auto">
@@ -446,6 +455,7 @@ export default function MastersModuleView() {
                           <button
                             type="button"
                             onClick={() => openEditCategory(c)}
+                            aria-label={`Editar categoría ${c.nombre}`}
                             className="p-2 rounded-full border border-outline-variant hover:bg-surface-container cursor-pointer"
                             title="Editar"
                           >
@@ -454,6 +464,7 @@ export default function MastersModuleView() {
                           <button
                             type="button"
                             onClick={() => handleToggle('categories', c.id, c.nombre, c.activo)}
+                            aria-label={`${c.activo ? 'Dar de baja' : 'Reactivar'} categoría ${c.nombre}`}
                             className={`p-2 rounded-full border cursor-pointer ${
                               c.activo
                                 ? 'border-error/30 bg-red-50 text-error hover:bg-red-100'
@@ -515,6 +526,7 @@ export default function MastersModuleView() {
                           <button
                             type="button"
                             onClick={() => openEditProduct(p)}
+                            aria-label={`Editar producto ${p.nombre}`}
                             className="p-2 rounded-full border border-outline-variant hover:bg-surface-container cursor-pointer"
                             title="Editar producto y stock"
                           >
@@ -523,6 +535,7 @@ export default function MastersModuleView() {
                           <button
                             type="button"
                             onClick={() => handleToggle('products', p.id, p.nombre, p.activo)}
+                            aria-label={`${p.activo ? 'Dar de baja' : 'Reactivar'} producto ${p.nombre}`}
                             className={`p-2 rounded-full border cursor-pointer ${
                               p.activo
                                 ? 'border-error/30 bg-red-50 text-error hover:bg-red-100'
@@ -576,6 +589,7 @@ export default function MastersModuleView() {
                           <button
                             type="button"
                             onClick={() => openEditPaymentMethod(pm)}
+                            aria-label={`Editar método de pago ${pm.nombre}`}
                             className="p-2 rounded-full border border-outline-variant hover:bg-surface-container cursor-pointer"
                             title="Editar"
                           >
@@ -584,6 +598,7 @@ export default function MastersModuleView() {
                           <button
                             type="button"
                             onClick={() => handleToggle('payment-methods', pm.id, pm.nombre, pm.activo)}
+                            aria-label={`${pm.activo ? 'Dar de baja' : 'Reactivar'} método de pago ${pm.nombre}`}
                             className={`p-2 rounded-full border cursor-pointer ${
                               pm.activo
                                 ? 'border-error/30 bg-red-50 text-error hover:bg-red-100'
@@ -643,6 +658,7 @@ export default function MastersModuleView() {
                           <button
                             type="button"
                             onClick={() => openEditOrderStatus(st)}
+                            aria-label={`Editar estado ${st.nombre}`}
                             className="p-2 rounded-full border border-outline-variant hover:bg-surface-container cursor-pointer"
                             title="Editar"
                           >
@@ -651,6 +667,7 @@ export default function MastersModuleView() {
                           <button
                             type="button"
                             onClick={() => handleToggle('order-statuses', st.id, st.nombre, st.activo)}
+                            aria-label={`${st.activo ? 'Dar de baja' : 'Reactivar'} estado ${st.nombre}`}
                             className={`p-2 rounded-full border cursor-pointer ${
                               st.activo
                                 ? 'border-error/30 bg-red-50 text-error hover:bg-red-100'
@@ -677,6 +694,7 @@ export default function MastersModuleView() {
           className="fixed inset-0 z-50 bg-ink/50 backdrop-blur-xs flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
+          aria-labelledby="master-modal-title"
           onClick={(e) => {
             if (e.target === e.currentTarget) setModalKind(null);
           }}
@@ -684,12 +702,13 @@ export default function MastersModuleView() {
           <div className="w-full max-w-xl rounded-3xl bg-surface-lowest border border-outline-variant shadow-2xl overflow-hidden max-h-[90vh] flex flex-col">
             <div className="h-1 w-full cmyk-bar" />
             <div className="px-6 py-4 border-b border-outline-variant flex items-center justify-between">
-              <h2 className="font-display text-lg font-extrabold text-ink">
+              <h2 id="master-modal-title" className="font-display text-lg font-extrabold text-ink">
                 {editingId ? 'Editar registro maestro' : 'Nuevo registro maestro'}
               </h2>
               <button
                 type="button"
                 onClick={() => setModalKind(null)}
+                aria-label="Cerrar modal"
                 className="w-8 h-8 rounded-full inline-flex items-center justify-center text-ink-muted hover:bg-surface-container cursor-pointer"
               >
                 <X className="w-4 h-4" />
@@ -699,14 +718,18 @@ export default function MastersModuleView() {
             <form
               onSubmit={handleSubmit}
               noValidate
-              className="p-6 overflow-y-auto flex flex-col gap-4"
+              className="p-6 overflow-y-auto overscroll-contain flex flex-col gap-4"
             >
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div className="flex flex-col gap-1">
-                  <label className="text-xs font-bold text-ink">Código único *</label>
+                  <label htmlFor="master-form-codigo" className="text-xs font-bold text-ink">
+                    Código único *
+                  </label>
                   <input
+                    id="master-form-codigo"
                     type="text"
                     required
+                    spellCheck={false}
                     disabled={Boolean(editingId)}
                     value={codigo}
                     onChange={(e) => setCodigo(e.target.value)}
@@ -715,8 +738,11 @@ export default function MastersModuleView() {
                   />
                 </div>
                 <div className="flex flex-col gap-1">
-                  <label className="text-xs font-bold text-ink">Nombre *</label>
+                  <label htmlFor="master-form-nombre" className="text-xs font-bold text-ink">
+                    Nombre *
+                  </label>
                   <input
+                    id="master-form-nombre"
                     type="text"
                     required
                     value={nombre}
@@ -728,8 +754,11 @@ export default function MastersModuleView() {
 
               {(modalKind === 'categories' || modalKind === 'payment-methods') && (
                 <div className="flex flex-col gap-1">
-                  <label className="text-xs font-bold text-ink">Descripción</label>
+                  <label htmlFor="master-form-descripcion" className="text-xs font-bold text-ink">
+                    Descripción
+                  </label>
                   <input
+                    id="master-form-descripcion"
                     type="text"
                     value={descripcion}
                     onChange={(e) => setDescripcion(e.target.value)}
@@ -740,8 +769,11 @@ export default function MastersModuleView() {
 
               {modalKind === 'payment-methods' && (
                 <div className="flex flex-col gap-1">
-                  <label className="text-xs font-bold text-ink">Descuento automático (%) *</label>
+                  <label htmlFor="master-form-descuento" className="text-xs font-bold text-ink">
+                    Descuento automático (%) *
+                  </label>
                   <input
+                    id="master-form-descuento"
                     type="number"
                     min={0}
                     max={100}

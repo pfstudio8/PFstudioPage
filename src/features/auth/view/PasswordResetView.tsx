@@ -202,6 +202,7 @@ export default function PasswordResetView() {
                         required
                         autoComplete="email"
                         inputMode="email"
+                        spellCheck={false}
                         value={requestEmail}
                         onChange={(e) => {
                           setRequestEmail(e.target.value);
@@ -225,7 +226,7 @@ export default function PasswordResetView() {
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="w-full inline-flex items-center justify-center gap-2 rounded-full bg-auth-primary px-6 py-3.5 text-[15px] font-semibold text-white shadow-md shadow-auth-primary/25 transition-all hover:bg-auth-primary-hover active:scale-[0.98] disabled:opacity-60 cursor-pointer"
+                    className="w-full inline-flex items-center justify-center gap-2 rounded-full bg-auth-primary px-6 py-3.5 text-[15px] font-semibold text-white shadow-md shadow-auth-primary/25 transition-[background-color,transform,opacity] hover:bg-auth-primary-hover active:scale-[0.98] disabled:opacity-60 cursor-pointer"
                   >
                     {submitting ? (
                       <Loader2 className="w-4 h-4 animate-spin" />
@@ -266,7 +267,7 @@ export default function PasswordResetView() {
             {tokenState === 'checking' && (
               <div className="py-12 text-center flex flex-col items-center gap-3">
                 <Loader2 className="w-8 h-8 text-auth-primary animate-spin" />
-                <p className="text-sm text-auth-ink-muted">Validando enlace de recuperación...</p>
+                <p className="text-sm text-auth-ink-muted">Validando enlace de recuperación…</p>
               </div>
             )}
 
@@ -388,14 +389,14 @@ export default function PasswordResetView() {
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="w-full inline-flex items-center justify-center gap-2 rounded-full bg-auth-primary px-6 py-3.5 text-[15px] font-semibold text-white shadow-md shadow-auth-primary/25 hover:bg-auth-primary-hover disabled:opacity-60 transition-all cursor-pointer"
+                    className="w-full inline-flex items-center justify-center gap-2 rounded-full bg-auth-primary px-6 py-3.5 text-[15px] font-semibold text-white shadow-md shadow-auth-primary/25 hover:bg-auth-primary-hover disabled:opacity-60 transition-[background-color,transform,opacity] cursor-pointer"
                   >
                     {submitting ? (
                       <Loader2 className="w-4 h-4 animate-spin" />
                     ) : (
                       <ArrowRight className="w-4 h-4" />
                     )}
-                    <span>{submitting ? 'Guardando...' : 'Guardar nueva contraseña'}</span>
+                    <span>{submitting ? 'Guardando…' : 'Guardar nueva contraseña'}</span>
                   </button>
                 </form>
               </>

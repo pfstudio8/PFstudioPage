@@ -24,8 +24,18 @@ function pfstudioBackendPlugin() {
 
 export default defineConfig({
   output: 'static',
+  server: {
+    host: '127.0.0.1',
+  },
   integrations: [react()],
   vite: {
+    server: {
+      host: '127.0.0.1',
+      fs: {
+        strict: true,
+        deny: ['.env', '.env.*', '*.sqlite', '*.sqlite-wal', '*.sqlite-shm', '.git'],
+      },
+    },
     plugins: [tailwindcss(), pfstudioBackendPlugin()],
   },
 });

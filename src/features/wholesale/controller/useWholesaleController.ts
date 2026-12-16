@@ -3,7 +3,6 @@ import {
   buildWholesaleQuoteUrl,
   calculateWholesaleQuote,
   QUICK_QUANTITIES,
-  WHOLESALE_PERKS,
   WHOLESALE_PRODUCTS,
 } from '../model/wholesale.model';
 
@@ -21,7 +20,6 @@ export function useWholesaleController() {
     whatsappUrl,
     products: WHOLESALE_PRODUCTS,
     quickQuantities: QUICK_QUANTITIES,
-    perks: WHOLESALE_PERKS,
     setSelectedId,
     setQty,
   };

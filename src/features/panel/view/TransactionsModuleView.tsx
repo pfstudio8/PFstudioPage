@@ -442,7 +442,7 @@ export default function TransactionsModuleView({
                         setLines((prev) =>
                           prev.map((l, i) =>
                             i === idx
-                              ? { ...l, cantidad: Math.max(1, Number(e.target.value) || 1) }
+                              ? { ...l, cantidad: Math.min(999, Math.max(1, Math.floor(Number(e.target.value)) || 1)) }
                               : l,
                           ),
                         )

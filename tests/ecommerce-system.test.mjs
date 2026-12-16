@@ -1564,4 +1564,358 @@ describe('PFstudio E-commerce — Suite completa de requisitos y casos borde', (
       await rlDb.close();
     }
   });
+
+  it('25. Bloquea bypass de /panel* con backslash (%5C), caracteres de control, dotfiles, URLs gigantes y exige no-store en HTML del panel', async () => {
+    for (const maliciousPath of [
+      '/panel%5Cusuarios',
+      '/panel%5Cusuarios%5Cindex.html',
+      '/%5Cpanel%5Cindex.html',
+      '/panel%0a/usuarios',
+    ]) {
+      const res = await httpReq(maliciousPath);
+      assert.equal(res.status, 400, `La ruta maliciosa ${maliciousPath} debe rechazarse con 400`);
+    }
+
+    // Oversized URL rejected with 414
+    const longUrlRes = await httpReq(`/${'a'.repeat(2100)}`);
+    assert.equal(longUrlRes.status, 414);
+
+    // Dotfile probing returns 404
+    const dotfileRes = await httpReq('/.env');
+    assert.equal(dotfileRes.status, 404);
+
+    // Authenticated /panel HTML must carry Cache-Control: no-store, private (anti web-cache-deception)
+    const adminLogin = await httpReq('/api/auth/login', {
+      method: 'POST',
+      json: { email: SOLE_ADMIN_EMAIL, password: TEST_ENV.ADMIN_DEFAULT_PASSWORD },
+    });
+    assert.equal(adminLogin.status, 200);
+    const panelHtml = await httpReq('/panel/usuarios', { cookie: adminLogin.cookiePair });
+    assert.equal(panelHtml.status, 200);
+    assert.match(panelHtml.headers.get('cache-control') || '', /no-store/i);
+    assert.match(panelHtml.headers.get('cache-control') || '', /private/i);
+    assert.equal(panelHtml.headers.get('cross-origin-opener-policy'), 'same-origin');
+    assert.equal(panelHtml.headers.get('cross-origin-resource-policy'), 'same-origin');
+    assert.match(panelHtml.headers.get('content-security-policy') || '', /object-src 'none'/);
+  });
+
+  it('26. Restablecer contraseña invalida tokens y OTPs de verificación pendientes (evita secuestro de sesión post-reset)', async () => {
+    const reg = await httpReq('/api/auth/register', {
+      method: 'POST',
+      json: {
+        name: 'Post Reset Guard',
+        email: 'postreset@pfstudio.test',
+        password: 'InitialPassword1!',
+        confirmPassword: 'InitialPassword1!',
+      },
+    });
+    assert.equal(reg.status, 201);
+    const oldVerifyToken = extractTokenFromUrl(reg.data.emailDelivery.previewUrl);
+    const oldOtpCode = reg.data.emailDelivery.previewCode;
+
+    // User resets password BEFORE verifying email
+    const forgot = await httpReq('/api/auth/forgot-password', {
+      method: 'POST',
+      json: { email: 'postreset@pfstudio.test' },
+    });
+    assert.equal(forgot.status, 200);
+    const resetToken = extractTokenFromUrl(forgot.data.emailDelivery.previewUrl);
+
+    const doReset = await httpReq('/api/auth/reset-password', {
+      method: 'POST',
+      json: {
+        token: resetToken,
+        password: 'NewStrongPassword2@',
+        confirmPassword: 'NewStrongPassword2@',
+      },
+    });
+    assert.equal(doReset.status, 200);
+
+    // Old verification link and old OTP MUST both be rejected and MUST NOT mint a session cookie
+    const replayLink = await httpReq('/api/auth/verify-email', {
+      method: 'POST',
+      json: { token: oldVerifyToken },
+    });
+    assert.equal(replayLink.status, 400);
+    assert.equal(replayLink.setCookie, '');
+
+    const replayOtp = await httpReq('/api/auth/verify-email', {
+      method: 'POST',
+      json: { email: 'postreset@pfstudio.test', code: oldOtpCode },
+    });
+    assert.equal(replayOtp.status, 400);
+    assert.equal(replayOtp.setCookie, '');
+  });
+
+  it('27. X-Forwarded-For spoofing no evade el rate limiter con TRUST_PROXY=true y límite por cuenta frena fuerza bruta distribuida', async () => {
+    const proxyEnv = {
+      APP_URL: 'http://localhost:4321',
+      SESSION_SECRET: 'proxy_rate_limit_secret_key_for_pfstudio_verification_123456',
+      ADMIN_DEFAULT_PASSWORD: 'AdminProxyLimit1!',
+      TRUST_PROXY: 'true',
+      TRUST_PROXY_HOPS: '1',
+      DISABLE_RATE_LIMIT: 'false',
+      SMTP_HOST: '',
+      SMTP_USER: '',
+      SMTP_PASS: '',
+    };
+    const pDb = await createDatabase(':memory:', proxyEnv);
+    const pSrv = createProductionServer({
+      db: pDb,
+      envOverrides: proxyEnv,
+      distDir: path.resolve(process.cwd(), 'dist'),
+    });
+    await new Promise((resolve) => pSrv.listen(0, '127.0.0.1', resolve));
+    const pUrl = `http://127.0.0.1:${pSrv.address().port}`;
+
+    try {
+      // Attacker rotates leftmost spoofed IP while proxy appends real IP 203.0.113.50 on the right
+      let spoofBlockedStatus = 0;
+      for (let i = 0; i < 12; i++) {
+        const res = await fetch(`${pUrl}/api/auth/login`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Forwarded-For': `198.51.100.${i + 1}, 203.0.113.50`,
+          },
+          body: JSON.stringify({ email: `victim${i}@pfstudio.test`, password: 'WrongPassword1!' }),
+        });
+        spoofBlockedStatus = res.status;
+        if (spoofBlockedStatus === 429) break;
+      }
+      assert.equal(
+        spoofBlockedStatus,
+        429,
+        'Rotar la IP izquierda de X-Forwarded-For no debe evadir el rate limiter',
+      );
+
+      // Distributed botnet (genuinely different rightmost IPs) hammering the sole admin email -> blocked by per-account limiter
+      let acctBlockedStatus = 0;
+      for (let i = 0; i < 25; i++) {
+        const res = await fetch(`${pUrl}/api/auth/login`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Forwarded-For': `198.51.100.${i + 10}`,
+          },
+          body: JSON.stringify({ email: SOLE_ADMIN_EMAIL, password: 'WrongPassword1!' }),
+        });
+        acctBlockedStatus = res.status;
+        if (acctBlockedStatus === 429) break;
+      }
+      assert.equal(
+        acctBlockedStatus,
+        429,
+        'El límite por cuenta debe bloquear ataques distribuidos desde múltiples IPs',
+      );
+    } finally {
+      await new Promise((resolve) => pSrv.close(resolve));
+      await pDb.close();
+    }
+  });
+
+  it('28. Producción HTTPS endurecida: HSTS, CSP upgrade-insecure-requests, CSRF fail-closed sin Origin y bloqueo de downgrade HTTP y CORS OPTIONS', async () => {
+    const prodEnv = {
+      NODE_ENV: 'production',
+      APP_URL: 'https://pfstudio.ar',
+      SESSION_SECRET: 'production_https_super_secret_key_for_pfstudio_audit_1234567890',
+      ADMIN_DEFAULT_PASSWORD: 'ProdStrongAdminPassword2026!',
+      SMTP_HOST: '',
+      SMTP_USER: '',
+      SMTP_PASS: '',
+    };
+    const prodDb = await createDatabase(':memory:', prodEnv);
+    const prodSrv = createProductionServer({
+      db: prodDb,
+      envOverrides: prodEnv,
+      distDir: path.resolve(process.cwd(), 'dist'),
+    });
+    await new Promise((resolve) => prodSrv.listen(0, '127.0.0.1', resolve));
+    const prodUrl = `http://127.0.0.1:${prodSrv.address().port}`;
+
+    try {
+      // HSTS + CSP upgrade-insecure-requests on HTTPS production config
+      const health = await fetch(`${prodUrl}/api/health`);
+      assert.equal(health.status, 200);
+      assert.match(health.headers.get('strict-transport-security') || '', /max-age=31536000/);
+      assert.match(health.headers.get('content-security-policy') || '', /upgrade-insecure-requests/);
+
+      // OPTIONS preflight returns 204 without Access-Control-Allow-Origin
+      const opt = await fetch(`${prodUrl}/api/auth/login`, {
+        method: 'OPTIONS',
+        headers: { Origin: 'https://evil.example' },
+      });
+      assert.equal(opt.status, 204);
+      assert.equal(opt.headers.get('access-control-allow-origin'), null);
+
+      // Login with valid HTTPS Origin succeeds
+      const login = await fetch(`${prodUrl}/api/auth/login`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Origin: 'https://pfstudio.ar',
+        },
+        body: JSON.stringify({
+          email: SOLE_ADMIN_EMAIL,
+          password: prodEnv.ADMIN_DEFAULT_PASSWORD,
+        }),
+      });
+      assert.equal(login.status, 200);
+      const setCookie = login.headers.get('set-cookie') || '';
+      assert.ok(setCookie.includes('Secure'), 'La cookie en producción HTTPS debe llevar atributo Secure');
+      const cookiePair = setCookie.split(';')[0];
+
+      // HTTP downgrade Origin MUST be rejected (403)
+      const downgradeOrigin = await fetch(`${prodUrl}/api/auth/logout`, {
+        method: 'POST',
+        headers: {
+          Cookie: cookiePair,
+          Origin: 'http://pfstudio.ar',
+        },
+      });
+      assert.equal(downgradeOrigin.status, 403);
+
+      // Cookie-authenticated empty-body POST without Origin/Referer/Sec-Fetch-Site/X-Requested-With MUST fail closed (403)
+      const nakedCookiePost = await fetch(`${prodUrl}/api/auth/logout`, {
+        method: 'POST',
+        headers: { Cookie: cookiePair },
+      });
+      assert.equal(nakedCookiePost.status, 403);
+
+      // Same request with X-Requested-With: XMLHttpRequest succeeds (200)
+      const safeLogout = await fetch(`${prodUrl}/api/auth/logout`, {
+        method: 'POST',
+        headers: {
+          Cookie: cookiePair,
+          'X-Requested-With': 'XMLHttpRequest',
+        },
+      });
+      assert.equal(safeLogout.status, 200);
+    } finally {
+      await new Promise((resolve) => prodSrv.close(resolve));
+      await prodDb.close();
+    }
+  });
+
+  it('29. Auditoría con limit pequeño conserva totales reales (sin truncar KPIs) y listado batch de transacciones incluye ítems', async () => {
+    const adminLogin = await httpReq('/api/auth/login', {
+      method: 'POST',
+      json: { email: SOLE_ADMIN_EMAIL, password: TEST_ENV.ADMIN_DEFAULT_PASSWORD },
+    });
+    assert.equal(adminLogin.status, 200);
+    const cookie = adminLogin.cookiePair;
+
+    const smallAudit = await httpReq('/api/audit/users?limit=2', { cookie });
+    assert.equal(smallAudit.status, 200);
+    assert.equal(smallAudit.data.logs.length, 2, 'Debe respetar limit=2 en la lista devuelta');
+    assert.ok(
+      smallAudit.data.summary.total > 2,
+      'summary.total debe reflejar el conteo real en BD y no truncarse al parámetro limit',
+    );
+
+    const txRes = await httpReq('/api/transactions?scope=all', { cookie });
+    assert.equal(txRes.status, 200);
+    assert.ok(txRes.data.transactions.length >= 1);
+    for (const tx of txRes.data.transactions) {
+      assert.ok(Array.isArray(tx.items) && tx.items.length >= 1, 'Cada pedido batch debe incluir sus ítems');
+    }
+  });
+
+  it('30. /mi-perfil y /mis-pedidos requieren sesión y PATCH /api/auth/me actualiza perfil y clave de forma segura', async () => {
+    // 1. Unauthenticated visits to /mi-perfil and /mis-pedidos redirect to /acceso
+    for (const route of ['/mi-perfil', '/mis-pedidos']) {
+      const res = await httpReq(route);
+      assert.equal(res.status, 302, `${route} sin sesión debe redirigir`);
+      assert.match(res.headers.get('location') || '', /\/acceso\?next=/);
+    }
+
+    // 2. Register and verify a customer account with two concurrent sessions
+    const email = 'perfil-cliente@pfstudio.test';
+    const initialPass = 'ClientePass2026!';
+    const reg = await httpReq('/api/auth/register', {
+      method: 'POST',
+      json: {
+        name: 'Santiago Original',
+        email,
+        whatsapp: '+54 9 11 5000-1111',
+        password: initialPass,
+        confirmPassword: initialPass,
+      },
+    });
+    assert.equal(reg.status, 201);
+    const verifyRes = await httpReq('/api/auth/verify-email', {
+      method: 'POST',
+      json: { email, code: reg.data.emailDelivery.previewCode },
+    });
+    assert.equal(verifyRes.status, 200);
+    const sessionOne = verifyRes.cookiePair;
+
+    const loginTwo = await httpReq('/api/auth/login', {
+      method: 'POST',
+      json: { email, password: initialPass },
+    });
+    assert.equal(loginTwo.status, 200);
+    const sessionTwo = loginTwo.cookiePair;
+
+    // 3. Authenticated customer is allowed past server-side guard on /mi-perfil and /mis-pedidos (never /panel)
+    const panelAttempt = await httpReq('/panel', { cookie: sessionOne });
+    assert.equal(panelAttempt.status, 302);
+    assert.match(panelAttempt.headers.get('location') || '', /acceso_denegado/);
+
+    const myOrdersApi = await httpReq('/api/transactions?scope=mine', { cookie: sessionOne });
+    assert.equal(myOrdersApi.status, 200);
+    assert.ok(Array.isArray(myOrdersApi.data.transactions));
+
+    // 4. PATCH /api/auth/me updates name & whatsapp and ignores mass-assignment attempts (email, perfilId)
+    const patchInfo = await httpReq('/api/auth/me', {
+      method: 'PATCH',
+      cookie: sessionOne,
+      json: {
+        name: 'Santiago Actualizado',
+        whatsapp: '+54 9 11 6000-2222',
+        email: SOLE_ADMIN_EMAIL,
+        perfilId: 1,
+        perfilCodigo: 'admin',
+      },
+    });
+    assert.equal(patchInfo.status, 200);
+    assert.equal(patchInfo.data.user.nombre, 'Santiago Actualizado');
+    assert.equal(patchInfo.data.user.whatsapp, '+54 9 11 6000-2222');
+    assert.equal(patchInfo.data.user.email, email, 'No debe permitir cambiar el email');
+    assert.equal(patchInfo.data.user.perfil.codigo, 'cliente', 'No debe permitir escalar privilegios');
+
+    // 5. Wrong current password is rejected
+    const badPass = await httpReq('/api/auth/me', {
+      method: 'PATCH',
+      cookie: sessionOne,
+      json: {
+        name: 'Santiago Actualizado',
+        currentPassword: 'WrongPassword1!',
+        newPassword: 'NuevaClave2026!',
+        confirmPassword: 'NuevaClave2026!',
+      },
+    });
+    assert.equal(badPass.status, 400);
+
+    // 6. Valid password change keeps current session alive and revokes other sessions
+    const goodPass = await httpReq('/api/auth/me', {
+      method: 'PATCH',
+      cookie: sessionOne,
+      json: {
+        name: 'Santiago Actualizado',
+        whatsapp: '+54 9 11 6000-2222',
+        currentPassword: initialPass,
+        newPassword: 'NuevaClave2026!',
+        confirmPassword: 'NuevaClave2026!',
+      },
+    });
+    assert.equal(goodPass.status, 200);
+    assert.equal(goodPass.data.passwordChanged, true);
+
+    const meOne = await httpReq('/api/auth/me', { cookie: sessionOne });
+    assert.equal(meOne.data.authenticated, true, 'La sesión actual debe seguir activa');
+
+    const meTwo = await httpReq('/api/auth/me', { cookie: sessionTwo });
+    assert.equal(meTwo.data.authenticated, false, 'Las otras sesiones deben revocarse al cambiar clave');
+  });
 });

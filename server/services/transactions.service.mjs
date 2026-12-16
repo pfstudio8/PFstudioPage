@@ -27,32 +27,7 @@ function generateOrderNumber() {
   return `PF-${ymd}-${rand}`;
 }
 
-async function getTransactionById(db, orderId) {
-  const row = await db.get(
-    `SELECT p.*, mp.nombre AS metodo_pago_nombre, mp.codigo AS metodo_pago_codigo,
-            ep.nombre AS estado_nombre, ep.codigo AS estado_codigo, ep.color AS estado_color,
-            u.nombre AS usuario_nombre, rev.nombre AS revertido_por_nombre
-     FROM pedidos p
-     INNER JOIN metodos_pago mp ON mp.id = p.metodo_pago_id
-     INNER JOIN estados_pedido ep ON ep.id = p.estado_id
-     LEFT JOIN usuarios u ON u.id = p.usuario_id
-     LEFT JOIN usuarios rev ON rev.id = p.revertido_por_usuario_id
-     WHERE p.id = ?`,
-    [orderId],
-  );
-
-  if (!row) return null;
-
-  const rawItems = await db.all(
-    `SELECT pi.id, pi.producto_id, pi.variante_id, pi.producto_nombre, pi.variante_label,
-            pi.cantidad, pi.precio_unitario, pi.subtotal, pv.stock AS stock_actual
-     FROM pedido_items pi
-     LEFT JOIN producto_variantes pv ON pv.id = pi.variante_id
-     WHERE pi.pedido_id = ?
-     ORDER BY pi.id ASC`,
-    [orderId],
-  );
-
+function mapTransactionRow(row, rawItems = []) {
   const items = rawItems.map((i) => ({
     id: i.id,
     productoId: i.producto_id,
@@ -98,6 +73,35 @@ async function getTransactionById(db, orderId) {
   };
 }
 
+async function getTransactionById(db, orderId) {
+  const [row, rawItems] = await Promise.all([
+    db.get(
+      `SELECT p.*, mp.nombre AS metodo_pago_nombre, mp.codigo AS metodo_pago_codigo,
+              ep.nombre AS estado_nombre, ep.codigo AS estado_codigo, ep.color AS estado_color,
+              u.nombre AS usuario_nombre, rev.nombre AS revertido_por_nombre
+       FROM pedidos p
+       INNER JOIN metodos_pago mp ON mp.id = p.metodo_pago_id
+       INNER JOIN estados_pedido ep ON ep.id = p.estado_id
+       LEFT JOIN usuarios u ON u.id = p.usuario_id
+       LEFT JOIN usuarios rev ON rev.id = p.revertido_por_usuario_id
+       WHERE p.id = ?`,
+      [orderId],
+    ),
+    db.all(
+      `SELECT pi.id, pi.pedido_id, pi.producto_id, pi.variante_id, pi.producto_nombre, pi.variante_label,
+              pi.cantidad, pi.precio_unitario, pi.subtotal, pv.stock AS stock_actual
+       FROM pedido_items pi
+       LEFT JOIN producto_variantes pv ON pv.id = pi.variante_id
+       WHERE pi.pedido_id = ?
+       ORDER BY pi.id ASC`,
+      [orderId],
+    ),
+  ]);
+
+  if (!row) return null;
+  return mapTransactionRow(row, rawItems);
+}
+
 export async function listTransactions(db, { onlyUserId = null, statusCode = '' } = {}) {
   const where = [];
   const params = [];
@@ -112,21 +116,44 @@ export async function listTransactions(db, { onlyUserId = null, statusCode = '' 
   }
 
   const clause = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
-  const rows = await db.all(
-    `SELECT p.id
+  const orders = await db.all(
+    `SELECT p.*, mp.nombre AS metodo_pago_nombre, mp.codigo AS metodo_pago_codigo,
+            ep.nombre AS estado_nombre, ep.codigo AS estado_codigo, ep.color AS estado_color,
+            u.nombre AS usuario_nombre, rev.nombre AS revertido_por_nombre
      FROM pedidos p
+     INNER JOIN metodos_pago mp ON mp.id = p.metodo_pago_id
      INNER JOIN estados_pedido ep ON ep.id = p.estado_id
+     LEFT JOIN usuarios u ON u.id = p.usuario_id
+     LEFT JOIN usuarios rev ON rev.id = p.revertido_por_usuario_id
      ${clause}
      ORDER BY p.id DESC
      LIMIT 100`,
     params,
   );
 
-  const results = [];
-  for (const r of rows) {
-    results.push(await getTransactionById(db, r.id));
+  if (orders.length === 0) return [];
+
+  // Single batched query for all order items (eliminates N+1 query bottleneck)
+  const orderIds = orders.map((o) => o.id);
+  const placeholders = orderIds.map(() => '?').join(', ');
+  const allItems = await db.all(
+    `SELECT pi.id, pi.pedido_id, pi.producto_id, pi.variante_id, pi.producto_nombre, pi.variante_label,
+            pi.cantidad, pi.precio_unitario, pi.subtotal, pv.stock AS stock_actual
+     FROM pedido_items pi
+     LEFT JOIN producto_variantes pv ON pv.id = pi.variante_id
+     WHERE pi.pedido_id IN (${placeholders})
+     ORDER BY pi.pedido_id DESC, pi.id ASC`,
+    orderIds,
+  );
+
+  const itemsByOrder = new Map();
+  for (const item of allItems) {
+    const list = itemsByOrder.get(item.pedido_id);
+    if (list) list.push(item);
+    else itemsByOrder.set(item.pedido_id, [item]);
   }
-  return results;
+
+  return orders.map((row) => mapTransactionRow(row, itemsByOrder.get(row.id) || []));
 }
 
 export async function listTransactionLogs(db, limit = 40, { onlyUserId = null } = {}) {
@@ -425,6 +452,10 @@ export async function createOrderTransaction(
           }),
         ],
       );
+      await db.run(
+        `DELETE FROM transaccion_logs
+         WHERE id NOT IN (SELECT id FROM transaccion_logs ORDER BY id DESC LIMIT 5000)`,
+      );
     } catch {
       // Ignore audit log failure
     }
@@ -576,83 +607,77 @@ export async function getDashboardStats(
   actorUser,
   { canSeeAllTransactions = false, canSeeUsers = false } = {},
 ) {
-  const usuariosActivos = canSeeUsers
-    ? Number(
-        (await db.get('SELECT COUNT(*) AS c FROM usuarios WHERE activo = TRUE AND deleted_at IS NULL'))?.c || 0,
-      )
-    : null;
-  const usuariosBaja = canSeeUsers
-    ? Number(
-        (await db.get('SELECT COUNT(*) AS c FROM usuarios WHERE activo = FALSE OR deleted_at IS NOT NULL'))?.c || 0,
-      )
-    : null;
-  const perfilesActivos = canSeeUsers
-    ? Number(
-        (await db.get('SELECT COUNT(*) AS c FROM perfiles WHERE activo = TRUE AND deleted_at IS NULL'))?.c || 0,
-      )
-    : null;
-  const productosActivos = Number(
-    (await db.get('SELECT COUNT(*) AS c FROM productos WHERE activo = TRUE AND deleted_at IS NULL'))?.c || 0,
-  );
-  const stockTotal = Number(
-    (
-      await db.get(
-        `SELECT COALESCE(SUM(pv.stock), 0) AS s
-         FROM producto_variantes pv
-         INNER JOIN productos p ON p.id = pv.producto_id
-         WHERE p.activo = TRUE AND pv.activo = TRUE`,
-      )
-    )?.s || 0,
-  );
-
-  const pedidosConfirmados = canSeeAllTransactions
-    ? await db.get('SELECT COUNT(*) AS c, COALESCE(SUM(total), 0) AS monto FROM pedidos WHERE revertido = FALSE')
-    : await db.get(
-        'SELECT COUNT(*) AS c, COALESCE(SUM(total), 0) AS monto FROM pedidos WHERE revertido = FALSE AND usuario_id = ?',
-        [actorUser.id],
-      );
-  const pedidosRevertidos = Number(
-    (
-      canSeeAllTransactions
-        ? await db.get('SELECT COUNT(*) AS c FROM pedidos WHERE revertido = TRUE')
-        : await db.get('SELECT COUNT(*) AS c FROM pedidos WHERE revertido = TRUE AND usuario_id = ?', [actorUser.id])
-    )?.c || 0,
-  );
-  const misPedidosCount = Number(
-    (await db.get('SELECT COUNT(*) AS c FROM pedidos WHERE usuario_id = ?', [actorUser.id]))?.c || 0,
-  );
-  const tablasCount = Number(
-    (
-      db.engine === 'postgresql'
-        ? await db.get(
+  const [
+    usuariosActivosRow,
+    usuariosBajaRow,
+    perfilesActivosRow,
+    productosActivosRow,
+    stockTotalRow,
+    pedidosConfirmados,
+    pedidosRevertidosRow,
+    misPedidosCountRow,
+    tablasCountRow,
+    modulosCountRow,
+    recentLogs,
+  ] = await Promise.all([
+    canSeeUsers
+      ? db.get('SELECT COUNT(*) AS c FROM usuarios WHERE activo = TRUE AND deleted_at IS NULL')
+      : Promise.resolve(null),
+    canSeeUsers
+      ? db.get('SELECT COUNT(*) AS c FROM usuarios WHERE activo = FALSE OR deleted_at IS NOT NULL')
+      : Promise.resolve(null),
+    canSeeUsers
+      ? db.get('SELECT COUNT(*) AS c FROM perfiles WHERE activo = TRUE AND deleted_at IS NULL')
+      : Promise.resolve(null),
+    db.get('SELECT COUNT(*) AS c FROM productos WHERE activo = TRUE AND deleted_at IS NULL'),
+    canSeeUsers || canSeeAllTransactions
+      ? db.get(
+          `SELECT COALESCE(SUM(pv.stock), 0) AS s
+           FROM producto_variantes pv
+           INNER JOIN productos p ON p.id = pv.producto_id
+           WHERE p.activo = TRUE AND pv.activo = TRUE`,
+        )
+      : Promise.resolve(null),
+    canSeeAllTransactions
+      ? db.get('SELECT COUNT(*) AS c, COALESCE(SUM(total), 0) AS monto FROM pedidos WHERE revertido = FALSE')
+      : db.get(
+          'SELECT COUNT(*) AS c, COALESCE(SUM(total), 0) AS monto FROM pedidos WHERE revertido = FALSE AND usuario_id = ?',
+          [actorUser.id],
+        ),
+    canSeeAllTransactions
+      ? db.get('SELECT COUNT(*) AS c FROM pedidos WHERE revertido = TRUE')
+      : db.get('SELECT COUNT(*) AS c FROM pedidos WHERE revertido = TRUE AND usuario_id = ?', [actorUser.id]),
+    db.get('SELECT COUNT(*) AS c FROM pedidos WHERE usuario_id = ?', [actorUser.id]),
+    canSeeUsers
+      ? db.engine === 'postgresql'
+        ? db.get(
             "SELECT COUNT(*) AS c FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE'",
           )
-        : await db.get(
+        : db.get(
             "SELECT COUNT(*) AS c FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
           )
-    )?.c || 0,
-  );
-  const modulosCount = Number(
-    (await db.get('SELECT COUNT(*) AS c FROM modulos WHERE activo = TRUE'))?.c || 0,
-  );
-
-  const recentLogs = await listTransactionLogs(db, 8, {
-    onlyUserId: canSeeAllTransactions ? null : actorUser.id,
-  });
+      : Promise.resolve(null),
+    canSeeUsers
+      ? db.get('SELECT COUNT(*) AS c FROM modulos WHERE activo = TRUE')
+      : Promise.resolve(null),
+    listTransactionLogs(db, 8, {
+      onlyUserId: canSeeAllTransactions ? null : actorUser.id,
+    }),
+  ]);
 
   return {
     scope: canSeeAllTransactions ? 'global' : 'personal',
-    usuariosActivos,
-    usuariosBaja,
-    perfilesActivos,
-    productosActivos,
-    stockTotal: canSeeUsers || canSeeAllTransactions ? stockTotal : null,
+    usuariosActivos: canSeeUsers ? Number(usuariosActivosRow?.c || 0) : null,
+    usuariosBaja: canSeeUsers ? Number(usuariosBajaRow?.c || 0) : null,
+    perfilesActivos: canSeeUsers ? Number(perfilesActivosRow?.c || 0) : null,
+    productosActivos: Number(productosActivosRow?.c || 0),
+    stockTotal: canSeeUsers || canSeeAllTransactions ? Number(stockTotalRow?.s || 0) : null,
     pedidosConfirmados: Number(pedidosConfirmados?.c || 0),
     facturacionConfirmada: Number(pedidosConfirmados?.monto || 0),
-    pedidosRevertidos,
-    misPedidosCount,
-    tablasCount: canSeeUsers ? tablasCount : null,
-    modulosCount: canSeeUsers ? modulosCount : null,
+    pedidosRevertidos: Number(pedidosRevertidosRow?.c || 0),
+    misPedidosCount: Number(misPedidosCountRow?.c || 0),
+    tablasCount: canSeeUsers ? Number(tablasCountRow?.c || 0) : null,
+    modulosCount: canSeeUsers ? Number(modulosCountRow?.c || 0) : null,
     recentLogs,
   };
 }

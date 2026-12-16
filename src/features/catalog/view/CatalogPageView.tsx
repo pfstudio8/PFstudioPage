@@ -1,0 +1,249 @@
+import { ArrowLeft, MessageCircle, Search, SlidersHorizontal, X } from 'lucide-react';
+import { SITE_CONFIG } from '@shared/config/site';
+import { buildDirectWhatsAppUrl } from '@shared/lib/whatsapp';
+import { useCatalogController, type CatalogSort } from '../controller/useCatalogController';
+import ProductCard from './ProductCard';
+
+export default function CatalogPageView() {
+  const {
+    categoryTabs,
+    activeFilter,
+    activeCategoryName,
+    searchQuery,
+    sortBy,
+    totalProducts,
+    cards,
+    countByCategory,
+    setActiveFilter,
+    setSearchQuery,
+    setSortBy,
+    clearFilters,
+    selectVariant,
+    addProduct,
+  } = useCatalogController({ syncUrl: true });
+
+  const isFiltered = activeFilter !== 'todos' || searchQuery.trim().length > 0;
+  const headingTitle = activeFilter === 'todos' ? 'Catálogo completo' : activeCategoryName;
+
+  const customInquiryUrl = buildDirectWhatsAppUrl(
+    activeFilter !== 'todos'
+      ? `Hola ${SITE_CONFIG.brandName}, quería consultar por productos personalizados en la categoría ${activeCategoryName}.`
+      : `Hola ${SITE_CONFIG.brandName}, estoy buscando un producto personalizado para sublimar.`,
+  );
+
+  return (
+    <div className="bg-surface min-h-[75vh]">
+      {/* Studio Catalog Header */}
+      <section className="bg-surface-lowest border-b border-outline-variant">
+        <div className="max-w-[1280px] mx-auto px-5 sm:px-6 lg:px-8 py-8 sm:py-11">
+          <div className="flex flex-col gap-5">
+            {/* Breadcrumb */}
+            <nav aria-label="Ruta de navegación" className="flex items-center gap-2 text-xs text-ink-muted">
+              <a
+                href="/"
+                className="inline-flex items-center gap-1.5 font-medium text-ink-muted hover:text-ink transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Inicio</span>
+              </a>
+              <span aria-hidden="true">/</span>
+              <a
+                href="/catalogo"
+                onClick={(e) => {
+                  e.preventDefault();
+                  clearFilters();
+                }}
+                className="font-medium text-ink-muted hover:text-ink transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+              >
+                Catálogo
+              </a>
+              {activeFilter !== 'todos' && (
+                <>
+                  <span aria-hidden="true">/</span>
+                  <span className="font-semibold text-ink">{activeCategoryName}</span>
+                </>
+              )}
+            </nav>
+
+            {/* Title + Live Count */}
+            <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+              <div className="min-w-0">
+                <h1 className="font-display text-3xl sm:text-[42px] leading-[1.06] font-extrabold tracking-[-0.03em] text-ink text-balance">
+                  {headingTitle}
+                </h1>
+                <p className="text-sm sm:text-base text-ink-muted mt-2 max-w-[54ch] text-pretty">
+                  Elegí la pieza, seleccioná su variante y sumala al carrito. Aprobás la muestra
+                  digital sin cargo antes de imprimir.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3 text-xs">
+                <span className="font-mono-tech px-3 py-1.5 rounded-sm bg-surface border border-outline-variant text-ink font-medium tabular-nums">
+                  {cards.length} de {totalProducts} piezas
+                </span>
+                <a
+                  href="/#empresas"
+                  className="font-semibold text-ink underline decoration-outline underline-offset-4 hover:text-primary hover:decoration-primary transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+                >
+                  ¿Comprás por mayor? Hasta 30% OFF
+                </a>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div className="h-[2px] w-full cmyk-bar" aria-hidden="true" />
+      </section>
+
+      {/* Controls + Product Grid */}
+      <section className="max-w-[1280px] mx-auto px-5 sm:px-6 lg:px-8 py-8 sm:py-10">
+        {/* Search & Sort Bar */}
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 mb-5">
+          <div className="relative flex-1 min-w-0">
+            <label htmlFor="catalog-search" className="sr-only">
+              Buscar productos en el catálogo
+            </label>
+            <Search
+              className="w-4 h-4 text-ink-muted pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2"
+              aria-hidden="true"
+            />
+            <input
+              id="catalog-search"
+              name="q"
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Buscar taza, remera, botella, vinilo…"
+              autoComplete="off"
+              className="w-full h-11 pl-10 pr-10 rounded-sm border border-outline-variant bg-surface-lowest text-sm text-ink placeholder:text-outline hover:border-outline focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-ink transition-colors"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                aria-label="Limpiar búsqueda"
+                className="absolute right-2 top-1/2 -translate-y-1/2 w-7 h-7 rounded-xs inline-flex items-center justify-center text-ink-muted hover:text-ink hover:bg-surface transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+              >
+                <X className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <label
+              htmlFor="catalog-sort"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink-muted whitespace-nowrap"
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Ordenar:</span>
+            </label>
+            <select
+              id="catalog-sort"
+              name="sort"
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as CatalogSort)}
+              className="h-11 px-3 rounded-sm border border-outline-variant bg-surface-lowest text-sm font-medium text-ink hover:border-ink transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+            >
+              <option value="destacados" className="bg-surface-lowest text-ink">
+                Destacados
+              </option>
+              <option value="precio-asc" className="bg-surface-lowest text-ink">
+                Menor precio
+              </option>
+              <option value="precio-desc" className="bg-surface-lowest text-ink">
+                Mayor precio
+              </option>
+              <option value="nombre" className="bg-surface-lowest text-ink">
+                Nombre A–Z
+              </option>
+            </select>
+          </div>
+        </div>
+
+        {/* Dynamic Category Chips Rail (scales to 10+ categories cleanly on mobile & desktop) */}
+        <div
+          role="tablist"
+          aria-label="Filtrar por categoría"
+          className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-2 -mx-5 px-5 sm:mx-0 sm:px-0 sm:flex-wrap mb-8"
+        >
+          {categoryTabs.map((tab) => {
+            const isActive = activeFilter === tab.codigo;
+            const count = countByCategory(tab.codigo);
+            return (
+              <button
+                key={tab.codigo}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                onClick={() => setActiveFilter(tab.codigo)}
+                className={`inline-flex items-center gap-2 min-h-[38px] px-3.5 py-1.5 rounded-full text-xs sm:text-[13px] font-semibold whitespace-nowrap border transition-colors cursor-pointer shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink ${
+                  isActive
+                    ? 'bg-ink text-on-primary border-ink'
+                    : 'bg-surface-lowest text-ink-muted border-outline-variant hover:border-ink hover:text-ink'
+                }`}
+              >
+                <span>{tab.nombre}</span>
+                <span
+                  className={`font-mono-tech text-[11px] tabular-nums ${
+                    isActive ? 'text-white/75' : 'text-outline'
+                  }`}
+                >
+                  {count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Product Grid or Thoughtful Empty State */}
+        {cards.length === 0 ? (
+          <div className="rounded-xl border border-outline-variant bg-surface-lowest p-10 sm:p-14 text-center flex flex-col items-center gap-3.5">
+            <p className="font-display text-xl sm:text-2xl font-bold text-ink text-balance">
+              {searchQuery.trim()
+                ? `No encontramos piezas para “${searchQuery.trim()}”`
+                : `Próximamente más piezas en ${activeCategoryName}`}
+            </p>
+            <p className="text-sm text-ink-muted max-w-md leading-relaxed text-pretty">
+              {searchQuery.trim()
+                ? 'Probá con otra palabra o limpiá los filtros para ver todo el catálogo disponible.'
+                : `Estamos cargando el catálogo de ${activeCategoryName}. Si ya tenés una idea o necesitás cotizar en este material, escribinos directo por WhatsApp.`}
+            </p>
+            <div className="mt-2 flex flex-wrap items-center justify-center gap-3">
+              {isFiltered && (
+                <button
+                  type="button"
+                  onClick={clearFilters}
+                  className="inline-flex items-center justify-center min-h-[44px] px-5 rounded-full bg-ink text-on-primary text-sm font-semibold hover:bg-primary transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+                >
+                  Ver todo el catálogo
+                </button>
+              )}
+              <a
+                href={customInquiryUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 rounded-full border border-outline-variant bg-surface text-ink text-sm font-semibold hover:border-ink transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+              >
+                <MessageCircle className="w-4 h-4 text-primary shrink-0" aria-hidden="true" />
+                <span>Consultar por WhatsApp</span>
+              </a>
+            </div>
+          </div>
+        ) : (
+          <div className="max-w-[1060px] mx-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6">
+            {cards.map((card) => (
+              <ProductCard
+                key={card.product.id}
+                product={card.product}
+                activeVariant={card.activeVariant}
+                displayPrice={card.displayPrice}
+                isJustAdded={card.isJustAdded}
+                onSelectVariant={selectVariant}
+                onAdd={addProduct}
+              />
+            ))}
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}

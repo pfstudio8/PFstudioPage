@@ -47,6 +47,10 @@ export function sha256(value) {
   return crypto.createHash('sha256').update(String(value)).digest('hex');
 }
 
+export function hmacSha256(value, secret) {
+  return crypto.createHmac('sha256', String(secret)).update(String(value)).digest('hex');
+}
+
 export function signValue(rawToken, secret) {
   const sig = crypto.createHmac('sha256', secret).update(rawToken).digest('hex');
   return `${rawToken}.${sig}`;

@@ -4,12 +4,12 @@ import { BENEFITS } from '../model/hero.model';
 
 <section aria-label="Garantías del taller" class="bg-surface-lowest border-b border-outline-variant">
   <div class="max-w-[1280px] mx-auto px-5 sm:px-6 lg:px-8">
-    <ul class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 lg:divide-x divide-outline-variant">
+    <ul class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-px bg-outline-variant">
       {
         BENEFITS.map((item) => (
-          <li class="py-6 sm:py-7 lg:px-7 lg:first:pl-0 lg:last:pr-0 flex flex-col gap-2.5">
-            <span class={`w-6 h-[2px] ${item.barColor}`} aria-hidden="true"></span>
-            <h2 class="font-display text-[15px] font-bold tracking-[-0.01em] text-ink">
+          <li class="bg-surface-lowest py-6 sm:p-7 lg:first:pl-0 lg:last:pr-0 flex flex-col gap-2.5">
+            <span class={`w-7 h-[2px] ${item.barColor}`} aria-hidden="true"></span>
+            <h2 class="font-display text-[16px] font-bold tracking-[-0.015em] text-ink leading-snug">
               {item.title}
             </h2>
             <p class="text-[13px] sm:text-sm text-ink-muted leading-relaxed text-pretty max-w-[32ch]">

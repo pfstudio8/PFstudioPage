@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type SubmitEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type SubmitEvent } from 'react';
 import {
   CheckCircle2,
   Loader2,
@@ -49,7 +49,20 @@ export default function UsersModuleView() {
   const [profiles, setProfiles] = useState<ProfileOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');
+  const reqSeqRef = useRef(0);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedSearch(search.trim()), 250);
+    return () => window.clearTimeout(timer);
+  }, [search]);
+
+  useEffect(() => {
+    apiFetch<{ profiles: ProfileOption[] }>('/api/profiles')
+      .then((profilesRes) => setProfiles(profilesRes.profiles.filter((p) => p.activo)))
+      .catch(() => {});
+  }, []);
 
   // Modal state
   const [modalOpen, setModalOpen] = useState(false);
@@ -65,31 +78,41 @@ export default function UsersModuleView() {
   const [saving, setSaving] = useState(false);
 
   const loadData = useCallback(async () => {
+    const seq = ++reqSeqRef.current;
     setLoading(true);
     try {
       const params = new URLSearchParams();
-      if (search.trim()) params.set('search', search.trim());
+      if (debouncedSearch) params.set('search', debouncedSearch);
       params.set('status', statusFilter);
 
-      const [usersRes, profilesRes] = await Promise.all([
-        apiFetch<{ users: UserRow[] }>(`/api/users?${params.toString()}`),
-        apiFetch<{ profiles: ProfileOption[] }>('/api/profiles'),
-      ]);
+      const usersRes = await apiFetch<{ users: UserRow[] }>(`/api/users?${params.toString()}`);
+      if (seq !== reqSeqRef.current) return;
       setUsers(usersRes.users);
-      setProfiles(profilesRes.profiles.filter((p) => p.activo));
     } catch (err) {
+      if (seq !== reqSeqRef.current) return;
       notifyError(
         'Error al cargar usuarios',
         err instanceof ApiError ? err.message : 'No pudimos obtener los datos.',
       );
     } finally {
-      setLoading(false);
+      if (seq === reqSeqRef.current) {
+        setLoading(false);
+      }
     }
-  }, [search, statusFilter]);
+  }, [debouncedSearch, statusFilter]);
 
   useEffect(() => {
     void loadData();
   }, [loadData]);
+
+  useEffect(() => {
+    if (!modalOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setModalOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [modalOpen]);
 
   const assignableProfiles = profiles.filter((p) => p.codigo === 'cliente');
 
@@ -297,7 +320,7 @@ export default function UsersModuleView() {
                 type="search"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Buscar por nombre, email o perfil..."
+                placeholder="Buscar por nombre, email o perfil…"
                 className="flex-1 min-w-0 bg-transparent px-2 text-sm text-ink placeholder:text-outline focus:outline-none"
               />
             </div>
@@ -352,7 +375,7 @@ export default function UsersModuleView() {
           {loading ? (
             <div className="py-16 flex items-center justify-center gap-2 text-ink-muted">
               <Loader2 className="w-5 h-5 animate-spin text-primary" />
-              <span className="text-sm font-semibold">Cargando usuarios...</span>
+              <span className="text-sm font-semibold">Cargando usuarios…</span>
             </div>
           ) : users.length === 0 ? (
             <div className="py-12 text-center text-sm text-ink-muted">
@@ -490,6 +513,7 @@ export default function UsersModuleView() {
           className="fixed inset-0 z-50 bg-ink/50 backdrop-blur-xs flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
+          aria-labelledby="user-modal-title"
           onClick={(e) => {
             if (e.target === e.currentTarget) setModalOpen(false);
           }}
@@ -497,12 +521,13 @@ export default function UsersModuleView() {
           <div className="w-full max-w-lg rounded-3xl bg-surface-lowest border border-outline-variant shadow-2xl overflow-hidden max-h-[90vh] flex flex-col">
             <div className="h-1 w-full cmyk-bar" />
             <div className="px-6 py-4 border-b border-outline-variant flex items-center justify-between">
-              <h2 className="font-display text-lg font-extrabold text-ink">
+              <h2 id="user-modal-title" className="font-display text-lg font-extrabold text-ink">
                 {editingUser ? `Editar usuario #${editingUser.id}` : 'Alta de nuevo usuario'}
               </h2>
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
+                aria-label="Cerrar modal"
                 className="w-8 h-8 rounded-full inline-flex items-center justify-center text-ink-muted hover:bg-surface-container cursor-pointer"
               >
                 <X className="w-4 h-4" />
@@ -512,12 +537,15 @@ export default function UsersModuleView() {
             <form
               onSubmit={handleSaveUser}
               noValidate
-              className="p-6 overflow-y-auto flex flex-col gap-4"
+              className="p-6 overflow-y-auto overscroll-contain flex flex-col gap-4"
             >
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div className="flex flex-col gap-1">
-                  <label className="text-xs font-bold text-ink">Nombre y apellido *</label>
+                  <label htmlFor="user-form-nombre" className="text-xs font-bold text-ink">
+                    Nombre y apellido *
+                  </label>
                   <input
+                    id="user-form-nombre"
                     type="text"
                     required
                     value={formNombre}
@@ -528,10 +556,15 @@ export default function UsersModuleView() {
                 </div>
 
                 <div className="flex flex-col gap-1">
-                  <label className="text-xs font-bold text-ink">Email *</label>
+                  <label htmlFor="user-form-email" className="text-xs font-bold text-ink">
+                    Email *
+                  </label>
                   <input
+                    id="user-form-email"
                     type="email"
                     required
+                    spellCheck={false}
+                    autoComplete="email"
                     value={formEmail}
                     onChange={(e) => setFormEmail(e.target.value)}
                     placeholder="usuario@ejemplo.com"
@@ -542,8 +575,11 @@ export default function UsersModuleView() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div className="flex flex-col gap-1">
-                  <label className="text-xs font-bold text-ink">WhatsApp / Teléfono</label>
+                  <label htmlFor="user-form-whatsapp" className="text-xs font-bold text-ink">
+                    WhatsApp / Teléfono
+                  </label>
                   <input
+                    id="user-form-whatsapp"
                     type="tel"
                     value={formWhatsapp}
                     onChange={(e) => setFormWhatsapp(e.target.value)}
@@ -553,8 +589,11 @@ export default function UsersModuleView() {
                 </div>
 
                 <div className="flex flex-col gap-1">
-                  <label className="text-xs font-bold text-ink">Perfil asignado *</label>
+                  <label htmlFor="user-form-perfil" className="text-xs font-bold text-ink">
+                    Perfil asignado *
+                  </label>
                   <select
+                    id="user-form-perfil"
                     value={formPerfilId}
                     disabled={assignableProfiles.length <= 1}
                     onChange={(e) => setFormPerfilId(Number(e.target.value))}
@@ -571,11 +610,13 @@ export default function UsersModuleView() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div className="flex flex-col gap-1">
-                  <label className="text-xs font-bold text-ink">
+                  <label htmlFor="user-form-password" className="text-xs font-bold text-ink">
                     {editingUser ? 'Nueva contraseña (opcional)' : 'Contraseña *'}
                   </label>
                   <input
+                    id="user-form-password"
                     type="password"
+                    autoComplete="new-password"
                     value={formPassword}
                     onChange={(e) => setFormPassword(e.target.value)}
                     placeholder="Min 8, Mayús, Minús, Especial"
@@ -584,11 +625,13 @@ export default function UsersModuleView() {
                 </div>
 
                 <div className="flex flex-col gap-1">
-                  <label className="text-xs font-bold text-ink">
+                  <label htmlFor="user-form-confirm" className="text-xs font-bold text-ink">
                     {editingUser ? 'Repetir nueva contraseña' : 'Repetir contraseña *'}
                   </label>
                   <input
+                    id="user-form-confirm"
                     type="password"
+                    autoComplete="new-password"
                     value={formConfirmPassword}
                     onChange={(e) => setFormConfirmPassword(e.target.value)}
                     placeholder="Confirmar contraseña"

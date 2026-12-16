@@ -91,6 +91,8 @@ export function getEnvConfig(overrides = {}) {
     appUrl: (env.APP_URL || 'http://localhost:4321').replace(/\/+$/, ''),
     port: parsePositiveInt(env.PORT, 4321, 1, 65535),
     trustProxy: String(env.TRUST_PROXY || 'false').toLowerCase() === 'true',
+    trustProxyHops: parsePositiveInt(env.TRUST_PROXY_HOPS, 1, 1, 10),
+    trustCloudflare: String(env.TRUST_CLOUDFLARE || 'false').toLowerCase() === 'true',
     databaseUrl: (env.DATABASE_URL || '').trim(),
     databaseSsl: String(env.DATABASE_SSL || 'false').toLowerCase() === 'true',
     databaseRejectUnauthorized:

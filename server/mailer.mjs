@@ -20,6 +20,14 @@ function extractEmailAddress(fromHeader) {
   return match ? match[1].trim() : clean;
 }
 
+function assertSafeSmtpAddress(addr, label) {
+  const value = String(addr ?? '').trim();
+  if (!value || value.length > 254 || /[\r\n\0\s<>]/.test(value) || !value.includes('@')) {
+    throw new Error(`Dirección SMTP inválida (${label}).`);
+  }
+  return value;
+}
+
 function redactForOutbox(tipo, subject) {
   if (tipo === 'verificacion') {
     return {
@@ -245,8 +253,8 @@ async function sendViaSmtp(smtp, { to, subject, text, html }) {
     }
 
     const cleanFrom = sanitizeHeader(smtp.from);
-    const fromAddr = extractEmailAddress(cleanFrom);
-    const cleanTo = sanitizeHeader(to);
+    const fromAddr = assertSafeSmtpAddress(extractEmailAddress(cleanFrom), 'From');
+    const cleanTo = assertSafeSmtpAddress(sanitizeHeader(to), 'To');
     const cleanSubject = sanitizeHeader(subject);
 
     await cmd(`MAIL FROM:<${fromAddr}>`, [250]);

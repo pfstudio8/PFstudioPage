@@ -66,18 +66,20 @@ export default function FaqAccordionView() {
                     />
                   </button>
                 </h3>
-                {isOpen && (
-                  <div
-                    id={panelId}
-                    role="region"
-                    aria-labelledby={buttonId}
-                    className="pb-6 pr-8"
-                  >
-                    <p className="text-sm sm:text-[15px] text-ink-muted leading-relaxed text-pretty max-w-[62ch]">
+                <div
+                  id={panelId}
+                  role="region"
+                  aria-labelledby={buttonId}
+                  data-open={isOpen ? 'true' : 'false'}
+                  inert={!isOpen || undefined}
+                  className="pf-accordion-panel"
+                >
+                  <div>
+                    <p className="pb-6 pr-8 text-sm sm:text-[15px] text-ink-muted leading-relaxed text-pretty max-w-[62ch]">
                       {item.respuesta}
                     </p>
                   </div>
-                )}
+                </div>
               </div>
             );
           })}

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import {
   ArrowLeft,
+  ArrowRight,
   Check,
   CheckCircle2,
   Info,
@@ -113,12 +114,12 @@ export default function AuthSlideView() {
               <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Volver a iniciar sesión</span>
             </button>
-            <h1 className="font-display text-[28px] lg:text-[32px] leading-[1.1] font-bold tracking-[-0.03em] text-ink text-balance">
-              Recuperar contraseña
+            <h1 className="font-display text-[28px] lg:text-[32px] leading-[1.1] font-bold tracking-[-0.025em] text-ink text-balance">
+              Recuperá tu clave
             </h1>
             <p className="text-sm leading-relaxed text-ink-muted text-pretty max-w-[44ch]">
-              Ingresá el email asociado a tu cuenta y te enviamos un enlace seguro para crear una
-              clave nueva.
+              Dejanos tu correo y te mandamos un enlace seguro para crear una contraseña nueva en
+              segundos.
             </p>
           </header>
 
@@ -130,8 +131,8 @@ export default function AuthSlideView() {
               >
                 Email
               </label>
-              <div className="flex items-center h-11 rounded-sm border border-outline-variant bg-surface hover:border-outline focus-within:bg-surface-lowest focus-within:border-ink focus-within:ring-1 focus-within:ring-ink transition-colors duration-150">
-                <span className="pl-3 text-ink-muted shrink-0" aria-hidden="true">
+              <div className="flex items-center h-11 rounded-xl border border-ink/[0.09] bg-surface hover:border-ink/25 focus-within:bg-surface-lowest focus-within:border-ink focus-within:ring-2 focus-within:ring-primary/15 transition-[border-color,background-color,box-shadow] duration-150">
+                <span className="pl-3.5 text-ink-muted shrink-0" aria-hidden="true">
                   <Mail className="w-4 h-4" />
                 </span>
                 <input
@@ -155,7 +156,7 @@ export default function AuthSlideView() {
               <div
                 role="alert"
                 aria-live="polite"
-                className="px-3.5 py-2.5 rounded-sm bg-red-50 border border-red-200 text-xs font-medium text-error"
+                className="px-3.5 py-2.5 rounded-xl bg-red-50 border border-red-200 text-xs font-medium text-error"
               >
                 {ctrl.recoveryError}
               </div>
@@ -165,7 +166,7 @@ export default function AuthSlideView() {
               type="submit"
               disabled={ctrl.submitting}
               tabIndex={isMobile ? undefined : loginTabIndex}
-              className="w-full inline-flex items-center justify-center gap-2 min-h-[46px] rounded-sm bg-ink px-6 py-3 text-sm font-semibold text-on-primary transition-[background-color,transform] duration-150 hover:bg-primary active:scale-[0.99] disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink cursor-pointer"
+              className="w-full inline-flex items-center justify-center gap-2 min-h-[48px] rounded-full bg-ink px-6 py-3 text-sm font-semibold text-on-primary shadow-[0_10px_24px_-12px_rgba(14,16,20,0.42)] transition-[background-color,transform] duration-150 hover:bg-primary active:scale-[0.99] disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink cursor-pointer"
             >
               {ctrl.submitting ? (
                 <>
@@ -225,11 +226,11 @@ export default function AuthSlideView() {
     return (
       <div className="flex flex-col justify-center gap-5 h-full">
         <header className="flex flex-col gap-1.5">
-          <h1 className="font-display text-[28px] lg:text-[32px] leading-[1.1] font-bold tracking-[-0.03em] text-ink text-balance">
-            Iniciar sesión
+          <h1 className="font-display text-[30px] lg:text-[34px] leading-[1.08] font-bold tracking-[-0.028em] text-ink text-balance">
+            ¡Hola de nuevo!
           </h1>
-          <p className="text-sm leading-relaxed text-ink-muted text-pretty max-w-[44ch]">
-            Ingresá con tu email y contraseña para retomar tus pedidos y diseños.
+          <p className="text-sm leading-relaxed text-ink-muted text-pretty max-w-[40ch]">
+            Ingresá a tu cuenta para ver tus pedidos y seguir creando.
           </p>
         </header>
 
@@ -237,16 +238,16 @@ export default function AuthSlideView() {
           type="button"
           onClick={() => handleGoogleAuthClick('login')}
           tabIndex={isMobile ? undefined : loginTabIndex}
-          className="w-full inline-flex items-center justify-center gap-2.5 min-h-[44px] rounded-sm bg-surface-lowest border border-outline-variant px-5 py-2.5 text-ink transition-colors duration-150 hover:border-ink active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink cursor-pointer"
+          className="w-full inline-flex items-center justify-center gap-2.5 min-h-[46px] rounded-xl bg-surface-lowest border border-ink/[0.11] px-5 py-2.5 text-ink shadow-[0_2px_10px_-8px_rgba(14,16,20,0.2)] transition-[border-color,background-color,transform] duration-150 hover:border-ink/35 hover:bg-surface active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink cursor-pointer"
         >
           <GoogleIcon />
-          <span className="text-sm font-medium">Continuar con Google</span>
+          <span className="text-sm font-semibold">Continuar con Google</span>
         </button>
 
-        <div className="flex items-center gap-4" aria-hidden="true">
-          <div className="h-px flex-1 bg-outline-variant" />
+        <div className="flex items-center gap-3.5" aria-hidden="true">
+          <div className="h-px flex-1 bg-ink/[0.08]" />
           <span className="text-xs font-medium text-ink-muted">o con tu email</span>
-          <div className="h-px flex-1 bg-outline-variant" />
+          <div className="h-px flex-1 bg-ink/[0.08]" />
         </div>
 
         <form onSubmit={ctrl.handleLoginSubmit} noValidate className="flex flex-col gap-4">
@@ -257,8 +258,8 @@ export default function AuthSlideView() {
             >
               Email
             </label>
-            <div className="flex items-center h-11 rounded-sm border border-outline-variant bg-surface hover:border-outline focus-within:bg-surface-lowest focus-within:border-ink focus-within:ring-1 focus-within:ring-ink transition-colors duration-150">
-              <span className="pl-3 text-ink-muted shrink-0" aria-hidden="true">
+            <div className="flex items-center h-11 rounded-xl border border-ink/[0.09] bg-surface hover:border-ink/25 focus-within:bg-surface-lowest focus-within:border-ink focus-within:ring-2 focus-within:ring-primary/15 transition-[border-color,background-color,box-shadow] duration-150">
+              <span className="pl-3.5 text-ink-muted shrink-0" aria-hidden="true">
                 <Mail className="w-4 h-4" />
               </span>
               <input
@@ -290,29 +291,30 @@ export default function AuthSlideView() {
             capsLockOn={ctrl.capsLockOn}
             onKeyCheck={ctrl.handleCapsLockCheck}
             tabIndex={isMobile ? undefined : loginTabIndex}
-            labelAction={
-              <button
-                type="button"
-                onClick={ctrl.openRecovery}
-                tabIndex={isMobile ? undefined : loginTabIndex}
-                className="text-xs font-medium text-ink-muted hover:text-primary underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink cursor-pointer"
-              >
-                ¿Olvidaste tu clave?
-              </button>
-            }
           />
 
-          <label className="inline-flex items-center gap-2 text-sm text-ink-muted cursor-pointer self-start py-0.5 select-none">
-            <input
-              name="rememberMe"
-              type="checkbox"
-              checked={ctrl.rememberMe}
-              onChange={(e) => ctrl.setRememberMe(e.target.checked)}
+          <div className="flex items-center justify-between gap-3 pt-0.5">
+            <label className="inline-flex items-center gap-2 text-[13px] text-ink-muted cursor-pointer select-none">
+              <input
+                name="rememberMe"
+                type="checkbox"
+                checked={ctrl.rememberMe}
+                onChange={(e) => ctrl.setRememberMe(e.target.checked)}
+                tabIndex={isMobile ? undefined : loginTabIndex}
+                className="w-4 h-4 rounded-xs border-outline accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+              />
+              <span>Recordar mi sesión</span>
+            </label>
+
+            <button
+              type="button"
+              onClick={ctrl.openRecovery}
               tabIndex={isMobile ? undefined : loginTabIndex}
-              className="w-4 h-4 rounded-xs border-outline accent-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
-            />
-            <span>Recordar mi sesión</span>
-          </label>
+              className="text-[12.5px] font-medium text-ink-muted hover:text-primary transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink cursor-pointer"
+            >
+              ¿Olvidaste tu clave?
+            </button>
+          </div>
 
           {ctrl.loginError && (
             <div
@@ -366,18 +368,36 @@ export default function AuthSlideView() {
             type="submit"
             disabled={ctrl.submitting}
             tabIndex={isMobile ? undefined : loginTabIndex}
-            className="w-full inline-flex items-center justify-center gap-2 min-h-[46px] rounded-sm bg-ink px-6 py-3 text-sm font-semibold text-on-primary transition-[background-color,transform] duration-150 hover:bg-primary active:scale-[0.99] disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink cursor-pointer"
+            className="group w-full inline-flex items-center justify-center gap-2 min-h-[48px] rounded-full bg-ink px-6 py-3 text-sm font-semibold text-on-primary shadow-[0_12px_26px_-14px_rgba(14,16,20,0.5)] transition-[background-color,transform] duration-150 hover:bg-primary active:scale-[0.99] disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink cursor-pointer"
           >
             {ctrl.submitting ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-                <span>Validando acceso…</span>
+                <span>Ingresando…</span>
               </>
             ) : (
-              <span>Entrar a mi cuenta</span>
+              <>
+                <span>Entrar a mi cuenta</span>
+                <ArrowRight
+                  className="w-4 h-4 shrink-0 transition-transform duration-200 group-hover:translate-x-0.5"
+                  aria-hidden="true"
+                />
+              </>
             )}
           </button>
         </form>
+
+        <p className="text-center text-[13px] text-ink-muted">
+          ¿Todavía no tenés cuenta?{' '}
+          <button
+            type="button"
+            onClick={() => ctrl.switchMode('register')}
+            tabIndex={isMobile ? undefined : loginTabIndex}
+            className="font-semibold text-ink hover:text-primary underline decoration-ink/25 underline-offset-4 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+          >
+            Creá una gratis
+          </button>
+        </p>
       </div>
     );
   }
@@ -467,11 +487,11 @@ export default function AuthSlideView() {
     return (
       <div className="flex flex-col justify-center gap-4 h-full">
         <header className="flex flex-col gap-1">
-          <h1 className="font-display text-[28px] lg:text-[32px] leading-[1.1] font-bold tracking-[-0.03em] text-ink text-balance">
-            Crear cuenta
+          <h1 className="font-display text-[30px] lg:text-[32px] leading-[1.08] font-bold tracking-[-0.028em] text-ink text-balance">
+            Creá tu cuenta
           </h1>
-          <p className="text-sm leading-relaxed text-ink-muted text-pretty max-w-[44ch]">
-            Completá tus datos para guardar tus diseños y seguir tus pedidos.
+          <p className="text-sm leading-relaxed text-ink-muted text-pretty max-w-[42ch]">
+            Completá estos poquitos datos y empezá a personalizar tus piezas.
           </p>
         </header>
 
@@ -479,16 +499,16 @@ export default function AuthSlideView() {
           type="button"
           onClick={() => handleGoogleAuthClick('register')}
           tabIndex={isMobile ? undefined : registerTabIndex}
-          className="w-full inline-flex items-center justify-center gap-2.5 min-h-[42px] rounded-sm bg-surface-lowest border border-outline-variant px-5 py-2 text-ink transition-colors duration-150 hover:border-ink active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink cursor-pointer"
+          className="w-full inline-flex items-center justify-center gap-2.5 min-h-[44px] rounded-xl bg-surface-lowest border border-ink/[0.11] px-5 py-2 text-ink shadow-[0_2px_10px_-8px_rgba(14,16,20,0.2)] transition-[border-color,background-color,transform] duration-150 hover:border-ink/35 hover:bg-surface active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink cursor-pointer"
         >
           <GoogleIcon />
-          <span className="text-sm font-medium">Registrarme con Google</span>
+          <span className="text-sm font-semibold">Registrarme con Google</span>
         </button>
 
-        <div className="flex items-center gap-4" aria-hidden="true">
-          <div className="h-px flex-1 bg-outline-variant" />
+        <div className="flex items-center gap-3.5" aria-hidden="true">
+          <div className="h-px flex-1 bg-ink/[0.08]" />
           <span className="text-xs font-medium text-ink-muted">o completá tus datos</span>
-          <div className="h-px flex-1 bg-outline-variant" />
+          <div className="h-px flex-1 bg-ink/[0.08]" />
         </div>
 
         <form onSubmit={ctrl.handleRegisterSubmit} noValidate className="flex flex-col gap-3">
@@ -499,8 +519,8 @@ export default function AuthSlideView() {
             >
               Nombre
             </label>
-            <div className="flex items-center h-10 rounded-sm border border-outline-variant bg-surface hover:border-outline focus-within:bg-surface-lowest focus-within:border-ink focus-within:ring-1 focus-within:ring-ink transition-colors duration-150">
-              <span className="pl-3 text-ink-muted shrink-0" aria-hidden="true">
+            <div className="flex items-center h-10 rounded-xl border border-ink/[0.09] bg-surface hover:border-ink/25 focus-within:bg-surface-lowest focus-within:border-ink focus-within:ring-2 focus-within:ring-primary/15 transition-[border-color,background-color,box-shadow] duration-150">
+              <span className="pl-3.5 text-ink-muted shrink-0" aria-hidden="true">
                 <User className="w-4 h-4" />
               </span>
               <input
@@ -526,8 +546,8 @@ export default function AuthSlideView() {
               >
                 Email
               </label>
-              <div className="flex items-center h-10 rounded-sm border border-outline-variant bg-surface hover:border-outline focus-within:bg-surface-lowest focus-within:border-ink focus-within:ring-1 focus-within:ring-ink transition-colors duration-150">
-                <span className="pl-3 text-ink-muted shrink-0" aria-hidden="true">
+              <div className="flex items-center h-10 rounded-xl border border-ink/[0.09] bg-surface hover:border-ink/25 focus-within:bg-surface-lowest focus-within:border-ink focus-within:ring-2 focus-within:ring-primary/15 transition-[border-color,background-color,box-shadow] duration-150">
+                <span className="pl-3.5 text-ink-muted shrink-0" aria-hidden="true">
                   <Mail className="w-4 h-4" />
                 </span>
                 <input
@@ -554,8 +574,8 @@ export default function AuthSlideView() {
               >
                 WhatsApp (opcional)
               </label>
-              <div className="flex items-center h-10 rounded-sm border border-outline-variant bg-surface hover:border-outline focus-within:bg-surface-lowest focus-within:border-ink focus-within:ring-1 focus-within:ring-ink transition-colors duration-150">
-                <span className="pl-3 text-ink-muted shrink-0" aria-hidden="true">
+              <div className="flex items-center h-10 rounded-xl border border-ink/[0.09] bg-surface hover:border-ink/25 focus-within:bg-surface-lowest focus-within:border-ink focus-within:ring-2 focus-within:ring-primary/15 transition-[border-color,background-color,box-shadow] duration-150">
+                <span className="pl-3.5 text-ink-muted shrink-0" aria-hidden="true">
                   <Phone className="w-4 h-4" />
                 </span>
                 <input
@@ -660,7 +680,7 @@ export default function AuthSlideView() {
             type="submit"
             disabled={ctrl.submitting}
             tabIndex={isMobile ? undefined : registerTabIndex}
-            className="w-full inline-flex items-center justify-center gap-2 min-h-[46px] rounded-sm bg-ink px-6 py-3 text-sm font-semibold text-on-primary transition-[background-color,transform] duration-150 hover:bg-primary active:scale-[0.99] disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink cursor-pointer"
+            className="group w-full inline-flex items-center justify-center gap-2 min-h-[48px] rounded-full bg-ink px-6 py-3 text-sm font-semibold text-on-primary shadow-[0_12px_26px_-14px_rgba(14,16,20,0.5)] transition-[background-color,transform] duration-150 hover:bg-primary active:scale-[0.99] disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink cursor-pointer"
           >
             {ctrl.submitting ? (
               <>
@@ -668,10 +688,28 @@ export default function AuthSlideView() {
                 <span>Creando cuenta…</span>
               </>
             ) : (
-              <span>Crear cuenta gratis</span>
+              <>
+                <span>Crear mi cuenta gratis</span>
+                <ArrowRight
+                  className="w-4 h-4 shrink-0 transition-transform duration-200 group-hover:translate-x-0.5"
+                  aria-hidden="true"
+                />
+              </>
             )}
           </button>
         </form>
+
+        <p className="text-center text-[13px] text-ink-muted">
+          ¿Ya tenés cuenta?{' '}
+          <button
+            type="button"
+            onClick={() => ctrl.switchMode('login')}
+            tabIndex={isMobile ? undefined : registerTabIndex}
+            className="font-semibold text-ink hover:text-primary underline decoration-ink/25 underline-offset-4 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+          >
+            Iniciar sesión
+          </button>
+        </p>
       </div>
     );
   }
@@ -679,9 +717,9 @@ export default function AuthSlideView() {
   const mobileCopy = AUTH_COPY[visualKey];
 
   return (
-    <div className="min-h-screen bg-surface text-ink flex flex-col">
+    <div className="min-h-screen bg-surface-low text-ink flex flex-col">
       {/* Studio Top Return Bar */}
-      <header className="w-full pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] sm:pl-[max(1rem,env(safe-area-inset-left))] sm:pr-[max(1rem,env(safe-area-inset-right))] h-16 flex items-center justify-between border-b border-outline-variant bg-surface/94 backdrop-blur-md pt-[env(safe-area-inset-top)]">
+      <header className="w-full pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] sm:pl-[max(1rem,env(safe-area-inset-left))] sm:pr-[max(1rem,env(safe-area-inset-right))] h-16 flex items-center justify-between border-b border-ink/[0.07] bg-surface-lowest/90 backdrop-blur-md pt-[env(safe-area-inset-top)]">
         <a
           href="/"
           translate="no"
@@ -705,7 +743,7 @@ export default function AuthSlideView() {
 
         <a
           href="/"
-          className="inline-flex items-center gap-2 min-h-[38px] px-3.5 rounded-sm border border-outline-variant bg-surface-lowest text-xs sm:text-[13px] font-medium text-ink hover:border-ink transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+          className="inline-flex items-center gap-2 min-h-[38px] px-4 rounded-full border border-outline-variant bg-surface-lowest text-xs sm:text-[13px] font-semibold text-ink hover:border-ink transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
         >
           <ArrowLeft className="w-3.5 h-3.5 text-ink-muted" aria-hidden="true" />
           <span>Volver a la tienda</span>
@@ -718,12 +756,12 @@ export default function AuthSlideView() {
         className="flex-1 flex items-center justify-center p-4 md:p-8 pb-[max(2rem,env(safe-area-inset-bottom))]"
       >
         {/* Desktop Sliding Split Sheet (lg+) */}
-        <div className="hidden lg:block w-full max-w-5xl rounded-sm bg-surface-lowest border border-outline-variant overflow-hidden relative">
-          <div className="relative grid grid-cols-12 min-h-[660px]">
+        <div className="hidden lg:block w-full max-w-[1040px] rounded-[28px] bg-surface-lowest border border-ink/[0.06] shadow-[0_28px_72px_-36px_rgba(14,16,20,0.24)] overflow-hidden relative">
+          <div className="relative grid grid-cols-12 min-h-[650px]">
             {/* Left Slot: Login / Password Recovery Form */}
             <section
               aria-hidden={isRegister}
-              className={`col-span-6 p-10 xl:p-12 transition-[opacity,transform] duration-600 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+              className={`col-span-6 p-9 xl:p-11 transition-[opacity,transform] duration-600 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                 isRegister
                   ? 'opacity-0 -translate-x-8 scale-[0.98] pointer-events-none invisible'
                   : 'opacity-100 translate-x-0 scale-100 visible'
@@ -735,7 +773,7 @@ export default function AuthSlideView() {
             {/* Right Slot: Registration Form */}
             <section
               aria-hidden={!isRegister}
-              className={`col-span-6 p-10 xl:p-12 transition-[opacity,transform] duration-600 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+              className={`col-span-6 p-9 xl:p-11 transition-[opacity,transform] duration-600 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                 isRegister
                   ? 'opacity-100 translate-x-0 scale-100 visible'
                   : 'opacity-0 translate-x-8 scale-[0.98] pointer-events-none invisible'
@@ -756,18 +794,14 @@ export default function AuthSlideView() {
         </div>
 
         {/* Mobile & Tablet Sheet (< lg) */}
-        <div className="lg:hidden w-full max-w-md rounded-sm bg-surface-lowest border border-outline-variant overflow-hidden">
-          <div className="h-[2px] w-full cmyk-bar" aria-hidden="true" />
-          <div className="p-5 pb-0 flex flex-col gap-3">
-            <div className="flex items-center justify-between text-xs font-medium text-ink-muted">
-              <span>{mobileCopy.badgeLabel}</span>
-            </div>
-
-            <div className="overflow-hidden rounded-sm border border-outline-variant bg-surface-low h-36">
+        <div className="lg:hidden w-full max-w-md rounded-3xl bg-surface-lowest border border-ink/[0.07] shadow-[0_18px_46px_-24px_rgba(14,16,20,0.2)] overflow-hidden">
+          <div className="h-[3px] w-full cmyk-bar" aria-hidden="true" />
+          <div className="p-4 pb-0 flex flex-col gap-3">
+            <div className="relative overflow-hidden rounded-2xl bg-surface-container h-40">
               <img
                 src={mobileCopy.image}
                 width={1200}
-                height={896}
+                height={900}
                 alt={mobileCopy.imageAlt}
                 decoding="async"
                 fetchPriority="low"
@@ -776,22 +810,22 @@ export default function AuthSlideView() {
             </div>
           </div>
 
-          {/* Segmented Switcher for Mobile */}
-          <div className="px-5 pt-4">
+          {/* Soft Pill Switcher for Mobile */}
+          <div className="px-4 pt-4">
             <div
               role="tablist"
               aria-label="Modo de acceso"
-              className="grid grid-cols-2 border-b border-outline-variant"
+              className="grid grid-cols-2 p-1 rounded-full bg-surface-low border border-outline-variant/80"
             >
               <button
                 type="button"
                 role="tab"
                 aria-selected={!isRegister}
                 onClick={() => ctrl.switchMode('login')}
-                className={`py-2.5 text-xs sm:text-sm font-semibold border-b-2 -mb-px transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink ${
+                className={`py-2 rounded-full text-xs sm:text-sm font-semibold transition-[background-color,color,box-shadow] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink ${
                   !isRegister
-                    ? 'border-ink text-ink'
-                    : 'border-transparent text-ink-muted hover:text-ink'
+                    ? 'bg-surface-lowest text-ink shadow-xs'
+                    : 'text-ink-muted hover:text-ink'
                 }`}
               >
                 Iniciar sesión
@@ -801,10 +835,10 @@ export default function AuthSlideView() {
                 role="tab"
                 aria-selected={isRegister}
                 onClick={() => ctrl.switchMode('register')}
-                className={`py-2.5 text-xs sm:text-sm font-semibold border-b-2 -mb-px transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink ${
+                className={`py-2 rounded-full text-xs sm:text-sm font-semibold transition-[background-color,color,box-shadow] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink ${
                   isRegister
-                    ? 'border-ink text-ink'
-                    : 'border-transparent text-ink-muted hover:text-ink'
+                    ? 'bg-surface-lowest text-ink shadow-xs'
+                    : 'text-ink-muted hover:text-ink'
                 }`}
               >
                 Crear cuenta

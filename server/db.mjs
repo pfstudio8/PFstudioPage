@@ -202,16 +202,31 @@ CREATE TABLE IF NOT EXISTS transaccion_logs (
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
+CREATE TABLE IF NOT EXISTS auditoria_usuarios (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  usuario_id INTEGER REFERENCES usuarios(id) ON DELETE SET NULL,
+  usuario_nombre TEXT,
+  usuario_email TEXT,
+  evento TEXT NOT NULL,
+  detalle TEXT NOT NULL,
+  ip TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
 CREATE INDEX IF NOT EXISTS idx_usuarios_perfil ON usuarios(perfil_id);
 CREATE INDEX IF NOT EXISTS idx_usuarios_activo ON usuarios(activo);
 CREATE INDEX IF NOT EXISTS idx_sesiones_usuario ON sesiones(usuario_id);
+CREATE INDEX IF NOT EXISTS idx_sesiones_expires ON sesiones(expires_at);
 CREATE INDEX IF NOT EXISTS idx_email_tokens_usuario ON email_tokens(usuario_id);
+CREATE INDEX IF NOT EXISTS idx_email_tokens_expires ON email_tokens(expires_at);
 CREATE INDEX IF NOT EXISTS idx_productos_categoria ON productos(categoria_id);
 CREATE INDEX IF NOT EXISTS idx_variantes_producto ON producto_variantes(producto_id);
 CREATE INDEX IF NOT EXISTS idx_pedidos_usuario ON pedidos(usuario_id);
 CREATE INDEX IF NOT EXISTS idx_pedidos_estado ON pedidos(estado_id);
 CREATE INDEX IF NOT EXISTS idx_pedido_items_pedido ON pedido_items(pedido_id);
 CREATE INDEX IF NOT EXISTS idx_transaccion_logs_pedido ON transaccion_logs(pedido_id);
+CREATE INDEX IF NOT EXISTS idx_auditoria_usuarios_created ON auditoria_usuarios(created_at);
+CREATE INDEX IF NOT EXISTS idx_auditoria_usuarios_evento ON auditoria_usuarios(evento);
 `;
 
 const POSTGRES_SCHEMA_SQL = `
@@ -405,16 +420,31 @@ CREATE TABLE IF NOT EXISTS transaccion_logs (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+CREATE TABLE IF NOT EXISTS auditoria_usuarios (
+  id SERIAL PRIMARY KEY,
+  usuario_id INTEGER REFERENCES usuarios(id) ON DELETE SET NULL,
+  usuario_nombre VARCHAR(120),
+  usuario_email VARCHAR(160),
+  evento VARCHAR(40) NOT NULL,
+  detalle TEXT NOT NULL,
+  ip VARCHAR(64),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 CREATE INDEX IF NOT EXISTS idx_usuarios_perfil ON usuarios(perfil_id);
 CREATE INDEX IF NOT EXISTS idx_usuarios_activo ON usuarios(activo);
 CREATE INDEX IF NOT EXISTS idx_sesiones_usuario ON sesiones(usuario_id);
+CREATE INDEX IF NOT EXISTS idx_sesiones_expires ON sesiones(expires_at);
 CREATE INDEX IF NOT EXISTS idx_email_tokens_usuario ON email_tokens(usuario_id);
+CREATE INDEX IF NOT EXISTS idx_email_tokens_expires ON email_tokens(expires_at);
 CREATE INDEX IF NOT EXISTS idx_productos_categoria ON productos(categoria_id);
 CREATE INDEX IF NOT EXISTS idx_variantes_producto ON producto_variantes(producto_id);
 CREATE INDEX IF NOT EXISTS idx_pedidos_usuario ON pedidos(usuario_id);
 CREATE INDEX IF NOT EXISTS idx_pedidos_estado ON pedidos(estado_id);
 CREATE INDEX IF NOT EXISTS idx_pedido_items_pedido ON pedido_items(pedido_id);
 CREATE INDEX IF NOT EXISTS idx_transaccion_logs_pedido ON transaccion_logs(pedido_id);
+CREATE INDEX IF NOT EXISTS idx_auditoria_usuarios_created ON auditoria_usuarios(created_at);
+CREATE INDEX IF NOT EXISTS idx_auditoria_usuarios_evento ON auditoria_usuarios(evento);
 `;
 
 const SEED_MODULES = [
@@ -486,16 +516,20 @@ const SEED_PROFILES = [
 ];
 
 const SEED_CATEGORIES = [
-  { codigo: 'hogar', nombre: 'Hogar y oficina', descripcion: 'Tazas, botellas térmicas y accesorios de escritorio.' },
-  { codigo: 'indumentaria', nombre: 'Indumentaria', descripcion: 'Remeras, buzos y camisetas técnicas sublimables.' },
-  { codigo: 'accesorios', nombre: 'Accesorios y regalos', descripcion: 'Gorras, tote bags y chopps personalizados.' },
+  { codigo: 'polimero', nombre: 'Polímero', descripcion: 'Tazas, mates, platos y piezas de polímero irrompible sublimables.' },
+  { codigo: 'vinilo', nombre: 'Vinilo', descripcion: 'Stickers, vinilos decorativos, calcos y rótulos impresos a medida.' },
+  { codigo: 'vasos-tazas', nombre: 'Vasos & Tazas', descripcion: 'Tazas cerámicas AAA, chopps esmerilados, vasos térmicos y mates.' },
+  { codigo: 'textil', nombre: 'Textil', descripcion: 'Remeras, buzos de frisa, camisetas Dry-Fit, gorras y tote bags.' },
+  { codigo: 'aluminio', nombre: 'Aluminio', descripcion: 'Botellas térmicas, cantimploras, chapas y piezas de aluminio.' },
+  { codigo: 'carton', nombre: 'Cartón', descripcion: 'Cajas personalizadas, packaging para regalos, tarjetas y kits.' },
+  { codigo: 'friselina', nombre: 'Friselina', descripcion: 'Bolsas ecológicas de friselina personalizadas para marcas y eventos.' },
 ];
 
 const SEED_PRODUCTS = [
   {
     codigo: 'taza',
     nombre: 'Taza cerámica AAA',
-    categoria: 'hogar',
+    categoria: 'vasos-tazas',
     detalle: 'Brillo espejo y colores vibrantes. Ideal para regalos o escritorios.',
     spec: '325 ml · Apta microondas',
     precioBase: 8500,
@@ -511,7 +545,7 @@ const SEED_PRODUCTS = [
   {
     codigo: 'botella',
     nombre: 'Botella térmica 500ml',
-    categoria: 'hogar',
+    categoria: 'aluminio',
     detalle: 'Acero inoxidable doble pared que mantiene frío y calor por horas.',
     spec: 'Acero 304 · Doble pared',
     precioBase: 14500,
@@ -527,7 +561,7 @@ const SEED_PRODUCTS = [
   {
     codigo: 'mousepad',
     nombre: 'Mouse pad HD',
-    categoria: 'hogar',
+    categoria: 'polimero',
     detalle: 'Superficie de tela microtejida de alta precisión y base antideslizante.',
     spec: 'Neoprene 3 mm · Full color',
     precioBase: 7200,
@@ -542,7 +576,7 @@ const SEED_PRODUCTS = [
   {
     codigo: 'remera',
     nombre: 'Remera unisex premium',
-    categoria: 'indumentaria',
+    categoria: 'textil',
     detalle: 'Tacto suave que no se cuartea ni destiñe con los lavados.',
     spec: 'Modal / Spun · Tintas HD',
     precioBase: 18900,
@@ -560,7 +594,7 @@ const SEED_PRODUCTS = [
   {
     codigo: 'buzo',
     nombre: 'Buzo canguro frisa',
-    categoria: 'indumentaria',
+    categoria: 'textil',
     detalle: 'Abrigo cómodo con estampa de gran formato en frente o espalda.',
     spec: 'Frisa invisible · Unisex',
     precioBase: 36500,
@@ -577,7 +611,7 @@ const SEED_PRODUCTS = [
   {
     codigo: 'deportiva',
     nombre: 'Camiseta deportiva Dry-Fit',
-    categoria: 'indumentaria',
+    categoria: 'textil',
     detalle: 'Tela respirable de secado rápido ideal para equipos, clubes y maratones.',
     spec: 'Set deportivo · Full print',
     precioBase: 21500,
@@ -594,7 +628,7 @@ const SEED_PRODUCTS = [
   {
     codigo: 'gorra',
     nombre: 'Gorra trucker personalizada',
-    categoria: 'accesorios',
+    categoria: 'textil',
     detalle: 'Frente blanco de alta definición con red trasera y ajuste regulable.',
     spec: 'Talle único · Regulable',
     precioBase: 9800,
@@ -610,7 +644,7 @@ const SEED_PRODUCTS = [
   {
     codigo: 'totebag',
     nombre: 'Tote bag lienzo',
-    categoria: 'accesorios',
+    categoria: 'textil',
     detalle: 'Bolsa reutilizable resistente con manijas reforzadas. Ideal eventos y ferias.',
     spec: '38×42 cm · Lienzo grueso',
     precioBase: 11200,
@@ -625,7 +659,7 @@ const SEED_PRODUCTS = [
   {
     codigo: 'chopp',
     nombre: 'Chopp cervecero esmerilado',
-    categoria: 'accesorios',
+    categoria: 'vasos-tazas',
     detalle: 'Vidrio grueso de 500 ml con terminación mate translúcida ultra duradera.',
     spec: '500 ml · Vidrio grueso',
     precioBase: 13800,
@@ -643,8 +677,8 @@ const SEED_PAYMENT_METHODS = [
   {
     codigo: 'transferencia',
     nombre: 'Transferencia bancaria',
-    descripcion: 'Acreditación inmediata con 10% de descuento directo.',
-    descuento_pct: 10,
+    descripcion: 'Acreditación inmediata por CBU o Alias.',
+    descuento_pct: 0,
   },
   {
     codigo: 'mercadopago',
@@ -656,7 +690,7 @@ const SEED_PAYMENT_METHODS = [
     codigo: 'efectivo',
     nombre: 'Efectivo al retirar',
     descripcion: 'Pago presencial en el taller al retirar el pedido.',
-    descuento_pct: 5,
+    descuento_pct: 0,
   },
 ];
 
@@ -981,13 +1015,50 @@ async function seedDatabase(db, config) {
       }
     }
 
-    // 4. Master table: Categories
+    // 4. Master table: Categories (7 material lines)
     for (const c of SEED_CATEGORIES) {
       await tx.run(
         `INSERT OR IGNORE INTO categorias (codigo, nombre, descripcion)
          VALUES (?, ?, ?)`,
         [c.codigo, c.nombre, c.descripcion],
       );
+    }
+
+    // Reassign legacy seeded products from old 3-category seed to the 7 material categories
+    const legacyCategoryCodes = ['hogar', 'indumentaria', 'accesorios'];
+    const legacyRows = await tx.all(
+      "SELECT id, codigo FROM categorias WHERE codigo IN ('hogar', 'indumentaria', 'accesorios')",
+    );
+    if (legacyRows.length > 0) {
+      const legacyIds = new Set(legacyRows.map((r) => Number(r.id)));
+      for (const p of SEED_PRODUCTS) {
+        const targetCat = await tx.get('SELECT id FROM categorias WHERE codigo = ?', [p.categoria]);
+        const existingProd = await tx.get(
+          'SELECT id, categoria_id FROM productos WHERE codigo = ?',
+          [p.codigo],
+        );
+        if (targetCat && existingProd && legacyIds.has(Number(existingProd.categoria_id))) {
+          await tx.run(
+            "UPDATE productos SET categoria_id = ?, updated_at = datetime('now') WHERE id = ?",
+            [targetCat.id, existingProd.id],
+          );
+        }
+      }
+      // Soft-deactivate old legacy categories only if no active product still uses them
+      for (const legacyCode of legacyCategoryCodes) {
+        const legacyCat = legacyRows.find((r) => r.codigo === legacyCode);
+        if (!legacyCat) continue;
+        const usedRow = await tx.get(
+          'SELECT COUNT(*) AS c FROM productos WHERE categoria_id = ? AND activo = TRUE AND deleted_at IS NULL',
+          [legacyCat.id],
+        );
+        if (Number(usedRow?.c || 0) === 0) {
+          await tx.run(
+            "UPDATE categorias SET activo = FALSE, deleted_at = COALESCE(deleted_at, datetime('now')) WHERE id = ? AND activo = TRUE",
+            [legacyCat.id],
+          );
+        }
+      }
     }
 
     // 5. Master table: Products & Variants (only if productos is empty)

@@ -17,6 +17,7 @@ export async function apiFetch<T = unknown>(
   const { json, headers, ...rest } = options;
   const finalHeaders: Record<string, string> = {
     Accept: 'application/json',
+    'X-Requested-With': 'XMLHttpRequest',
     ...(headers as Record<string, string> | undefined),
   };
 
