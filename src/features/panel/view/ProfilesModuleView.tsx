@@ -92,7 +92,7 @@ export default function ProfilesModuleView() {
       type="button"
       onClick={() => void loadProfiles(true)}
       disabled={refreshing}
-      className="inline-flex items-center gap-1.5 h-10 px-4 rounded-full border border-outline-variant bg-surface-lowest text-xs font-semibold text-ink hover:border-ink hover:bg-surface disabled:opacity-60 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+      className="inline-flex items-center gap-1.5 h-10 px-4 rounded-full border border-outline-variant bg-surface-lowest text-xs font-semibold text-ink hover:border-ink hover:bg-surface active:scale-[0.97] disabled:opacity-60 disabled:active:scale-100 transition-[border-color,background-color,transform] duration-150 ease-[var(--ease-out)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
     >
       <RefreshCw
         className={`w-3.5 h-3.5 text-ink-muted ${refreshing ? 'animate-spin' : ''}`}
@@ -110,36 +110,39 @@ export default function ProfilesModuleView() {
       headerActions={headerActions}
     >
       <div className="flex flex-col gap-5">
-        {/* Compact Stats Row */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-          <div className="rounded-2xl bg-surface-lowest border border-outline-variant/80 p-4 flex flex-col gap-1">
-            <span className="text-xs font-medium text-ink-muted">Total perfiles</span>
-            <span className="font-display text-2xl font-bold text-ink tabular-nums">
-              {counts.total}
-            </span>
+        {/* Unified 4-Cell Stats Ledger */}
+        <div className="rounded-2xl bg-surface-lowest border border-ink/[0.08] shadow-[0_10px_30px_-20px_rgba(14,16,20,0.14)] overflow-hidden">
+          <div className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 divide-x divide-outline-variant/80">
+            <div className="p-4 sm:p-5 flex flex-col gap-1">
+              <span className="text-xs font-medium text-ink-muted">Total perfiles</span>
+              <span className="font-mono-tech text-2xl font-bold text-ink tabular-nums">
+                {counts.total}
+              </span>
+            </div>
+            <div className="p-4 sm:p-5 flex flex-col gap-1">
+              <span className="text-xs font-medium text-ink-muted">Clientes</span>
+              <span className="font-mono-tech text-2xl font-bold text-ink tabular-nums">
+                {counts.clientes}
+              </span>
+            </div>
+            <div className="p-4 sm:p-5 flex flex-col gap-1">
+              <span className="text-xs font-medium text-ink-muted">Verificados</span>
+              <span className="font-mono-tech text-2xl font-bold text-emerald-700 tabular-nums">
+                {counts.verified}
+              </span>
+            </div>
+            <div className="p-4 sm:p-5 flex flex-col gap-1">
+              <span className="text-xs font-medium text-ink-muted">Sin verificar</span>
+              <span className="font-mono-tech text-2xl font-bold text-amber-700 tabular-nums">
+                {counts.pending}
+              </span>
+            </div>
           </div>
-          <div className="rounded-2xl bg-surface-lowest border border-outline-variant/80 p-4 flex flex-col gap-1">
-            <span className="text-xs font-medium text-ink-muted">Clientes</span>
-            <span className="font-display text-2xl font-bold text-ink tabular-nums">
-              {counts.clientes}
-            </span>
-          </div>
-          <div className="rounded-2xl bg-surface-lowest border border-outline-variant/80 p-4 flex flex-col gap-1">
-            <span className="text-xs font-medium text-ink-muted">Verificados</span>
-            <span className="font-display text-2xl font-bold text-emerald-600 tabular-nums">
-              {counts.verified}
-            </span>
-          </div>
-          <div className="rounded-2xl bg-surface-lowest border border-outline-variant/80 p-4 flex flex-col gap-1">
-            <span className="text-xs font-medium text-ink-muted">Sin verificar</span>
-            <span className="font-display text-2xl font-bold text-amber-600 tabular-nums">
-              {counts.pending}
-            </span>
-          </div>
+          <div className="h-[2.5px] w-full cmyk-bar" aria-hidden="true" />
         </div>
 
         {/* Search & Filter Controls */}
-        <div className="rounded-2xl bg-surface-lowest border border-outline-variant/80 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="rounded-2xl bg-surface-lowest border border-ink/[0.08] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="relative flex-1">
             <Search
               className="w-4 h-4 text-ink-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
@@ -151,7 +154,7 @@ export default function ProfilesModuleView() {
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Buscar por nombre, correo o WhatsApp…"
               aria-label="Buscar perfiles registrados"
-              className="w-full h-10 pl-10 pr-9 rounded-xl border border-outline-variant bg-surface text-sm text-ink placeholder:text-outline focus-visible:bg-surface-lowest focus-visible:border-ink focus-visible:outline-none transition-colors"
+              className="w-full h-10 pl-10 pr-9 rounded-xl border border-outline-variant bg-surface text-sm text-ink placeholder:text-outline focus:bg-surface-lowest focus-visible:border-ink focus-visible:ring-2 focus-visible:ring-primary/15 focus-visible:outline-none transition-[border-color,background-color,box-shadow] duration-150"
             />
             {search && (
               <button

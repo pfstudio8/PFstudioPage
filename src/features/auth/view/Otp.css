@@ -12,9 +12,9 @@
   font-family: var(--font-body);
   display: grid;
   place-items: center;
-  --fill-slab: #EFF2F6;
-  --fill-on: #0F131A;
-  --otp-accent: #C4116B;
+  --fill-slab: var(--color-surface-low, #F2F4F7);
+  --fill-on: var(--color-ink, #0E1014);
+  --otp-accent: var(--color-primary, #C80E68);
 }
 
 .otp[data-phase="ok"] {

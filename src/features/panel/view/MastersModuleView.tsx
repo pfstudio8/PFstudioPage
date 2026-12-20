@@ -6,6 +6,7 @@ import {
   Loader2,
   Package,
   Pencil,
+  Percent,
   Plus,
   RotateCcw,
   Save,
@@ -13,7 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { ApiError, apiFetch } from '@shared/lib/api';
-import { formatARS } from '@shared/lib/format';
+import { applyDiscount, formatARS } from '@shared/lib/format';
 import { isValidCodeFormat, isValidHexColor } from '@shared/lib/validation';
 import { notifyError, notifySuccess, requestConfirm } from '@shared/ui/notifications';
 import PanelShell from './PanelShell';
@@ -46,6 +47,7 @@ interface ProductRow {
   detalle: string;
   spec: string;
   precioBase: number;
+  descuentoPct: number;
   badge: string | null;
   activo: boolean;
   variantes: VariantRow[];
@@ -91,6 +93,8 @@ export default function MastersModuleView() {
   const [descripcion, setDescripcion] = useState('');
   const [categoriaId, setCategoriaId] = useState<number | ''>('');
   const [precioBase, setPrecioBase] = useState('0');
+  const [enDescuento, setEnDescuento] = useState(false);
+  const [productoDescuentoPct, setProductoDescuentoPct] = useState('15');
   const [spec, setSpec] = useState('');
   const [badge, setBadge] = useState('');
   const [variantes, setVariantes] = useState<VariantRow[]>([]);
@@ -144,6 +148,8 @@ export default function MastersModuleView() {
     setDescripcion('');
     setCategoriaId(categories.find((c) => c.activo)?.id ?? '');
     setPrecioBase('8500');
+    setEnDescuento(false);
+    setProductoDescuentoPct('15');
     setSpec('');
     setBadge('');
     setVariantes([{ codigo: 'estandar', label: 'Estándar', extraPrice: 0, stock: 25 }]);
@@ -170,6 +176,9 @@ export default function MastersModuleView() {
     setDescripcion(p.detalle);
     setCategoriaId(p.categoriaId);
     setPrecioBase(String(p.precioBase));
+    const hasDiscount = Number(p.descuentoPct || 0) > 0;
+    setEnDescuento(hasDiscount);
+    setProductoDescuentoPct(hasDiscount ? String(p.descuentoPct) : '15');
     setSpec(p.spec);
     setBadge(p.badge || '');
     setVariantes(p.variantes.map((v) => ({ ...v })));
@@ -231,6 +240,16 @@ export default function MastersModuleView() {
         failValidation('El precio base debe ser un número mayor o igual a 0.');
         return;
       }
+      const parsedProductDiscount = enDescuento ? Number(productoDescuentoPct) : 0;
+      if (
+        enDescuento &&
+        (!Number.isFinite(parsedProductDiscount) ||
+          parsedProductDiscount < 1 ||
+          parsedProductDiscount > 99)
+      ) {
+        failValidation('El porcentaje de descuento del producto debe estar entre 1 y 99.');
+        return;
+      }
       if (variantes.length === 0) {
         failValidation('Agregá al menos una variante con stock.');
         return;
@@ -269,6 +288,7 @@ export default function MastersModuleView() {
         nombre,
         categoriaId: Number(categoriaId),
         precioBase: parsedPrice,
+        descuentoPct: parsedProductDiscount,
         detalle: descripcion,
         spec,
         badge: badge || null,
@@ -488,7 +508,7 @@ export default function MastersModuleView() {
                   <tr className="border-b border-outline-variant bg-surface-low/80 text-xs uppercase text-ink-muted">
                     <th className="py-3 px-4 font-bold">Producto</th>
                     <th className="py-3 px-4 font-bold">Categoría</th>
-                    <th className="py-3 px-4 font-bold">Precio base</th>
+                    <th className="py-3 px-4 font-bold">Precio / Descuento</th>
                     <th className="py-3 px-4 font-bold">Variantes y stock</th>
                     <th className="py-3 px-4 font-bold text-right">Acciones</th>
                   </tr>
@@ -503,7 +523,25 @@ export default function MastersModuleView() {
                       <td className="py-3 px-4 text-xs font-semibold text-ink-muted">
                         {p.categoriaNombre}
                       </td>
-                      <td className="py-3 px-4 font-bold tabular-nums">{formatARS(p.precioBase)}</td>
+                      <td className="py-3 px-4 tabular-nums">
+                        {p.descuentoPct > 0 ? (
+                          <div className="flex flex-col gap-0.5">
+                            <div className="inline-flex items-center gap-1.5 flex-wrap">
+                              <span className="font-bold text-rose-600">
+                                {formatARS(applyDiscount(p.precioBase, p.descuentoPct))}
+                              </span>
+                              <span className="px-1.5 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-bold">
+                                {p.descuentoPct}% OFF
+                              </span>
+                            </div>
+                            <span className="text-[11px] text-ink-muted line-through">
+                              {formatARS(p.precioBase)}
+                            </span>
+                          </div>
+                        ) : (
+                          <span className="font-bold text-ink">{formatARS(p.precioBase)}</span>
+                        )}
+                      </td>
                       <td className="py-3 px-4">
                         <div className="flex flex-wrap gap-1.5">
                           {p.variantes.map((v) => (
@@ -847,15 +885,110 @@ export default function MastersModuleView() {
                       </select>
                     </div>
                     <div className="flex flex-col gap-1">
-                      <label className="text-xs font-bold text-ink">Precio base (ARS) *</label>
+                      <label htmlFor="master-product-price" className="text-xs font-bold text-ink">
+                        Precio lista (ARS) *
+                      </label>
                       <input
+                        id="master-product-price"
                         type="number"
                         min={0}
                         value={precioBase}
                         onChange={(e) => setPrecioBase(e.target.value)}
-                        className="h-10 px-3 rounded-xl border border-outline-variant bg-surface-low/65 text-sm"
+                        className="h-10 px-3 rounded-xl border border-outline-variant bg-surface-low/65 text-sm tabular-nums"
                       />
                     </div>
+                  </div>
+
+                  {/* Product Percentage Discount Control */}
+                  <div className="rounded-2xl border border-outline-variant bg-surface-low/60 p-3.5 flex flex-col gap-3">
+                    <div className="flex items-center justify-between gap-3 flex-wrap">
+                      <label className="inline-flex items-center gap-2.5 text-xs font-bold text-ink cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={enDescuento}
+                          onChange={(e) => setEnDescuento(e.target.checked)}
+                          className="w-4 h-4 accent-primary cursor-pointer"
+                        />
+                        <Percent className="w-3.5 h-3.5 text-primary shrink-0" aria-hidden="true" />
+                        <span>Producto en descuento</span>
+                      </label>
+                      {enDescuento && Number(productoDescuentoPct) >= 1 && Number(productoDescuentoPct) <= 99 ? (
+                        <span className="px-2 py-0.5 rounded-full bg-rose-600 text-white text-[11px] font-bold tabular-nums">
+                          {Number(productoDescuentoPct)}% OFF activo
+                        </span>
+                      ) : (
+                        <span className="text-[11px] text-ink-muted">Sin oferta</span>
+                      )}
+                    </div>
+
+                    {enDescuento ? (
+                      <div className="flex flex-col gap-2.5 pt-2 border-t border-outline-variant/70">
+                        <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
+                          <div className="flex items-center gap-2">
+                            <label
+                              htmlFor="master-product-discount"
+                              className="text-xs font-semibold text-ink-muted whitespace-nowrap"
+                            >
+                              Descuento (%)
+                            </label>
+                            <input
+                              id="master-product-discount"
+                              type="number"
+                              inputMode="decimal"
+                              min={1}
+                              max={99}
+                              step="1"
+                              value={productoDescuentoPct}
+                              onChange={(e) => setProductoDescuentoPct(e.target.value)}
+                              className="w-20 h-9 px-2.5 rounded-lg border border-outline-variant bg-surface-lowest text-sm font-bold text-ink tabular-nums focus:border-primary focus:outline-none"
+                            />
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Porcentajes rápidos">
+                            {[10, 15, 20, 25, 30, 50].map((preset) => {
+                              const selected = Number(productoDescuentoPct) === preset;
+                              return (
+                                <button
+                                  key={preset}
+                                  type="button"
+                                  aria-pressed={selected}
+                                  onClick={() => setProductoDescuentoPct(String(preset))}
+                                  className={`px-2 py-1 rounded-full text-[11px] font-bold tabular-nums border transition-colors cursor-pointer ${
+                                    selected
+                                      ? 'bg-primary text-on-primary border-primary'
+                                      : 'bg-surface-lowest text-ink-muted border-outline-variant hover:border-ink hover:text-ink'
+                                  }`}
+                                >
+                                  {preset}%
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        {Number.isFinite(Number(precioBase)) &&
+                          Number(precioBase) > 0 &&
+                          Number.isFinite(Number(productoDescuentoPct)) &&
+                          Number(productoDescuentoPct) >= 1 &&
+                          Number(productoDescuentoPct) <= 99 && (
+                            <div className="flex items-center justify-between gap-2 text-xs px-3 py-2 rounded-xl bg-surface-lowest border border-outline-variant/80">
+                              <span className="text-ink-muted">Precio final en catálogo</span>
+                              <span className="inline-flex items-baseline gap-2 tabular-nums">
+                                <span className="text-ink-muted line-through">
+                                  {formatARS(Number(precioBase))}
+                                </span>
+                                <strong className="font-mono text-sm text-rose-600">
+                                  {formatARS(applyDiscount(Number(precioBase), Number(productoDescuentoPct)))}
+                                </strong>
+                              </span>
+                            </div>
+                          )}
+                      </div>
+                    ) : (
+                      <p className="text-[11.5px] text-ink-muted leading-relaxed">
+                        Activá esta opción para aplicar un % OFF visible en el catálogo y cobrado automáticamente en el carrito.
+                      </p>
+                    )}
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">

@@ -55,20 +55,22 @@ export default function AccountShell({
               {initial}
             </span>
             <div className="min-w-0">
-              <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-ink-muted">
-                Mi cuenta · {user.perfil.nombre}
-              </p>
-              <h1 className="font-display text-2xl sm:text-[28px] font-extrabold text-ink tracking-tight leading-tight truncate">
-                {title}
-              </h1>
-              <p className="text-xs sm:text-sm text-ink-muted mt-0.5">{subtitle}</p>
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="font-display text-2xl sm:text-[28px] font-extrabold text-ink tracking-tight leading-tight truncate">
+                  {title}
+                </h1>
+                <span className="px-2.5 py-0.5 rounded-full bg-surface-low border border-outline-variant text-[11.5px] font-semibold text-ink-muted shrink-0">
+                  {user.perfil.nombre}
+                </span>
+              </div>
+              <p className="text-xs sm:text-sm text-ink-muted mt-1">{subtitle}</p>
             </div>
           </div>
 
           <div className="flex items-center gap-2 shrink-0 self-start sm:self-center">
             <a
               href="/catalogo"
-              className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full border border-outline-variant bg-surface-low/60 text-xs font-semibold text-ink hover:border-ink transition-colors"
+              className="inline-flex items-center gap-1.5 h-10 px-4 rounded-full border border-outline-variant bg-surface-low/60 text-xs font-semibold text-ink hover:border-ink active:scale-[0.97] transition-[border-color,transform] duration-150 ease-[var(--ease-out)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
             >
               <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Seguir comprando</span>
@@ -76,7 +78,7 @@ export default function AccountShell({
             <button
               type="button"
               onClick={() => logoutAccount('/acceso')}
-              className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full border border-outline-variant bg-surface-lowest text-xs font-semibold text-ink-muted hover:text-error hover:border-error/40 transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 h-10 px-4 rounded-full border border-outline-variant bg-surface-lowest text-xs font-semibold text-ink-muted hover:text-error hover:border-error/40 active:scale-[0.97] transition-[color,border-color,transform] duration-150 ease-[var(--ease-out)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
             >
               <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Salir</span>
@@ -92,7 +94,7 @@ export default function AccountShell({
           <a
             href="/mi-perfil"
             aria-current={activeTab === 'profile' ? 'page' : undefined}
-            className={`inline-flex items-center gap-2 h-10 px-4 rounded-full text-xs sm:text-sm font-bold transition-colors ${
+            className={`inline-flex items-center gap-2 h-10 px-4 rounded-full text-xs sm:text-sm font-bold active:scale-[0.97] transition-[background-color,border-color,color,transform] duration-150 ease-[var(--ease-out)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink ${
               activeTab === 'profile'
                 ? 'bg-ink text-on-primary shadow-xs'
                 : 'bg-surface-low text-ink-muted border border-outline-variant hover:text-ink hover:border-ink'
@@ -105,7 +107,7 @@ export default function AccountShell({
           <a
             href="/mis-pedidos"
             aria-current={activeTab === 'orders' ? 'page' : undefined}
-            className={`inline-flex items-center gap-2 h-10 px-4 rounded-full text-xs sm:text-sm font-bold transition-colors ${
+            className={`inline-flex items-center gap-2 h-10 px-4 rounded-full text-xs sm:text-sm font-bold active:scale-[0.97] transition-[background-color,border-color,color,transform] duration-150 ease-[var(--ease-out)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink ${
               activeTab === 'orders'
                 ? 'bg-ink text-on-primary shadow-xs'
                 : 'bg-surface-low text-ink-muted border border-outline-variant hover:text-ink hover:border-ink'

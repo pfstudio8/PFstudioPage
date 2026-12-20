@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import { useAuthSession } from '@features/auth';
 import { ApiError, apiFetch } from '@shared/lib/api';
-import { formatARS } from '@shared/lib/format';
+import { applyDiscount, formatARS } from '@shared/lib/format';
 import { isValidEmailFormat, isValidPhoneFormat } from '@shared/lib/validation';
 import {
   notifyError,
@@ -33,6 +33,7 @@ interface ProductOption {
   id: number;
   nombre: string;
   precioBase: number;
+  descuentoPct?: number;
   activo: boolean;
   variantes: ProductVariantOption[];
 }
@@ -144,12 +145,16 @@ export default function TransactionsModuleView({
     .flatMap((p) =>
       p.variantes
         .filter((v) => v.activo)
-        .map((v) => ({
-          id: v.id,
-          label: `${p.nombre} — ${v.label}`,
-          unitPrice: p.precioBase + v.extraPrice,
-          stock: v.stock,
-        })),
+        .map((v) => {
+          const pct = Number(p.descuentoPct || 0);
+          const listPrice = p.precioBase + v.extraPrice;
+          return {
+            id: v.id,
+            label: `${p.nombre} — ${v.label}${pct > 0 ? ` (${pct}% OFF)` : ''}`,
+            unitPrice: pct > 0 ? applyDiscount(listPrice, pct) : listPrice,
+            stock: v.stock,
+          };
+        }),
     );
 
   const loadAll = useCallback(async () => {
@@ -347,41 +352,54 @@ export default function TransactionsModuleView({
           <form onSubmit={handleCreateTransaction} noValidate className="flex flex-col gap-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
               <div className="flex flex-col gap-1">
-                <label className="text-xs font-bold text-ink">Cliente *</label>
+                <label htmlFor="tx-cliente-nombre" className="text-xs font-bold text-ink">Cliente *</label>
                 <input
+                  id="tx-cliente-nombre"
+                  name="clienteNombre"
                   type="text"
+                  autoComplete="name"
                   required
                   value={clienteNombre}
                   onChange={(e) => setClienteNombre(e.target.value)}
-                  className="h-10 px-3 rounded-xl border border-outline-variant bg-surface-low/65 text-sm focus:bg-surface-lowest focus:border-primary focus:outline-none"
+                  className="h-10 px-3 rounded-xl border border-outline-variant bg-surface-low/65 text-sm focus:bg-surface-lowest focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/20 focus-visible:outline-none transition-[border-color,background-color,box-shadow] duration-150"
                 />
               </div>
               <div className="flex flex-col gap-1">
-                <label className="text-xs font-bold text-ink">Email *</label>
+                <label htmlFor="tx-cliente-email" className="text-xs font-bold text-ink">Email *</label>
                 <input
+                  id="tx-cliente-email"
+                  name="clienteEmail"
                   type="email"
+                  autoComplete="email"
+                  spellCheck={false}
                   required
                   value={clienteEmail}
                   onChange={(e) => setClienteEmail(e.target.value)}
-                  className="h-10 px-3 rounded-xl border border-outline-variant bg-surface-low/65 text-sm focus:bg-surface-lowest focus:border-primary focus:outline-none"
+                  className="h-10 px-3 rounded-xl border border-outline-variant bg-surface-low/65 text-sm focus:bg-surface-lowest focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/20 focus-visible:outline-none transition-[border-color,background-color,box-shadow] duration-150"
                 />
               </div>
               <div className="flex flex-col gap-1">
-                <label className="text-xs font-bold text-ink">Teléfono</label>
+                <label htmlFor="tx-cliente-telefono" className="text-xs font-bold text-ink">Teléfono</label>
                 <input
+                  id="tx-cliente-telefono"
+                  name="clienteTelefono"
                   type="tel"
+                  inputMode="tel"
+                  autoComplete="tel"
                   value={clienteTelefono}
                   onChange={(e) => setClienteTelefono(e.target.value)}
-                  placeholder="+54 9 11 ..."
-                  className="h-10 px-3 rounded-xl border border-outline-variant bg-surface-low/65 text-sm focus:bg-surface-lowest focus:border-primary focus:outline-none"
+                  placeholder="+54 9 11 …"
+                  className="h-10 px-3 rounded-xl border border-outline-variant bg-surface-low/65 text-sm focus:bg-surface-lowest focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/20 focus-visible:outline-none transition-[border-color,background-color,box-shadow] duration-150"
                 />
               </div>
               <div className="flex flex-col gap-1">
-                <label className="text-xs font-bold text-ink">Método de pago *</label>
+                <label htmlFor="tx-metodo-pago" className="text-xs font-bold text-ink">Método de pago *</label>
                 <select
+                  id="tx-metodo-pago"
+                  name="metodoPagoId"
                   value={metodoPagoId}
                   onChange={(e) => setMetodoPagoId(Number(e.target.value))}
-                  className="h-10 px-3 rounded-xl border border-outline-variant bg-surface-low/65 text-sm font-semibold focus:bg-surface-lowest focus:border-primary focus:outline-none"
+                  className="h-10 px-3 rounded-xl border border-outline-variant bg-surface-low/65 text-sm font-semibold text-ink focus:bg-surface-lowest focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/20 focus-visible:outline-none transition-[border-color,background-color,box-shadow] duration-150"
                 >
                   {paymentMethods.map((pm) => (
                     <option key={pm.id} value={pm.id}>
@@ -467,10 +485,12 @@ export default function TransactionsModuleView({
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-center">
               <input
                 type="text"
+                name="nota"
+                aria-label="Nota opcional del pedido"
                 value={nota}
                 onChange={(e) => setNota(e.target.value)}
-                placeholder="Nota opcional (diseño, fecha límite, entrega...)"
-                className="h-10 px-3 rounded-xl border border-outline-variant bg-surface-low/65 text-sm focus:bg-surface-lowest focus:border-primary focus:outline-none"
+                placeholder="Nota opcional (diseño, fecha límite, entrega…)"
+                className="h-10 px-3 rounded-xl border border-outline-variant bg-surface-low/65 text-sm focus:bg-surface-lowest focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/20 focus-visible:outline-none transition-[border-color,background-color,box-shadow] duration-150"
               />
 
               {isFullManagement && (
@@ -517,7 +537,7 @@ export default function TransactionsModuleView({
               <button
                 type="submit"
                 disabled={submitting}
-                className="inline-flex items-center justify-center gap-2 h-11 px-6 rounded-full bg-primary text-on-primary text-sm font-bold hover:bg-primary-hover disabled:opacity-60 transition-colors cursor-pointer"
+                className="inline-flex items-center justify-center gap-2 h-11 px-6 rounded-full bg-primary text-on-primary text-sm font-bold hover:bg-primary-hover active:scale-[0.97] disabled:opacity-60 disabled:active:scale-100 transition-[background-color,transform] duration-150 ease-[var(--ease-out)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
               >
                 {submitting ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
@@ -545,8 +565,8 @@ export default function TransactionsModuleView({
 
           {loading ? (
             <div className="py-14 flex items-center justify-center gap-2 text-ink-muted">
-              <Loader2 className="w-5 h-5 animate-spin text-primary" />
-              <span className="text-sm font-semibold">Cargando transacciones...</span>
+              <Loader2 className="w-5 h-5 animate-spin text-primary" aria-hidden="true" />
+              <span className="text-sm font-semibold">Cargando transacciones…</span>
             </div>
           ) : transactions.length === 0 ? (
             <div className="py-12 text-center text-sm text-ink-muted">

@@ -68,7 +68,7 @@ export default function CatalogPageView() {
             {/* Title + Live Count */}
             <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
               <div className="min-w-0">
-                <h1 className="font-display text-3xl sm:text-[42px] leading-[1.06] font-extrabold tracking-[-0.03em] text-ink text-balance">
+                <h1 className="font-display text-[clamp(1.9rem,3.6vw,2.75rem)] leading-[1.06] font-extrabold tracking-[-0.03em] text-ink text-balance">
                   {headingTitle}
                 </h1>
                 <p className="text-sm sm:text-base text-ink-muted mt-2 max-w-[54ch] text-pretty">
@@ -78,7 +78,11 @@ export default function CatalogPageView() {
               </div>
 
               <div className="flex flex-wrap items-center gap-3 text-xs">
-                <span className="font-mono-tech px-3 py-1.5 rounded-sm bg-surface border border-outline-variant text-ink font-medium tabular-nums">
+                <span
+                  aria-live="polite"
+                  aria-atomic="true"
+                  className="font-mono-tech px-3.5 py-1.5 rounded-full bg-surface border border-outline-variant text-ink font-medium tabular-nums"
+                >
                   {cards.length} de {totalProducts} piezas
                 </span>
                 <a
@@ -114,14 +118,14 @@ export default function CatalogPageView() {
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Buscar taza, remera, botella, vinilo…"
               autoComplete="off"
-              className="w-full h-11 pl-10 pr-10 rounded-sm border border-outline-variant bg-surface-lowest text-sm text-ink placeholder:text-outline hover:border-outline focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-ink transition-colors"
+              className="w-full h-11 pl-10 pr-10 rounded-xl border border-outline-variant bg-surface-lowest text-sm text-ink placeholder:text-outline hover:border-outline focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-ink transition-colors"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
                 aria-label="Limpiar búsqueda"
-                className="absolute right-2 top-1/2 -translate-y-1/2 w-7 h-7 rounded-xs inline-flex items-center justify-center text-ink-muted hover:text-ink hover:bg-surface transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+                className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full inline-flex items-center justify-center text-ink-muted hover:text-ink hover:bg-surface active:scale-[0.94] transition-[color,background-color,transform] duration-150 ease-[var(--ease-out)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
               >
                 <X className="w-3.5 h-3.5" aria-hidden="true" />
               </button>
@@ -141,7 +145,7 @@ export default function CatalogPageView() {
               name="sort"
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as CatalogSort)}
-              className="h-11 px-3 rounded-sm border border-outline-variant bg-surface-lowest text-sm font-medium text-ink hover:border-ink transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+              className="h-11 px-3.5 rounded-xl border border-outline-variant bg-surface-lowest text-sm font-medium text-ink hover:border-ink transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
             >
               <option value="destacados" className="bg-surface-lowest text-ink">
                 Destacados
@@ -175,7 +179,7 @@ export default function CatalogPageView() {
                 role="tab"
                 aria-selected={isActive}
                 onClick={() => setActiveFilter(tab.codigo)}
-                className={`inline-flex items-center gap-2 min-h-[38px] px-3.5 py-1.5 rounded-full text-xs sm:text-[13px] font-semibold whitespace-nowrap border transition-colors cursor-pointer shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink ${
+                className={`inline-flex items-center gap-2 min-h-[38px] px-3.5 py-1.5 rounded-full text-xs sm:text-[13px] font-semibold whitespace-nowrap border active:scale-[0.97] transition-[background-color,border-color,color,transform] duration-150 ease-[var(--ease-out)] cursor-pointer shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink ${
                   isActive
                     ? 'bg-ink text-on-primary border-ink'
                     : 'bg-surface-lowest text-ink-muted border-outline-variant hover:border-ink hover:text-ink'
@@ -196,7 +200,7 @@ export default function CatalogPageView() {
 
         {/* Product Grid or Thoughtful Empty State */}
         {cards.length === 0 ? (
-          <div className="rounded-xl border border-outline-variant bg-surface-lowest p-10 sm:p-14 text-center flex flex-col items-center gap-3.5">
+          <div className="rounded-2xl border border-outline-variant bg-surface-lowest p-10 sm:p-14 text-center flex flex-col items-center gap-3.5">
             <p className="font-display text-xl sm:text-2xl font-bold text-ink text-balance">
               {searchQuery.trim()
                 ? `No encontramos piezas para “${searchQuery.trim()}”`
@@ -212,7 +216,7 @@ export default function CatalogPageView() {
                 <button
                   type="button"
                   onClick={clearFilters}
-                  className="inline-flex items-center justify-center min-h-[44px] px-5 rounded-full bg-ink text-on-primary text-sm font-semibold hover:bg-primary transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+                  className="inline-flex items-center justify-center min-h-[44px] px-5 rounded-full bg-ink text-on-primary text-sm font-semibold hover:bg-primary active:scale-[0.97] transition-[background-color,transform] duration-150 ease-[var(--ease-out)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
                 >
                   Ver todo el catálogo
                 </button>
@@ -221,7 +225,7 @@ export default function CatalogPageView() {
                 href={customInquiryUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 rounded-full border border-outline-variant bg-surface text-ink text-sm font-semibold hover:border-ink transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+                className="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 rounded-full border border-outline-variant bg-surface text-ink text-sm font-semibold hover:border-ink active:scale-[0.97] transition-[border-color,transform] duration-150 ease-[var(--ease-out)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
               >
                 <MessageCircle className="w-4 h-4 text-primary shrink-0" aria-hidden="true" />
                 <span>Consultar por WhatsApp</span>
@@ -229,7 +233,7 @@ export default function CatalogPageView() {
             </div>
           </div>
         ) : (
-          <div className="max-w-[1060px] mx-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
             {cards.map((card) => (
               <ProductCard
                 key={card.product.id}

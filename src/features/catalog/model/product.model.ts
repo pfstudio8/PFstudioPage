@@ -1,3 +1,5 @@
+import { applyDiscount } from '@shared/lib/format';
+
 type ProductCategory = string;
 
 export type CatalogFilter = 'todos' | ProductCategory;
@@ -21,6 +23,16 @@ export interface Product {
   detalle: string;
   spec: string;
   precioBase: number;
+  /** Porcentaje de descuento activo gestionado desde el panel (0–99). */
+  descuentoPct?: number;
+  /** Precio de lista previo (fallback estático para mostrar descuento tachado). */
+  precioAnterior?: number;
+  /** Puntuación promedio 0–5. */
+  rating?: number;
+  /** Cantidad de opiniones. */
+  reviews?: number;
+  /** Muestra el chip "Entrega rápida". */
+  entregaRapida?: boolean;
   badge: string | null;
   imagen: string;
   imagenes?: string[];
@@ -58,6 +70,10 @@ export const PRODUCTS: Product[] = [
     detalle: 'Brillo espejo y colores vibrantes. Ideal para regalos o escritorios.',
     spec: '325 ml, apta microondas',
     precioBase: 8500,
+    precioAnterior: 10000,
+    rating: 4.8,
+    reviews: 124,
+    entregaRapida: true,
     badge: 'Más pedido',
     imagen: '/images/product-taza.jpg',
     imagenes: ['/images/product-taza.jpg', '/images/auth-studio.jpg', '/images/hero-showcase.jpg'],
@@ -75,6 +91,8 @@ export const PRODUCTS: Product[] = [
     detalle: 'Acero inoxidable doble pared que mantiene frío y calor por horas.',
     spec: 'Acero 304, doble pared',
     precioBase: 14500,
+    rating: 4.6,
+    reviews: 38,
     badge: 'Nuevo',
     imagen: '/images/product-botella.jpg',
     imagenes: ['/images/product-botella.jpg', '/images/gallery-corporate.jpg', '/images/hero-showcase.jpg'],
@@ -92,6 +110,10 @@ export const PRODUCTS: Product[] = [
     detalle: 'Superficie de tela microtejida de alta precisión y base antideslizante.',
     spec: 'Neoprene 3 mm, full color',
     precioBase: 7200,
+    precioAnterior: 8500,
+    rating: 4.5,
+    reviews: 52,
+    entregaRapida: true,
     badge: null,
     imagen: '/images/product-mousepad.jpg',
     imagenes: ['/images/product-mousepad.jpg', '/images/auth-studio.jpg'],
@@ -108,6 +130,9 @@ export const PRODUCTS: Product[] = [
     detalle: 'Tacto suave que no se cuartea ni destiñe con los lavados.',
     spec: 'Modal o spun, tintas HD',
     precioBase: 18900,
+    rating: 4.9,
+    reviews: 210,
+    entregaRapida: true,
     badge: 'Top ventas',
     imagen: '/images/product-remera.jpg',
     imagenes: ['/images/product-remera.jpg', '/images/hero-showcase.jpg'],
@@ -127,6 +152,9 @@ export const PRODUCTS: Product[] = [
     detalle: 'Abrigo cómodo con estampa de gran formato en frente o espalda.',
     spec: 'Frisa invisible · Unisex',
     precioBase: 36500,
+    precioAnterior: 42000,
+    rating: 4.7,
+    reviews: 19,
     badge: null,
     imagen: '/images/product-buzo.jpg',
     imagenes: ['/images/product-buzo.jpg', '/images/hero-showcase.jpg'],
@@ -145,6 +173,8 @@ export const PRODUCTS: Product[] = [
     detalle: 'Tela respirable de secado rápido ideal para equipos, clubes y maratones.',
     spec: 'Set deportivo · Full print',
     precioBase: 21500,
+    rating: 4.4,
+    reviews: 27,
     badge: 'Equipos',
     imagen: '/images/product-deportiva.jpg',
     imagenes: ['/images/product-deportiva.jpg', '/images/hero-showcase.jpg'],
@@ -163,6 +193,9 @@ export const PRODUCTS: Product[] = [
     detalle: 'Frente blanco de alta definición con red trasera y ajuste regulable.',
     spec: 'Talle único · Regulable',
     precioBase: 9800,
+    rating: 4.3,
+    reviews: 11,
+    entregaRapida: true,
     badge: null,
     imagen: '/images/product-gorra.jpg',
     imagenes: ['/images/product-gorra.jpg', '/images/hero-showcase.jpg'],
@@ -180,6 +213,9 @@ export const PRODUCTS: Product[] = [
     detalle: 'Bolsa reutilizable resistente con manijas reforzadas. Ideal eventos y ferias.',
     spec: '38×42 cm · Lienzo grueso',
     precioBase: 11200,
+    precioAnterior: 13000,
+    rating: 4.6,
+    reviews: 33,
     badge: 'Eco',
     imagen: '/images/product-totebag.jpg',
     imagenes: ['/images/product-totebag.jpg', '/images/gallery-corporate.jpg', '/images/hero-showcase.jpg'],
@@ -196,6 +232,9 @@ export const PRODUCTS: Product[] = [
     detalle: 'Vidrio grueso de 500 ml con terminación mate translúcida ultra duradera.',
     spec: '500 ml · Vidrio grueso',
     precioBase: 13800,
+    rating: 4.8,
+    reviews: 46,
+    entregaRapida: true,
     badge: 'Regalo',
     imagen: '/images/product-chopp.jpg',
     imagenes: ['/images/product-chopp.jpg', '/images/auth-studio.jpg'],
@@ -216,5 +255,7 @@ export function findVariantById(product: Product, variantId: string): ProductVar
 }
 
 export function getVariantUnitPrice(product: Product, variant: ProductVariant): number {
-  return product.precioBase + variant.extraPrice;
+  const listPrice = product.precioBase + variant.extraPrice;
+  const pct = Number(product.descuentoPct || 0);
+  return pct > 0 ? applyDiscount(listPrice, pct) : listPrice;
 }

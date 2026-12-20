@@ -60,8 +60,8 @@ export default function CartDrawerView() {
         aria-label="Tu carrito de pedido"
         aria-hidden={!isDrawerOpen}
         inert={!isDrawerOpen || undefined}
-        className={`fixed top-0 right-0 bottom-0 z-50 w-full max-w-[420px] bg-surface-lowest border-l border-ink/[0.08] shadow-[0_24px_64px_-24px_rgba(14,16,20,0.28)] flex flex-col overscroll-contain transition-transform duration-280 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-          isDrawerOpen ? 'translate-x-0' : 'translate-x-full'
+        className={`fixed top-0 right-0 bottom-0 z-50 w-full max-w-[420px] bg-surface-lowest border-l border-ink/[0.08] shadow-[0_24px_64px_-24px_rgba(14,16,20,0.28)] flex flex-col overscroll-contain transition-transform ease-[var(--ease-drawer)] motion-reduce:transition-none ${
+          isDrawerOpen ? 'translate-x-0 duration-300' : 'translate-x-full duration-200'
         }`}
       >
         <div className="h-[2.5px] w-full cmyk-bar shrink-0" aria-hidden="true" />
@@ -96,7 +96,7 @@ export default function CartDrawerView() {
               type="button"
               onClick={actions.closeCartDrawer}
               aria-label="Cerrar carrito"
-              className="inline-flex items-center justify-center w-8 h-8 rounded-full border border-ink/[0.09] bg-surface-lowest text-ink hover:border-ink hover:bg-surface-low transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+              className="inline-flex items-center justify-center w-9 h-9 rounded-full border border-ink/[0.09] bg-surface-lowest text-ink hover:border-ink hover:bg-surface-low active:scale-[0.95] transition-[border-color,background-color,transform] duration-150 ease-[var(--ease-out)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
             >
               <X className="w-4 h-4" aria-hidden="true" />
             </button>
@@ -127,7 +127,7 @@ export default function CartDrawerView() {
                 </div>
                 <div className="h-1.5 w-full rounded-full bg-surface-container overflow-hidden">
                   <div
-                    className="h-full w-full origin-left bg-primary rounded-full transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                    className="h-full w-full origin-left bg-primary rounded-full transition-transform duration-260 ease-[var(--ease-out)] motion-reduce:transition-none"
                     style={{ transform: `scaleX(${nextTier.progress})` }}
                   />
                 </div>
@@ -169,7 +169,7 @@ export default function CartDrawerView() {
               <button
                 type="button"
                 onClick={actions.closeCartDrawer}
-                className="px-6 min-h-[42px] rounded-full bg-ink text-on-primary text-sm font-semibold hover:bg-primary transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+                className="px-6 min-h-[42px] rounded-full bg-ink text-on-primary text-sm font-semibold hover:bg-primary active:scale-[0.97] transition-[background-color,transform] duration-150 ease-[var(--ease-out)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
               >
                 Seguir viendo
               </button>
@@ -203,7 +203,7 @@ export default function CartDrawerView() {
                       type="button"
                       onClick={() => actions.removeFromCart(item.key)}
                       aria-label={`Eliminar ${item.nombre}`}
-                      className="w-7 h-7 rounded-full inline-flex items-center justify-center text-ink-muted/75 hover:text-error hover:bg-rose-50 cursor-pointer transition-colors shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+                      className="w-8 h-8 rounded-full inline-flex items-center justify-center text-ink-muted/75 hover:text-error hover:bg-rose-50 active:scale-[0.94] cursor-pointer transition-[color,background-color,transform] duration-150 ease-[var(--ease-out)] shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
                     >
                       <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                     </button>
@@ -215,7 +215,7 @@ export default function CartDrawerView() {
                         type="button"
                         onClick={() => actions.updateItemQty(item.key, -1)}
                         aria-label={`Quitar uno de ${item.nombre}`}
-                        className="w-7 h-7 rounded-full inline-flex items-center justify-center text-ink hover:bg-surface-low cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+                        className="w-8 h-8 rounded-full inline-flex items-center justify-center text-ink hover:bg-surface-low active:scale-[0.94] cursor-pointer transition-[background-color,transform] duration-150 ease-[var(--ease-out)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
                       >
                         <Minus className="w-3.5 h-3.5" aria-hidden="true" />
                       </button>
@@ -226,7 +226,7 @@ export default function CartDrawerView() {
                         type="button"
                         onClick={() => actions.updateItemQty(item.key, 1)}
                         aria-label={`Sumar uno de ${item.nombre}`}
-                        className="w-7 h-7 rounded-full inline-flex items-center justify-center text-ink hover:bg-surface-low cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+                        className="w-8 h-8 rounded-full inline-flex items-center justify-center text-ink hover:bg-surface-low active:scale-[0.94] cursor-pointer transition-[background-color,transform] duration-150 ease-[var(--ease-out)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
                       >
                         <Plus className="w-3.5 h-3.5" aria-hidden="true" />
                       </button>
@@ -282,7 +282,7 @@ export default function CartDrawerView() {
             href={whatsappUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="w-full inline-flex items-center justify-center gap-2 min-h-[48px] px-5 rounded-full bg-primary text-on-primary font-semibold text-sm shadow-[0_10px_24px_-12px_rgba(200,14,104,0.55)] hover:bg-primary-hover active:scale-[0.99] transition-[background-color,transform] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+            className="w-full inline-flex items-center justify-center gap-2 min-h-[48px] px-5 rounded-full bg-primary text-on-primary font-semibold text-sm shadow-[0_10px_24px_-12px_rgba(200,14,104,0.55)] hover:bg-primary-hover active:scale-[0.97] transition-[background-color,transform] duration-150 ease-[var(--ease-out)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
           >
             <MessageCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>Pedir por WhatsApp</span>

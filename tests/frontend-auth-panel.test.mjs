@@ -943,9 +943,9 @@ describe('Frontend auth logout transition & PanelShell brand navigation', () => 
           perfil: { id: 1, codigo: 'admin', nombre: 'Administrador' },
           modulos: [
             { id: 1, codigo: 'dashboard', nombre: 'Panel General', descripcion: '', ruta: '/panel', icono: 'layout-dashboard', orden: 1 },
-            { id: 2, codigo: 'auditoria', nombre: 'Auditoría', descripcion: '', ruta: '/panel/auditoria', icono: 'history', orden: 2 },
             { id: 3, codigo: 'perfiles', nombre: 'Perfiles', descripcion: '', ruta: '/panel/perfiles', icono: 'shield-check', orden: 3 },
-            { id: 4, codigo: 'mis_pedidos', nombre: 'Mis Pedidos', descripcion: '', ruta: '/panel/mis-pedidos', icono: 'shopping-bag', orden: 4 },
+            { id: 4, codigo: 'tablas_maestras', nombre: 'Tablas Maestras', descripcion: '', ruta: '/panel/maestros', icono: 'database', orden: 4 },
+            { id: 5, codigo: 'mis_pedidos', nombre: 'Mis Pedidos', descripcion: '', ruta: '/panel/mis-pedidos', icono: 'shopping-bag', orden: 5 },
           ],
         },
       };
@@ -961,8 +961,11 @@ describe('Frontend auth logout transition & PanelShell brand navigation', () => 
       assert.match(html, /id="panel-nav-drawer"/);
       assert.match(html, /-translate-x-full/);
       assert.match(html, /Panel General/);
-      assert.match(html, /Auditoría/);
+      assert.doesNotMatch(html, /Auditoría/);
       assert.match(html, /Perfiles/);
+      assert.match(html, /href="\/panel\/productos"/);
+      assert.match(html, />Productos</);
+      assert.doesNotMatch(html, /Tablas Maestras/);
       assert.match(html, /Mis Pedidos/);
     } finally {
       delete globalThis.__PF_TEST_AUTH_STATE__;

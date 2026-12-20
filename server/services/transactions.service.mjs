@@ -32,6 +32,9 @@ function mapTransactionRow(row, rawItems = []) {
     id: i.id,
     productoId: i.producto_id,
     varianteId: i.variante_id,
+    productoCodigo: i.producto_codigo || null,
+    varianteCodigo: i.variante_codigo || null,
+    productoImagen: i.producto_imagen || null,
     productoNombre: i.producto_nombre,
     varianteLabel: i.variante_label,
     cantidad: i.cantidad,
@@ -89,9 +92,11 @@ async function getTransactionById(db, orderId) {
     ),
     db.all(
       `SELECT pi.id, pi.pedido_id, pi.producto_id, pi.variante_id, pi.producto_nombre, pi.variante_label,
-              pi.cantidad, pi.precio_unitario, pi.subtotal, pv.stock AS stock_actual
+              pi.cantidad, pi.precio_unitario, pi.subtotal, pv.stock AS stock_actual,
+              pv.codigo AS variante_codigo, pr.codigo AS producto_codigo, pr.imagen AS producto_imagen
        FROM pedido_items pi
        LEFT JOIN producto_variantes pv ON pv.id = pi.variante_id
+       LEFT JOIN productos pr ON pr.id = pi.producto_id
        WHERE pi.pedido_id = ?
        ORDER BY pi.id ASC`,
       [orderId],
@@ -138,9 +143,11 @@ export async function listTransactions(db, { onlyUserId = null, statusCode = '' 
   const placeholders = orderIds.map(() => '?').join(', ');
   const allItems = await db.all(
     `SELECT pi.id, pi.pedido_id, pi.producto_id, pi.variante_id, pi.producto_nombre, pi.variante_label,
-            pi.cantidad, pi.precio_unitario, pi.subtotal, pv.stock AS stock_actual
+            pi.cantidad, pi.precio_unitario, pi.subtotal, pv.stock AS stock_actual,
+            pv.codigo AS variante_codigo, pr.codigo AS producto_codigo, pr.imagen AS producto_imagen
      FROM pedido_items pi
      LEFT JOIN producto_variantes pv ON pv.id = pi.variante_id
+     LEFT JOIN productos pr ON pr.id = pi.producto_id
      WHERE pi.pedido_id IN (${placeholders})
      ORDER BY pi.pedido_id DESC, pi.id ASC`,
     orderIds,
@@ -318,7 +325,7 @@ export async function createOrderTransaction(
       for (const item of normalizedItems) {
         const variant = await tx.get(
           `SELECT pv.id, pv.producto_id, pv.label, pv.extra_price, pv.stock, pv.activo AS var_activo,
-                  p.nombre AS producto_nombre, p.precio_base, p.activo AS prod_activo, p.deleted_at AS prod_deleted,
+                  p.nombre AS producto_nombre, p.precio_base, p.descuento_pct, p.activo AS prod_activo, p.deleted_at AS prod_deleted,
                   c.activo AS cat_activo, c.deleted_at AS cat_deleted
            FROM producto_variantes pv
            INNER JOIN productos p ON p.id = pv.producto_id
@@ -348,7 +355,12 @@ export async function createOrderTransaction(
           );
         }
 
-        const unitPrice = Number(variant.precio_base) + Number(variant.extra_price);
+        const listUnitPrice = Number(variant.precio_base) + Number(variant.extra_price);
+        const productDiscountPct = Number(variant.descuento_pct || 0);
+        const unitPrice =
+          productDiscountPct > 0
+            ? Math.round(listUnitPrice * (1 - productDiscountPct / 100))
+            : listUnitPrice;
         const lineSubtotal = unitPrice * item.cantidad;
         if (
           !Number.isFinite(lineSubtotal) ||

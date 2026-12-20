@@ -12,7 +12,7 @@ export default function FaqAccordionView() {
       <div className="max-w-[1280px] mx-auto px-5 sm:px-6 lg:px-8 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14">
         {/* Sticky Editorial Intro Column */}
         <div className="lg:col-span-5 lg:sticky lg:top-24 lg:self-start flex flex-col gap-4">
-          <h2 className="font-display text-3xl sm:text-[40px] leading-[1.08] font-bold tracking-[-0.03em] text-ink text-balance">
+          <h2 className="font-display text-[clamp(1.85rem,3.4vw,2.6rem)] leading-[1.06] font-bold tracking-[-0.03em] text-ink text-balance">
             Preguntas frecuentes
           </h2>
           <p className="text-[15px] sm:text-base text-ink-muted leading-relaxed text-pretty max-w-[42ch]">
@@ -30,7 +30,7 @@ export default function FaqAccordionView() {
               href={supportWhatsAppUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="mt-1 inline-flex items-center justify-center gap-2 self-start min-h-[44px] px-5 rounded-sm bg-ink text-on-primary text-sm font-semibold hover:bg-primary transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+              className="mt-1 inline-flex items-center justify-center gap-2 self-start min-h-[46px] px-5 rounded-full bg-ink text-on-primary text-sm font-semibold hover:bg-primary active:scale-[0.97] transition-[background-color,transform] duration-150 ease-[var(--ease-out)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
             >
               <MessageCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>Consultar por WhatsApp</span>
@@ -58,12 +58,20 @@ export default function FaqAccordionView() {
                     <span className="font-display text-base sm:text-[17px] font-bold tracking-[-0.015em] text-ink group-hover:text-primary transition-colors">
                       {item.pregunta}
                     </span>
-                    <Plus
-                      className={`w-4 h-4 shrink-0 transition-transform duration-200 ${
-                        isOpen ? 'rotate-45 text-primary' : 'text-ink-muted group-hover:text-ink'
+                    <span
+                      className={`w-7 h-7 rounded-full inline-flex items-center justify-center shrink-0 transition-[background-color,color,transform] duration-200 ease-[var(--ease-out)] motion-reduce:transition-colors ${
+                        isOpen
+                          ? 'bg-primary text-on-primary'
+                          : 'bg-surface-low text-ink-muted group-hover:bg-surface-container group-hover:text-ink'
                       }`}
                       aria-hidden="true"
-                    />
+                    >
+                      <Plus
+                        className={`w-3.5 h-3.5 transition-transform duration-200 ease-[var(--ease-out)] motion-reduce:transition-none ${
+                          isOpen ? 'rotate-45' : ''
+                        }`}
+                      />
+                    </span>
                   </button>
                 </h3>
                 <div

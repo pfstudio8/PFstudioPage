@@ -31,9 +31,8 @@
   --color-success-container: #E6F4EA;
   --color-error: #BA1A1A;
 
-  /* Typography — Print Studio Triad (Bricolage Display · Jakarta UI · Fraunces Editorial · JetBrains Mono) */
+  /* Typography — Print Studio Triad (Bricolage Display · Jakarta UI · JetBrains Mono) */
   --font-display: "Bricolage Grotesque", "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
-  --font-editorial: "Fraunces", Georgia, "Times New Roman", serif;
   --font-body: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
   --font-mono-tech: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   --font-auth-headline: "Bricolage Grotesque", "Plus Jakarta Sans", system-ui, sans-serif;
@@ -49,6 +48,10 @@
   --color-auth-surface: #FAFAFA;
   --color-auth-surface-low: #F2F4F7;
   --color-auth-surface-container: #E7EBF0;
+  /* Motion Easing Tokens (Emil Kowalski Design Engineering) */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 @layer base {
@@ -59,7 +62,9 @@
     color: var(--color-ink);
     background-color: var(--color-surface);
     color-scheme: light;
-    -webkit-tap-highlight-color: rgba(196, 17, 107, 0.16);
+    caret-color: var(--color-primary);
+    scrollbar-color: var(--color-outline-variant) transparent;
+    -webkit-tap-highlight-color: rgba(200, 14, 104, 0.16);
   }
 
   @media (pointer: fine) {
@@ -81,12 +86,50 @@
     scroll-margin-top: 5.5rem;
   }
 
-  a, button, select, input {
+  a, button, select, input, textarea, label, summary {
     touch-action: manipulation;
   }
 
   h1, h2, h3, h4, .font-display {
     font-family: var(--font-display);
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+}
+
+/* Header scroll progress hairline (compositor-only scaleX) */
+.pf-scroll-progress {
+  transform-origin: left center;
+  transform: scaleX(0);
+  will-change: transform;
+}
+
+/* Subtle interactive nav link underline (pointer: fine only) */
+.pf-nav-link {
+  position: relative;
+}
+.pf-nav-link::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  border-radius: 9999px;
+  background-color: var(--color-primary);
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 200ms var(--ease-out);
+}
+.pf-nav-link[aria-current="page"]::after {
+  transform: scaleX(1);
+}
+@media (hover: hover) and (pointer: fine) {
+  .pf-nav-link:hover::after {
+    transform: scaleX(1);
   }
 }
 
@@ -114,11 +157,37 @@
 }
 
 .animate-specimen-reveal {
-  animation: specimen-reveal 560ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: specimen-reveal 520ms var(--ease-out) both;
+}
+
+/* Orchestrated Hero Mask Rise — compositor-only translateY inside clipped line box */
+.pf-mask-line {
+  display: block;
+  overflow: hidden;
+  padding-top: 0.08em;
+  padding-bottom: 0.14em;
+  margin-top: -0.08em;
+  margin-bottom: -0.14em;
+}
+
+@keyframes pf-mask-rise {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 112%, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.pf-mask-rise {
+  display: block;
+  animation: pf-mask-rise 620ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .pf-item-enter {
-  animation: specimen-reveal 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: specimen-reveal 220ms var(--ease-out) both;
 }
 
 /* Smooth CSS Grid accordion (compositor-friendly height reveal) */
@@ -127,8 +196,8 @@
   grid-template-rows: 0fr;
   opacity: 0;
   transition:
-    grid-template-rows 260ms cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 200ms ease;
+    grid-template-rows 240ms var(--ease-out),
+    opacity 180ms ease;
 }
 
 .pf-accordion-panel[data-open="true"] {
@@ -154,7 +223,74 @@
   display: none;
 }
 
-/* 3D Flip Product Card */
+/* Tactile studio range slider */
+.pf-range {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 6px;
+  border-radius: 9999px;
+  cursor: pointer;
+}
+
+.pf-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 9999px;
+  background: var(--color-surface-lowest);
+  border: 5px solid var(--color-ink);
+  box-shadow: 0 2px 8px rgba(14, 16, 20, 0.22);
+  transition:
+    transform 160ms var(--ease-out),
+    border-color 160ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .pf-range:hover::-webkit-slider-thumb {
+    border-color: var(--color-primary);
+    transform: scale(1.08);
+  }
+}
+
+.pf-range:active::-webkit-slider-thumb {
+  border-color: var(--color-primary);
+  transform: scale(0.96);
+}
+
+.pf-range::-moz-range-thumb {
+  width: 20px;
+  height: 20px;
+  box-sizing: border-box;
+  border-radius: 9999px;
+  background: var(--color-surface-lowest);
+  border: 5px solid var(--color-ink);
+  box-shadow: 0 2px 8px rgba(14, 16, 20, 0.22);
+  transition:
+    transform 160ms var(--ease-out),
+    border-color 160ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .pf-range:hover::-moz-range-thumb {
+    border-color: var(--color-primary);
+    transform: scale(1.08);
+  }
+}
+
+.pf-range:active::-moz-range-thumb {
+  border-color: var(--color-primary);
+  transform: scale(0.96);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pf-range::-webkit-slider-thumb,
+  .pf-range::-moz-range-thumb {
+    transition: none;
+  }
+}
+
+/* 3D Flip Product Card — outer scene stays anchored so pointer target never flickers */
 .pf-flip-scene {
   perspective: 1200px;
 }
@@ -164,7 +300,7 @@
   width: 100%;
   height: 100%;
   transform-style: preserve-3d;
-  transition: transform 620ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 540ms var(--ease-out);
 }
 
 .pf-flip-inner[data-flipped="true"] {
@@ -183,9 +319,87 @@
   transform: rotateY(180deg);
 }
 
+/* Lift inner surface subtly on fine-pointer hover without moving the outer hit area */
+.pf-card-lift {
+  transition:
+    transform 220ms var(--ease-out),
+    box-shadow 220ms var(--ease-out),
+    border-color 180ms ease;
+}
+@media (hover: hover) and (pointer: fine) {
+  .pf-flip-scene:hover .pf-flip-inner[data-flipped="false"] .pf-card-lift {
+    transform: translateY(-3px);
+  }
+}
+
+/* Image zoom inside cards */
+.pf-zoom {
+  transition:
+    transform 280ms var(--ease-out),
+    opacity 220ms ease;
+}
+@media (hover: hover) and (pointer: fine) {
+  .group:hover .pf-zoom {
+    transform: scale(1.045);
+  }
+}
+
+/* Skeleton shimmer while images load */
+.pf-skeleton {
+  background: linear-gradient(
+    100deg,
+    var(--color-surface-low) 30%,
+    color-mix(in oklab, var(--color-surface-low), white 55%) 50%,
+    var(--color-surface-low) 70%
+  );
+  background-size: 220% 100%;
+  animation: pf-shimmer 1.3s linear infinite;
+}
+@keyframes pf-shimmer {
+  from { background-position: 120% 0; }
+  to { background-position: -120% 0; }
+}
+
+/* Order progress bar fill & action-required pulse */
+@keyframes pf-bar-fill {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+.pf-bar-fill {
+  transform-origin: left;
+  animation: pf-bar-fill 680ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes pf-status-pulse {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.75;
+  }
+  70% {
+    transform: scale(2.1);
+    opacity: 0;
+  }
+}
+.pf-status-pulse {
+  animation: pf-status-pulse 2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .pf-flip-inner {
     transition-duration: 120ms;
+  }
+  .pf-card-lift,
+  .pf-flip-scene:hover .pf-flip-inner[data-flipped="false"] .pf-card-lift,
+  .group:hover .pf-zoom {
+    transform: none;
+  }
+  .pf-nav-link::after {
+    transition: none;
+  }
+  .pf-skeleton,
+  .pf-bar-fill,
+  .pf-status-pulse {
+    animation: none;
   }
 }
 .drawer-scroll::-webkit-scrollbar-track {
@@ -335,6 +549,7 @@
   }
 
   .animate-specimen-reveal,
+  .pf-mask-rise,
   .pf-item-enter,
   .animate-badge-pop,
   .animate-toast-enter,
@@ -347,7 +562,7 @@
   }
 
   .pf-accordion-panel {
-    transition: none !important;
+    transition: opacity 150ms ease !important;
   }
 }
 

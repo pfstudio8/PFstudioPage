@@ -9,17 +9,17 @@ const sendDesignHref = buildDirectWhatsAppUrl(
 
 <section
   aria-label="Empezá tu pedido personalizado"
-  class="bg-surface-low/80 border-t border-outline-variant py-14 md:py-20"
+  class="bg-surface-low/80 border-t border-outline-variant py-16 md:py-22"
 >
   <div class="max-w-[1280px] mx-auto px-5 sm:px-6 lg:px-8">
-    <div class="relative overflow-hidden rounded-sm border-[1.5px] border-ink bg-surface-lowest shadow-[5px_5px_0_0_rgba(14,16,20,0.08)]">
-      <div class="p-7 sm:p-10 lg:p-12 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-        <div class="lg:col-span-7 flex flex-col gap-3">
-          <h2 class="font-display text-2xl sm:text-[34px] leading-[1.1] font-bold tracking-[-0.03em] text-ink text-balance">
+    <div class="relative overflow-hidden rounded-2xl bg-ink text-on-primary shadow-[0_28px_64px_-28px_rgba(14,16,20,0.45)]">
+      <div class="p-8 sm:p-11 lg:p-14 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+        <div class="lg:col-span-7 flex flex-col gap-3.5">
+          <h2 class="font-display text-[clamp(1.65rem,3vw,2.45rem)] leading-[1.1] font-bold tracking-[-0.025em] text-on-primary text-balance">
             ¿Tenés un diseño listo o querés armarlo con nosotros?
           </h2>
 
-          <p class="font-editorial italic text-[15px] sm:text-base text-ink-muted max-w-[48ch] leading-relaxed text-pretty">
+          <p class="font-normal text-[15.5px] sm:text-base text-white/78 max-w-[50ch] leading-[1.68] tracking-[0.005em] text-pretty">
             Mandanos tu foto, logo o idea por WhatsApp y te mostramos cómo queda antes de estampar.
           </p>
         </div>
@@ -27,7 +27,7 @@ const sendDesignHref = buildDirectWhatsAppUrl(
         <div class="lg:col-span-5 flex flex-wrap lg:justify-end items-center gap-3">
           <a
             href="/catalogo"
-            class="inline-flex items-center justify-center min-h-[46px] px-6 rounded-sm bg-ink text-on-primary text-sm font-semibold hover:bg-primary transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+            class="inline-flex items-center justify-center min-h-[48px] px-7 rounded-full bg-primary text-on-primary text-sm font-semibold shadow-[0_12px_28px_-10px_rgba(200,14,104,0.6)] hover:bg-primary-hover active:scale-[0.97] transition-[background-color,transform] duration-150 ease-[var(--ease-out)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
           >
             Explorar catálogo
           </a>
@@ -35,7 +35,7 @@ const sendDesignHref = buildDirectWhatsAppUrl(
             href={sendDesignHref}
             target="_blank"
             rel="noopener noreferrer"
-            class="inline-flex items-center justify-center min-h-[46px] px-6 rounded-sm border border-outline-variant bg-surface text-ink text-sm font-semibold hover:border-ink transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+            class="inline-flex items-center justify-center min-h-[48px] px-6 rounded-full border border-white/24 bg-white/[0.06] text-on-primary text-sm font-semibold hover:bg-white/[0.14] hover:border-white/45 active:scale-[0.97] transition-[background-color,border-color,transform] duration-150 ease-[var(--ease-out)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
           >
             Enviar diseño por WhatsApp
           </a>

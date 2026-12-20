@@ -14,13 +14,18 @@ export default function ConfirmDialogView() {
 
   useEffect(() => {
     if (!request) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     function onKeyDown(e: KeyboardEvent) {
       if (e.key === 'Escape') {
         resolveConfirm(false, '');
       }
     }
     document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      document.removeEventListener('keydown', onKeyDown);
+    };
   }, [request]);
 
   if (!request) return null;
@@ -50,7 +55,7 @@ export default function ConfirmDialogView() {
         if (e.target === e.currentTarget) resolveConfirm(false, '');
       }}
     >
-      <div className="w-full max-w-md rounded-sm bg-surface-lowest border border-outline-variant shadow-[0_24px_60px_-16px_rgba(14,16,20,0.28)] overflow-hidden animate-toast-enter">
+      <div className="w-full max-w-md rounded-2xl bg-surface-lowest border border-outline-variant shadow-[0_24px_60px_-16px_rgba(14,16,20,0.28)] overflow-hidden animate-toast-enter">
         <div className="h-[2px] w-full cmyk-bar" aria-hidden="true" />
         <div className="p-6 flex flex-col gap-4">
           <div className="flex items-start justify-between gap-3">
@@ -79,7 +84,7 @@ export default function ConfirmDialogView() {
               type="button"
               onClick={() => resolveConfirm(false, '')}
               aria-label="Cerrar diálogo"
-              className="w-8 h-8 rounded-lg inline-flex items-center justify-center shrink-0 text-ink-muted hover:text-ink hover:bg-surface-container transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              className="w-9 h-9 rounded-lg inline-flex items-center justify-center shrink-0 text-ink-muted hover:text-ink hover:bg-surface-container active:scale-[0.95] transition-[color,background-color,transform] duration-150 ease-[var(--ease-out)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
               <X className="w-4 h-4" aria-hidden="true" />
             </button>
@@ -118,14 +123,14 @@ export default function ConfirmDialogView() {
             <button
               type="button"
               onClick={() => resolveConfirm(false, '')}
-              className="min-h-[42px] px-4 py-2 rounded-sm border border-outline-variant bg-surface-lowest text-sm font-semibold text-ink hover:border-ink transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+              className="min-h-[42px] px-4 py-2 rounded-full border border-outline-variant bg-surface-lowest text-sm font-semibold text-ink hover:border-ink active:scale-[0.97] transition-[border-color,transform] duration-150 ease-[var(--ease-out)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
             >
               Cancelar
             </button>
             <button
               type="button"
               onClick={handleConfirm}
-              className={`min-h-[42px] px-5 py-2 rounded-sm text-sm font-semibold transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink ${confirmBtnClass}`}
+              className={`min-h-[42px] px-5 py-2 rounded-full text-sm font-semibold active:scale-[0.97] transition-[background-color,transform] duration-150 ease-[var(--ease-out)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink ${confirmBtnClass}`}
             >
               {request.confirmLabel || 'Confirmar'}
             </button>

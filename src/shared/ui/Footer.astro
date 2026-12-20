@@ -14,12 +14,13 @@ const directWhatsAppHref = buildDirectWhatsAppUrl(
       <a
         href="#inicio"
         translate="no"
+        data-scroll-top-footer
         class="inline-flex items-center gap-2.5 self-start focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ink"
       >
-        <span class="flex items-center gap-[2px]" aria-hidden="true">
-          <span class="w-[3px] h-4 bg-cmyk-cyan"></span>
-          <span class="w-[3px] h-4 bg-cmyk-magenta"></span>
-          <span class="w-[3px] h-4 bg-cmyk-yellow"></span>
+        <span class="flex items-center gap-[3px]" aria-hidden="true">
+          <span class="w-[3px] h-4 rounded-full bg-cmyk-cyan"></span>
+          <span class="w-[3px] h-4 rounded-full bg-cmyk-magenta"></span>
+          <span class="w-[3px] h-4 rounded-full bg-cmyk-yellow"></span>
         </span>
         <span class="font-display text-lg font-bold tracking-[-0.03em] text-ink">
           {SITE_CONFIG.brandName}
@@ -113,3 +114,26 @@ const directWhatsAppHref = buildDirectWhatsAppUrl(
     </div>
   </div>
 </footer>
+
+<script>
+  import { smoothScrollToTop } from '@shared/lib/scrollToTop';
+
+  const footerBrandLinks = document.querySelectorAll<HTMLAnchorElement>('[data-scroll-top-footer]');
+  footerBrandLinks.forEach((link) => {
+    link.addEventListener('click', (event) => {
+      if (
+        event.defaultPrevented ||
+        event.button !== 0 ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.shiftKey ||
+        event.altKey
+      ) {
+        return;
+      }
+
+      event.preventDefault();
+      smoothScrollToTop();
+    });
+  });
+</script>

@@ -116,7 +116,7 @@ export async function listProducts(db, { onlyActive = false } = {}) {
   const clause = onlyActive ? 'WHERE p.activo = TRUE AND p.deleted_at IS NULL AND c.activo = TRUE' : '';
   const products = await db.all(
     `SELECT p.id, p.codigo, p.nombre, p.categoria_id, c.codigo AS categoria_codigo, c.nombre AS categoria_nombre,
-            p.detalle, p.spec, p.precio_base, p.badge, p.imagen, p.alt, p.activo, p.deleted_at
+            p.detalle, p.spec, p.precio_base, p.descuento_pct, p.badge, p.imagen, p.alt, p.activo, p.deleted_at
      FROM productos p
      INNER JOIN categorias c ON c.id = p.categoria_id
      ${clause}
@@ -153,6 +153,7 @@ export async function listProducts(db, { onlyActive = false } = {}) {
     detalle: p.detalle,
     spec: p.spec,
     precioBase: Number(p.precio_base),
+    descuentoPct: Number(p.descuento_pct || 0),
     badge: p.badge,
     imagen: p.imagen,
     alt: p.alt,
@@ -167,6 +168,11 @@ export async function createProduct(db, payload) {
   const nombre = requireString(payload?.nombre, 'Nombre del producto', { min: 2, max: 160, field: 'nombre' });
   const categoriaId = validateNumberRange(payload?.categoriaId, 'Categoría', { min: 1, integer: true, field: 'categoriaId' });
   const precioBase = validateNumberRange(payload?.precioBase, 'Precio base', { min: 0, max: 50000000, field: 'precioBase' });
+  const descuentoPct = validateNumberRange(payload?.descuentoPct ?? 0, 'Descuento (%)', {
+    min: 0,
+    max: 99,
+    field: 'descuentoPct',
+  });
   const detalle = optionalString(payload?.detalle, 'Detalle', { max: 400 }) || '';
   const spec = optionalString(payload?.spec, 'Especificación', { max: 160 }) || '';
   const badge = optionalString(payload?.badge, 'Etiqueta', { max: 60 });
@@ -214,9 +220,9 @@ export async function createProduct(db, payload) {
 
   const productId = await runInTransaction(db, async (tx) => {
     const info = await tx.run(
-      `INSERT INTO productos (codigo, nombre, categoria_id, detalle, spec, precio_base, badge, imagen, alt, activo)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, TRUE)`,
-      [codigo, nombre, categoriaId, detalle, spec, precioBase, badge, imagen, alt],
+      `INSERT INTO productos (codigo, nombre, categoria_id, detalle, spec, precio_base, descuento_pct, badge, imagen, alt, activo)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, TRUE)`,
+      [codigo, nombre, categoriaId, detalle, spec, precioBase, descuentoPct, badge, imagen, alt],
     );
 
     const newId = Number(info.lastInsertRowid);
@@ -241,9 +247,20 @@ export async function updateProduct(db, productId, payload) {
   const nombre = requireString(payload?.nombre, 'Nombre del producto', { min: 2, max: 160, field: 'nombre' });
   const categoriaId = validateNumberRange(payload?.categoriaId, 'Categoría', { min: 1, integer: true, field: 'categoriaId' });
   const precioBase = validateNumberRange(payload?.precioBase, 'Precio base', { min: 0, max: 50000000, field: 'precioBase' });
+  const descuentoPct =
+    payload?.descuentoPct === undefined
+      ? Number(existing.descuento_pct || 0)
+      : validateNumberRange(payload.descuentoPct, 'Descuento (%)', {
+          min: 0,
+          max: 99,
+          field: 'descuentoPct',
+        });
   const detalle = optionalString(payload?.detalle, 'Detalle', { max: 400 }) ?? existing.detalle;
   const spec = optionalString(payload?.spec, 'Especificación', { max: 160 }) ?? existing.spec;
   const badge = payload?.badge === undefined ? existing.badge : optionalString(payload.badge, 'Etiqueta', { max: 60 });
+  const imagen =
+    payload?.imagen === undefined ? existing.imagen : validateSafeImageUrl(payload.imagen, 'imagen');
+  const alt = optionalString(payload?.alt, 'Texto alternativo', { max: 240 }) ?? existing.alt;
 
   if (await db.get('SELECT id FROM productos WHERE lower(nombre) = ? AND id != ?', [nombre.toLowerCase(), id])) {
     throw new ValidationError('Ya existe otro producto con ese nombre.', 409, 'nombre');
@@ -256,9 +273,9 @@ export async function updateProduct(db, productId, payload) {
   await runInTransaction(db, async (tx) => {
     await tx.run(
       `UPDATE productos
-       SET nombre = ?, categoria_id = ?, precio_base = ?, detalle = ?, spec = ?, badge = ?, updated_at = datetime('now')
+       SET nombre = ?, categoria_id = ?, precio_base = ?, descuento_pct = ?, detalle = ?, spec = ?, badge = ?, imagen = ?, alt = ?, updated_at = datetime('now')
        WHERE id = ?`,
-      [nombre, categoriaId, precioBase, detalle, spec, badge, id],
+      [nombre, categoriaId, precioBase, descuentoPct, detalle, spec, badge, imagen, alt, id],
     );
 
     if (Array.isArray(payload?.variantes)) {
@@ -301,6 +318,43 @@ export async function updateProduct(db, productId, payload) {
   });
 
   return (await listProducts(db)).find((p) => p.id === id);
+}
+
+export async function applyProductDiscounts(db, payload) {
+  const rawIds = payload?.productIds;
+  if (!Array.isArray(rawIds) || rawIds.length === 0) {
+    throw new ValidationError('Seleccioná al menos un producto para aplicar el descuento.', 400, 'productIds');
+  }
+  if (rawIds.length > 200) {
+    throw new ValidationError('No podés modificar más de 200 productos a la vez.', 400, 'productIds');
+  }
+  const uniqueIds = [
+    ...new Set(
+      rawIds.map((raw) =>
+        validateNumberRange(raw, 'ID de producto', { min: 1, integer: true, field: 'productIds' }),
+      ),
+    ),
+  ];
+  const descuentoPct = validateNumberRange(payload?.descuentoPct ?? 0, 'Descuento (%)', {
+    min: 0,
+    max: 99,
+    field: 'descuentoPct',
+  });
+
+  await runInTransaction(db, async (tx) => {
+    for (const prodId of uniqueIds) {
+      const existing = await tx.get('SELECT id FROM productos WHERE id = ?', [prodId]);
+      if (!existing) {
+        throw new ValidationError(`El producto #${prodId} no existe.`, 404, 'productIds');
+      }
+      await tx.run(
+        "UPDATE productos SET descuento_pct = ?, updated_at = datetime('now') WHERE id = ?",
+        [descuentoPct, prodId],
+      );
+    }
+  });
+
+  return listProducts(db);
 }
 
 export async function toggleProductActive(db, productId, active) {

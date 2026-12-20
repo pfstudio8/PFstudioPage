@@ -1,9 +1,0 @@
----
-import { AuditModuleView } from '@features/panel';
-import { SITE_CONFIG } from '@shared/config/site';
-import Layout from '@shared/ui/Layout.astro';
----
-
-<Layout title={`Auditoría de Usuarios · ${SITE_CONFIG.brandName}`}>
-  <AuditModuleView client:load />
-</Layout>

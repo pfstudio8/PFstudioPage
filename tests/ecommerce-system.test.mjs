@@ -1797,7 +1797,7 @@ describe('PFstudio E-commerce — Suite completa de requisitos y casos borde', (
     }
   });
 
-  it('29. Auditoría con limit pequeño conserva totales reales (sin truncar KPIs) y listado batch de transacciones incluye ítems', async () => {
+  it('29. Listado batch de transacciones incluye ítems sin N+1 y rutas eliminadas de auditoría responden 404', async () => {
     const adminLogin = await httpReq('/api/auth/login', {
       method: 'POST',
       json: { email: SOLE_ADMIN_EMAIL, password: TEST_ENV.ADMIN_DEFAULT_PASSWORD },
@@ -1805,13 +1805,8 @@ describe('PFstudio E-commerce — Suite completa de requisitos y casos borde', (
     assert.equal(adminLogin.status, 200);
     const cookie = adminLogin.cookiePair;
 
-    const smallAudit = await httpReq('/api/audit/users?limit=2', { cookie });
-    assert.equal(smallAudit.status, 200);
-    assert.equal(smallAudit.data.logs.length, 2, 'Debe respetar limit=2 en la lista devuelta');
-    assert.ok(
-      smallAudit.data.summary.total > 2,
-      'summary.total debe reflejar el conteo real en BD y no truncarse al parámetro limit',
-    );
+    const removedAuditApi = await httpReq('/api/audit/users', { cookie });
+    assert.equal(removedAuditApi.status, 404);
 
     const txRes = await httpReq('/api/transactions?scope=all', { cookie });
     assert.equal(txRes.status, 200);
@@ -1917,5 +1912,120 @@ describe('PFstudio E-commerce — Suite completa de requisitos y casos borde', (
 
     const meTwo = await httpReq('/api/auth/me', { cookie: sessionTwo });
     assert.equal(meTwo.data.authenticated, false, 'Las otras sesiones deben revocarse al cambiar clave');
+  });
+
+  it('31. Admin configura descuento porcentual por producto, /api/catalog lo refleja y el pedido cobra el precio promocional', async () => {
+    const adminLogin = await httpReq('/api/auth/login', {
+      method: 'POST',
+      json: { email: SOLE_ADMIN_EMAIL, password: TEST_ENV.ADMIN_DEFAULT_PASSWORD },
+    });
+    assert.equal(adminLogin.status, 200);
+    const adminCookie = adminLogin.cookiePair;
+
+    const listRes = await httpReq('/api/masters/products', { cookie: adminCookie });
+    assert.equal(listRes.status, 200);
+    const taza = listRes.data.products.find((p) => p.codigo === 'taza');
+    assert.ok(taza, 'Debe existir el producto semilla taza');
+
+    // Out-of-range discounts rejected with 400
+    const badDisc = await httpReq(`/api/masters/products/${taza.id}`, {
+      method: 'PUT',
+      cookie: adminCookie,
+      json: {
+        nombre: taza.nombre,
+        categoriaId: taza.categoriaId,
+        precioBase: taza.precioBase,
+        descuentoPct: 100,
+      },
+    });
+    assert.equal(badDisc.status, 400);
+
+    // Apply 20% OFF to taza
+    const applyDisc = await httpReq(`/api/masters/products/${taza.id}`, {
+      method: 'PUT',
+      cookie: adminCookie,
+      json: {
+        nombre: taza.nombre,
+        categoriaId: taza.categoriaId,
+        precioBase: 10000,
+        descuentoPct: 20,
+      },
+    });
+    assert.equal(applyDisc.status, 200);
+    assert.equal(applyDisc.data.product.descuentoPct, 20);
+
+    // Public catalog exposes descuentoPct: 20
+    const catalogRes = await httpReq('/api/catalog');
+    assert.equal(catalogRes.status, 200);
+    const catTaza = catalogRes.data.products.find((p) => p.codigo === 'taza');
+    assert.equal(catTaza.descuentoPct, 20);
+
+    // Create an order with a variant that has an extraPrice (e.g. magica +2000 -> list 12000 -> 20% OFF = 9600)
+    const magicaVar = taza.variantes.find((v) => v.codigo === 'magica') ?? taza.variantes[0];
+    const payMethods = (await httpReq('/api/masters/payment-methods', { cookie: adminCookie })).data
+      .paymentMethods;
+    const noDiscPay = payMethods.find((m) => m.activo && m.descuentoPct === 0) ?? payMethods[0];
+
+    const orderRes = await httpReq('/api/transactions', {
+      method: 'POST',
+      cookie: adminCookie,
+      json: {
+        clienteNombre: 'Compra Promocional',
+        clienteEmail: 'promo@pfstudio.test',
+        metodoPagoId: noDiscPay.id,
+        items: [{ varianteId: magicaVar.id, cantidad: 2 }],
+      },
+    });
+    assert.equal(orderRes.status, 201);
+    const expectedUnit = Math.round((10000 + magicaVar.extraPrice) * 0.8);
+    assert.equal(orderRes.data.transaction.items[0].precioUnitario, expectedUnit);
+    assert.equal(orderRes.data.transaction.subtotal, expectedUnit * 2);
+
+    // Admin removes discount (0%) and restores original base price via batch "Aplicar Descuentos" endpoint
+    const botella = listRes.data.products.find((p) => p.codigo === 'botella');
+    assert.ok(botella, 'Debe existir el producto semilla botella');
+
+    // /panel/productos requires admin session
+    const unauthProductosPage = await httpReq('/panel/productos');
+    assert.equal(unauthProductosPage.status, 302);
+    const adminProductosPage = await httpReq('/panel/productos', { cookie: adminCookie });
+    assert.equal(adminProductosPage.status, 200);
+
+    // Batch apply 15% OFF to both taza and botella
+    const batchApply = await httpReq('/api/masters/products/discounts', {
+      method: 'PATCH',
+      cookie: adminCookie,
+      json: { productIds: [taza.id, botella.id], descuentoPct: 15 },
+    });
+    assert.equal(batchApply.status, 200);
+    assert.equal(
+      batchApply.data.products.find((p) => p.id === taza.id)?.descuentoPct,
+      15,
+    );
+    assert.equal(
+      batchApply.data.products.find((p) => p.id === botella.id)?.descuentoPct,
+      15,
+    );
+
+    // Clear batch discounts and restore original taza price
+    const batchClear = await httpReq('/api/masters/products/discounts', {
+      method: 'PATCH',
+      cookie: adminCookie,
+      json: { productIds: [taza.id, botella.id], descuentoPct: 0 },
+    });
+    assert.equal(batchClear.status, 200);
+
+    const clearDisc = await httpReq(`/api/masters/products/${taza.id}`, {
+      method: 'PUT',
+      cookie: adminCookie,
+      json: {
+        nombre: taza.nombre,
+        categoriaId: taza.categoriaId,
+        precioBase: taza.precioBase,
+        descuentoPct: 0,
+      },
+    });
+    assert.equal(clearDisc.status, 200);
+    assert.equal(clearDisc.data.product.descuentoPct, 0);
   });
 });

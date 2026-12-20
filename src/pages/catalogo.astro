@@ -5,6 +5,7 @@ import FloatingWhatsApp from '@shared/ui/FloatingWhatsApp';
 import Footer from '@shared/ui/Footer.astro';
 import Header from '@shared/ui/Header.astro';
 import Layout from '@shared/ui/Layout.astro';
+import ScrollToTopButton from '@shared/ui/ScrollToTopButton';
 ---
 
 <Layout
@@ -20,5 +21,6 @@ import Layout from '@shared/ui/Layout.astro';
   <Footer />
 
   <CartDrawerView client:load />
+  <ScrollToTopButton client:idle aboveWhatsApp />
   <FloatingWhatsApp />
 </Layout>

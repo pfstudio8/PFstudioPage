@@ -110,6 +110,7 @@ CREATE TABLE IF NOT EXISTS productos (
   detalle TEXT NOT NULL DEFAULT '',
   spec TEXT NOT NULL DEFAULT '',
   precio_base REAL NOT NULL CHECK (precio_base >= 0),
+  descuento_pct REAL NOT NULL DEFAULT 0 CHECK (descuento_pct >= 0 AND descuento_pct <= 99),
   badge TEXT,
   imagen TEXT NOT NULL DEFAULT '/images/product-taza.jpg',
   alt TEXT NOT NULL DEFAULT '',
@@ -202,17 +203,6 @@ CREATE TABLE IF NOT EXISTS transaccion_logs (
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
-CREATE TABLE IF NOT EXISTS auditoria_usuarios (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  usuario_id INTEGER REFERENCES usuarios(id) ON DELETE SET NULL,
-  usuario_nombre TEXT,
-  usuario_email TEXT,
-  evento TEXT NOT NULL,
-  detalle TEXT NOT NULL,
-  ip TEXT,
-  created_at TEXT NOT NULL DEFAULT (datetime('now'))
-);
-
 CREATE INDEX IF NOT EXISTS idx_usuarios_perfil ON usuarios(perfil_id);
 CREATE INDEX IF NOT EXISTS idx_usuarios_activo ON usuarios(activo);
 CREATE INDEX IF NOT EXISTS idx_sesiones_usuario ON sesiones(usuario_id);
@@ -225,8 +215,6 @@ CREATE INDEX IF NOT EXISTS idx_pedidos_usuario ON pedidos(usuario_id);
 CREATE INDEX IF NOT EXISTS idx_pedidos_estado ON pedidos(estado_id);
 CREATE INDEX IF NOT EXISTS idx_pedido_items_pedido ON pedido_items(pedido_id);
 CREATE INDEX IF NOT EXISTS idx_transaccion_logs_pedido ON transaccion_logs(pedido_id);
-CREATE INDEX IF NOT EXISTS idx_auditoria_usuarios_created ON auditoria_usuarios(created_at);
-CREATE INDEX IF NOT EXISTS idx_auditoria_usuarios_evento ON auditoria_usuarios(evento);
 `;
 
 const POSTGRES_SCHEMA_SQL = `
@@ -328,6 +316,7 @@ CREATE TABLE IF NOT EXISTS productos (
   detalle TEXT NOT NULL DEFAULT '',
   spec VARCHAR(160) NOT NULL DEFAULT '',
   precio_base NUMERIC(12, 2) NOT NULL CHECK (precio_base >= 0),
+  descuento_pct NUMERIC(5, 2) NOT NULL DEFAULT 0 CHECK (descuento_pct >= 0 AND descuento_pct <= 99),
   badge VARCHAR(60),
   imagen TEXT NOT NULL DEFAULT '/images/product-taza.jpg',
   alt TEXT NOT NULL DEFAULT '',
@@ -420,17 +409,6 @@ CREATE TABLE IF NOT EXISTS transaccion_logs (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE TABLE IF NOT EXISTS auditoria_usuarios (
-  id SERIAL PRIMARY KEY,
-  usuario_id INTEGER REFERENCES usuarios(id) ON DELETE SET NULL,
-  usuario_nombre VARCHAR(120),
-  usuario_email VARCHAR(160),
-  evento VARCHAR(40) NOT NULL,
-  detalle TEXT NOT NULL,
-  ip VARCHAR(64),
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-
 CREATE INDEX IF NOT EXISTS idx_usuarios_perfil ON usuarios(perfil_id);
 CREATE INDEX IF NOT EXISTS idx_usuarios_activo ON usuarios(activo);
 CREATE INDEX IF NOT EXISTS idx_sesiones_usuario ON sesiones(usuario_id);
@@ -443,8 +421,6 @@ CREATE INDEX IF NOT EXISTS idx_pedidos_usuario ON pedidos(usuario_id);
 CREATE INDEX IF NOT EXISTS idx_pedidos_estado ON pedidos(estado_id);
 CREATE INDEX IF NOT EXISTS idx_pedido_items_pedido ON pedido_items(pedido_id);
 CREATE INDEX IF NOT EXISTS idx_transaccion_logs_pedido ON transaccion_logs(pedido_id);
-CREATE INDEX IF NOT EXISTS idx_auditoria_usuarios_created ON auditoria_usuarios(created_at);
-CREATE INDEX IF NOT EXISTS idx_auditoria_usuarios_evento ON auditoria_usuarios(evento);
 `;
 
 const SEED_MODULES = [
@@ -956,7 +932,7 @@ async function seedDatabase(db, config) {
       const countRow = profileRow
         ? await tx.get('SELECT COUNT(*) AS c FROM perfil_modulos WHERE perfil_id = ?', [profileRow.id])
         : null;
-      if (profileRow && Number(countRow?.c || 0) === 0) {
+      if (profileRow && (p.codigo === 'admin' || Number(countRow?.c || 0) === 0)) {
         for (const modCode of p.modulos) {
           const modRow = await tx.get('SELECT id FROM modulos WHERE codigo = ?', [modCode]);
           if (modRow) {
@@ -1129,6 +1105,12 @@ export async function createDatabase(databasePath, envOverrides = {}) {
   if (!tokenCols.some((c) => c.name === 'failed_attempts')) {
     rawDb.exec('ALTER TABLE email_tokens ADD COLUMN failed_attempts INTEGER NOT NULL DEFAULT 0;');
   }
+  const productCols = rawDb.prepare('PRAGMA table_info(productos)').all();
+  if (!productCols.some((c) => c.name === 'descuento_pct')) {
+    rawDb.exec(
+      'ALTER TABLE productos ADD COLUMN descuento_pct REAL NOT NULL DEFAULT 0 CHECK (descuento_pct >= 0 AND descuento_pct <= 99);',
+    );
+  }
 
   const db = wrapSqliteDb(rawDb);
   await seedDatabase(db, config);
@@ -1166,6 +1148,9 @@ async function createPostgresDatabase(databaseUrl, envOverrides = {}) {
     await db.exec(POSTGRES_SCHEMA_SQL);
     await db.exec(
       'ALTER TABLE email_tokens ADD COLUMN IF NOT EXISTS failed_attempts INTEGER NOT NULL DEFAULT 0;',
+    );
+    await db.exec(
+      'ALTER TABLE productos ADD COLUMN IF NOT EXISTS descuento_pct NUMERIC(5, 2) NOT NULL DEFAULT 0 CHECK (descuento_pct >= 0 AND descuento_pct <= 99);',
     );
     await seedDatabase(db, config);
     return db;

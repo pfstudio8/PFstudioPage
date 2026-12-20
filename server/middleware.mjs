@@ -2,7 +2,6 @@ import path from 'node:path';
 import { getSharedDatabase } from './db.mjs';
 import { getEnvConfig } from './env.mjs';
 import { createRateLimiter } from './rate-limit.mjs';
-import { listUserAuditLogs } from './services/audit.service.mjs';
 import {
   checkResetToken,
   getSessionByCookie,
@@ -18,6 +17,7 @@ import {
   verifyEmailToken,
 } from './services/auth.service.mjs';
 import {
+  applyProductDiscounts,
   createCategory,
   createOrderStatus,
   createPaymentMethod,
@@ -78,9 +78,9 @@ export const SECURITY_HEADERS = Object.freeze({
 const MAX_REQUEST_URL_LENGTH = 2048;
 
 const PROTECTED_PAGE_ROUTES = [
-  { prefix: '/panel/auditoria', module: 'dashboard' },
   { prefix: '/panel/usuarios', module: 'usuarios' },
   { prefix: '/panel/perfiles', module: 'perfiles' },
+  { prefix: '/panel/productos', module: 'tablas_maestras' },
   { prefix: '/panel/maestros', module: 'tablas_maestras' },
   { prefix: '/panel/transacciones', module: 'transacciones' },
   { prefix: '/panel/mis-pedidos', module: 'mis_pedidos' },
@@ -693,18 +693,6 @@ export function createAppMiddleware({ db: customDb = null, envOverrides = {} } =
       }
 
       // ----------------------------------------------------------------------
-      // User Audit Log (Auditoría de usuarios) — Exclusive to Sole Admin
-      // ----------------------------------------------------------------------
-      if (pathname === '/api/audit/users' && method === 'GET') {
-        requireModule(session, 'dashboard');
-        const search = urlObj.searchParams.get('search') || '';
-        const evento = urlObj.searchParams.get('evento') || 'all';
-        const limit = Number(urlObj.searchParams.get('limit') || 150);
-        const result = await listUserAuditLogs(db, { search, evento, limit });
-        return sendJson(res, 200, result);
-      }
-
-      // ----------------------------------------------------------------------
       // Users ABM (usuarios) — Exclusive to Sole Admin
       // ----------------------------------------------------------------------
       if (pathname === '/api/users' && method === 'GET') {
@@ -840,6 +828,11 @@ export function createAppMiddleware({ db: customDb = null, envOverrides = {} } =
         requireModule(session, 'tablas_maestras');
         const body = await readJsonBody(req);
         return sendJson(res, 201, { product: await createProduct(db, body) });
+      }
+      if (pathname === '/api/masters/products/discounts' && method === 'PATCH') {
+        requireModule(session, 'tablas_maestras');
+        const body = await readJsonBody(req);
+        return sendJson(res, 200, { products: await applyProductDiscounts(db, body) });
       }
       match = pathname.match(/^\/api\/masters\/products\/(\d+)$/);
       if (match && method === 'PUT') {

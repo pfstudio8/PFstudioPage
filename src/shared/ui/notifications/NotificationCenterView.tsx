@@ -99,7 +99,7 @@ function StudioToastCard({
           <button
             type="button"
             onClick={handleActionClick}
-            className={`inline-flex items-center justify-center min-h-[26px] px-2.5 rounded-full text-[11px] font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink ${styles.actionBtn}`}
+            className={`inline-flex items-center justify-center min-h-[28px] px-2.5 rounded-full text-[11px] font-semibold whitespace-nowrap shrink-0 active:scale-[0.96] transition-[background-color,transform] duration-150 ease-[var(--ease-out)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink ${styles.actionBtn}`}
           >
             {item.actionLabel}
           </button>
@@ -109,7 +109,7 @@ function StudioToastCard({
           type="button"
           onClick={() => toast.dismiss(toastId)}
           aria-label="Cerrar notificación"
-          className="w-6 h-6 rounded-full inline-flex items-center justify-center shrink-0 text-ink-muted/60 hover:text-ink hover:bg-surface-low transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+          className="w-7 h-7 rounded-full inline-flex items-center justify-center shrink-0 text-ink-muted/60 hover:text-ink hover:bg-surface-low active:scale-[0.94] transition-[color,background-color,transform] duration-150 ease-[var(--ease-out)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
         >
           <X className="w-3.5 h-3.5" aria-hidden="true" />
         </button>

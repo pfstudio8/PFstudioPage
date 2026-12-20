@@ -17,18 +17,22 @@ const NAV_LINKS = [
 
 <a
   href="#contenido-principal"
-  class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:px-4 focus:py-2 focus:rounded-sm focus:bg-ink focus:text-on-primary focus:font-semibold focus:text-sm"
+  class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:px-4 focus:py-2 focus:rounded-full focus:bg-ink focus:text-on-primary focus:font-semibold focus:text-sm"
 >
   Ir al contenido principal
 </a>
 
-<header class="sticky top-0 z-30 w-full bg-surface/94 backdrop-blur-md border-b border-outline-variant pt-[env(safe-area-inset-top)]">
-  <div class="w-full pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] sm:pl-[max(1rem,env(safe-area-inset-left))] sm:pr-[max(1rem,env(safe-area-inset-right))] h-16 flex items-center justify-between min-[920px]:grid min-[920px]:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] gap-3 lg:gap-6">
+<header
+  data-site-header
+  class="sticky top-0 z-30 w-full bg-surface/94 backdrop-blur-md border-b border-outline-variant transition-[box-shadow,background-color] duration-200 ease-[var(--ease-out)] data-[scrolled=true]:bg-surface-lowest/96 data-[scrolled=true]:shadow-[0_10px_30px_-20px_rgba(14,16,20,0.22)] pt-[env(safe-area-inset-top)]"
+>
+  <div class="max-w-[1280px] mx-auto w-full pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] sm:pl-[max(1.5rem,env(safe-area-inset-left))] sm:pr-[max(1.5rem,env(safe-area-inset-right))] lg:pl-[max(2rem,env(safe-area-inset-left))] lg:pr-[max(2rem,env(safe-area-inset-right))] h-16 flex items-center justify-between min-[920px]:grid min-[920px]:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] gap-3 lg:gap-6">
     <div class="min-[920px]:justify-self-start flex items-center shrink-0">
       <a
         href="/"
         translate="no"
-        class="inline-flex items-center gap-2 shrink-0 py-1 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ink"
+        data-scroll-top-home
+        class="inline-flex items-center gap-2 shrink-0 py-1 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ink"
       >
         <span class="logo-test inline-flex items-center shrink-0">
           <EyeTracker
@@ -48,13 +52,13 @@ const NAV_LINKS = [
       </a>
     </div>
 
-    <nav aria-label="Navegación principal" class="hidden md:flex min-[920px]:justify-self-center items-center justify-center gap-5 lg:gap-7 xl:gap-10">
+    <nav aria-label="Navegación principal" class="hidden md:flex min-[920px]:justify-self-center items-center justify-center gap-5 lg:gap-7 xl:gap-9">
       {
         NAV_LINKS.map((link) => (
           <a
             href={link.href}
             aria-current={link.active ? 'page' : undefined}
-            class={`text-[13px] lg:text-[14px] transition-colors whitespace-nowrap py-1.5 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ink ${
+            class={`pf-nav-link text-[13.5px] lg:text-[14px] transition-colors whitespace-nowrap py-1.5 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ink ${
               link.active
                 ? 'font-semibold text-ink'
                 : 'font-medium text-ink-muted hover:text-ink'
@@ -71,4 +75,64 @@ const NAV_LINKS = [
       <CartTriggerView client:load />
     </div>
   </div>
+
+  <!-- Calibrated CMYK Scroll Registration Hairline -->
+  <div class="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] overflow-hidden" aria-hidden="true">
+    <div data-scroll-progress class="pf-scroll-progress h-full w-full cmyk-bar"></div>
+  </div>
 </header>
+
+<script>
+  import { smoothScrollToTop } from '@shared/lib/scrollToTop';
+
+  const brandLinks = document.querySelectorAll<HTMLAnchorElement>('[data-scroll-top-home]');
+  brandLinks.forEach((link) => {
+    link.addEventListener('click', (event) => {
+      if (
+        event.defaultPrevented ||
+        event.button !== 0 ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.shiftKey ||
+        event.altKey
+      ) {
+        return;
+      }
+
+      const currentPath = window.location.pathname.replace(/\/+$/, '') || '/';
+      if (currentPath !== '/') return;
+
+      event.preventDefault();
+      if (window.location.hash) {
+        window.history.replaceState(null, '', '/');
+      }
+      smoothScrollToTop();
+    });
+  });
+
+  const headerEl = document.querySelector<HTMLElement>('[data-site-header]');
+  const progressEl = document.querySelector<HTMLElement>('[data-scroll-progress]');
+  let rafId = 0;
+
+  function syncScrollChrome() {
+    rafId = 0;
+    const scrollY = window.scrollY;
+    if (headerEl) {
+      headerEl.dataset.scrolled = scrollY > 12 ? 'true' : 'false';
+    }
+    if (progressEl) {
+      const scrollable = document.documentElement.scrollHeight - window.innerHeight;
+      const ratio = scrollable > 0 ? Math.min(1, Math.max(0, scrollY / scrollable)) : 0;
+      progressEl.style.transform = `scaleX(${ratio})`;
+    }
+  }
+
+  function scheduleSync() {
+    if (rafId) return;
+    rafId = window.requestAnimationFrame(syncScrollChrome);
+  }
+
+  syncScrollChrome();
+  window.addEventListener('scroll', scheduleSync, { passive: true });
+  window.addEventListener('resize', scheduleSync, { passive: true });
+</script>

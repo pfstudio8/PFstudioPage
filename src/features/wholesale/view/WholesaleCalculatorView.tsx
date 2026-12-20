@@ -1,10 +1,27 @@
-import { MessageCircle } from 'lucide-react';
+import { useState } from 'react';
+import { Check, MessageCircle, Minus, Plus } from 'lucide-react';
 import { SITE_CONFIG } from '@shared/config/site';
-import { formatARS } from '@shared/lib/format';
+import { applyDiscount, formatARS } from '@shared/lib/format';
 import { buildDirectWhatsAppUrl } from '@shared/lib/whatsapp';
+import AnimatedNumber from '@shared/ui/AnimatedNumber';
 import { useWholesaleController } from '../controller/useWholesaleController';
 
 const TIER_ACCENTS = ['bg-cmyk-cyan', 'bg-cmyk-magenta', 'bg-cmyk-yellow'] as const;
+
+const WORKSHOP_TERMS = [
+  {
+    title: 'Factura A o B',
+    detail: 'Comprobante fiscal para empresas, colegios y organizaciones.',
+  },
+  {
+    title: 'Muestra digital sin cargo',
+    detail: 'Revisás y aprobás el montaje antes de pasar por prensa.',
+  },
+  {
+    title: 'Envíos a todo el país',
+    detail: 'Retiro por taller en CABA o despacho embalado por correo.',
+  },
+] as const;
 
 export default function WholesaleCalculatorView() {
   const {
@@ -13,144 +30,185 @@ export default function WholesaleCalculatorView() {
     quote,
     whatsappUrl,
     products,
-    quickQuantities,
     setSelectedId,
     setQty,
   } = useWholesaleController();
+
+  const [qtyDraft, setQtyDraft] = useState<string | null>(null);
 
   const customMixUrl = buildDirectWhatsAppUrl(
     `Hola ${SITE_CONFIG.brandName}, necesito cotizar un mix mayorista personalizado.`,
   );
 
   const retailTotal = quote.product.basePrice * quote.qty;
+  const sliderClamped = Math.min(200, Math.max(10, qty));
+  const sliderPct = Math.round(((sliderClamped - 10) / 190) * 100);
+
+  function commitQty(next: number) {
+    setQtyDraft(null);
+    setQty(Math.min(500, Math.max(10, Math.floor(next))));
+  }
 
   return (
     <section
       id="empresas"
-      className="border-t border-outline-variant bg-surface-low/80 py-16 md:py-24"
+      className="bg-surface-low border-b border-outline-variant py-16 md:py-24"
     >
       <div className="max-w-[1280px] mx-auto px-5 sm:px-6 lg:px-8">
-        {/* Editorial Section Header — matches Catalog, Process & RealWork rhythm */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-end mb-10 md:mb-12">
+        {/* Open Editorial Header separated by a single architectural hairline */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-12 items-end pb-8 md:pb-10 border-b border-outline-variant">
           <div className="lg:col-span-7">
-            <h2 className="font-display text-3xl sm:text-[40px] leading-[1.08] font-bold tracking-[-0.03em] text-ink text-balance">
+            <h2 className="font-display text-[clamp(1.85rem,3.4vw,2.6rem)] leading-[1.06] font-bold tracking-[-0.03em] text-ink text-balance">
               Pedidos mayoristas para marcas, eventos y egresados
             </h2>
           </div>
           <div className="lg:col-span-5">
             <p className="text-[15px] sm:text-base text-ink-muted leading-relaxed max-w-[46ch] text-pretty">
-              Estimá tu presupuesto desde 10 unidades en segundos y coordiná la muestra digital y
+              Elegí la pieza, ajustá la cantidad desde 10 unidades y coordiná la muestra digital y
               los plazos de entrega directo por WhatsApp.
             </p>
           </div>
         </div>
 
-        {/* Print-Studio Passe-Partout Frame with Corner Crop Marks */}
-        <div className="relative p-2.5 sm:p-4 rounded-md border border-outline/40 bg-surface-lowest/75">
-          {/* Four Architectural Registration Crop Corners */}
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute -top-px -left-px w-4 h-4 border-t-2 border-l-2 border-ink rounded-tl-[2px]"
-          />
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute -top-px -right-px w-4 h-4 border-t-2 border-r-2 border-ink rounded-tr-[2px]"
-          />
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute -bottom-px -left-px w-4 h-4 border-b-2 border-l-2 border-ink rounded-bl-[2px]"
-          />
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute -bottom-px -right-px w-4 h-4 border-b-2 border-r-2 border-ink rounded-br-[2px]"
-          />
-
-          {/* Framed Two-Pane Studio Quote Sheet */}
-          <div className="overflow-hidden rounded-sm border-[1.5px] border-ink bg-surface-lowest shadow-[5px_5px_0_0_rgba(14,16,20,0.08)]">
-            {/* Slim Workshop Sheet Header Strip */}
-            <div className="px-5 sm:px-8 py-2.5 bg-surface border-b border-outline-variant flex items-center justify-between gap-3">
-              <span className="text-xs font-semibold text-ink-muted">
-                Hoja de presupuesto mayorista
-              </span>
-              <span className="hidden sm:inline text-xs text-outline">
-                PFstudio · Taller
-              </span>
-            </div>
-
-            <div className="grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-outline-variant">
-            {/* Left Pane (7 cols): Product, Volume Ladder & Exact Quantity */}
-            <div className="lg:col-span-7 p-6 sm:p-8 lg:p-10 flex flex-col gap-7">
-              {/* Step 1: Base Product Select */}
-              <div className="flex flex-col gap-2">
-                <label htmlFor="wholesale-product" className="text-xs font-semibold text-ink">
-                  Producto o combo base
-                </label>
-                <select
-                  id="wholesale-product"
-                  name="product"
-                  value={selectedId}
-                  onChange={(e) => setSelectedId(e.target.value)}
-                  className="w-full min-h-[46px] px-3.5 rounded-sm bg-surface border border-outline-variant text-ink text-sm font-medium hover:border-ink transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink cursor-pointer"
+        {/* Frameless 2-Column Studio Workbench */}
+        <div className="pt-8 md:pt-10 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-start">
+          {/* Left Column (7 cols): Open Tactile Swatch Picker & Volume Ruler */}
+          <div className="lg:col-span-7 flex flex-col gap-8">
+            {/* Stage 1: Visual Specimen & Kit Selector */}
+            <div className="flex flex-col gap-3.5">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <h3
+                  id="wholesale-piece-heading"
+                  className="font-display text-lg font-bold tracking-[-0.015em] text-ink"
                 >
-                  {products.map((item) => (
-                    <option key={item.id} value={item.id} className="bg-surface-lowest text-ink">
-                      {item.label} — Lista {formatARS(item.basePrice)}
-                    </option>
-                  ))}
-                </select>
+                  Elegí la pieza o combo base
+                </h3>
+                <span className="text-xs text-ink-muted">
+                  Valores con estampado full color incluido
+                </span>
               </div>
 
-              {/* Step 2: Interactive Volume Discount Ladder */}
-              <div className="flex flex-col gap-2.5">
-                <span className="text-xs font-semibold text-ink">Escala de descuento por volumen</span>
-                <div
-                  className="grid grid-cols-3 gap-2.5 sm:gap-3"
-                  role="group"
-                  aria-label="Escalas de descuento mayorista"
-                >
-                  {SITE_CONFIG.wholesaleTiers.map((tier, idx) => {
-                    const isActive = quote.discountPct === tier.discountPct;
-                    return (
-                      <button
-                        key={tier.minQty}
-                        type="button"
-                        aria-pressed={isActive}
-                        onClick={() => setQty(tier.minQty)}
-                        className={`relative overflow-hidden text-left p-3 sm:p-3.5 rounded-sm border transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink ${
-                          isActive
-                            ? 'bg-surface-lowest border-ink'
-                            : 'bg-surface border-outline-variant hover:border-outline'
+              <div
+                role="group"
+                aria-labelledby="wholesale-piece-heading"
+                className="grid grid-cols-1 min-[540px]:grid-cols-2 gap-2.5"
+              >
+                {products.map((item) => {
+                  const isSelected = item.id === selectedId;
+                  const unitAtActiveTier = applyDiscount(item.basePrice, quote.discountPct);
+
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      aria-pressed={isSelected}
+                      onClick={() => setSelectedId(item.id)}
+                      className={`group relative text-left p-2.5 sm:p-3 rounded-xl border flex items-center gap-3 active:scale-[0.98] transition-[background-color,border-color,box-shadow,transform] duration-150 ease-[var(--ease-out)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink ${
+                        item.isKit ? 'min-[540px]:col-span-2' : ''
+                      } ${
+                        isSelected
+                          ? 'bg-surface-lowest border-ink ring-1 ring-ink shadow-[0_12px_28px_-16px_rgba(14,16,20,0.28)]'
+                          : 'bg-surface-lowest/65 border-outline-variant/85 hover:bg-surface-lowest hover:border-outline'
+                      }`}
+                    >
+                      <div
+                        className={`relative rounded-lg overflow-hidden bg-surface-low border border-ink/[0.06] shrink-0 ${
+                          item.isKit ? 'w-12 h-12 sm:w-14 sm:h-14' : 'w-11 h-11 sm:w-12 sm:h-12'
                         }`}
                       >
-                        <span
-                          className={`block w-6 h-[2px] mb-2.5 ${TIER_ACCENTS[idx] ?? 'bg-ink'} ${
-                            isActive ? 'opacity-100' : 'opacity-45'
-                          }`}
-                          aria-hidden="true"
+                        <img
+                          src={item.image}
+                          alt={item.alt}
+                          width={160}
+                          height={160}
+                          loading="lazy"
+                          decoding="async"
+                          className="w-full h-full object-cover block"
                         />
-                        <span
-                          className={`block font-mono-tech text-base sm:text-lg font-semibold tabular-nums leading-tight ${
-                            isActive ? 'text-ink' : 'text-ink-muted'
-                          }`}
-                        >
-                          {tier.discountPct}% OFF
-                        </span>
-                        <span className="block text-[11.5px] sm:text-xs text-ink-muted mt-0.5 tabular-nums">
-                          Desde {tier.minQty} u.
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
+                        {isSelected && (
+                          <span
+                            aria-hidden="true"
+                            className="absolute bottom-0.5 right-0.5 w-4 h-4 rounded-full bg-ink text-on-primary inline-flex items-center justify-center shadow-xs"
+                          >
+                            <Check className="w-2.5 h-2.5 stroke-[3]" />
+                          </span>
+                        )}
+                      </div>
 
-              {/* Step 3: Exact Quantity Slider, Direct Input & Quick Presets */}
-              <div className="flex flex-col gap-3">
-                <div className="flex items-center justify-between gap-3">
-                  <label htmlFor="wholesale-qty-input" className="text-xs font-semibold text-ink">
-                    Cantidad de unidades
+                      <div className="min-w-0 flex-1">
+                        <span className="block font-display text-[14.5px] sm:text-[15px] font-bold tracking-[-0.015em] text-ink leading-snug truncate">
+                          {item.label}
+                        </span>
+                        {item.isKit && (
+                          <p className="text-xs text-ink-muted truncate mt-0.5">{item.spec}</p>
+                        )}
+                        <div className="flex items-baseline gap-2 mt-0.5 font-mono-tech tabular-nums">
+                          <span
+                            className={`text-xs sm:text-[13px] font-bold tracking-[-0.02em] ${
+                              isSelected ? 'text-primary' : 'text-ink/85'
+                            }`}
+                          >
+                            {formatARS(unitAtActiveTier)} c/u
+                          </span>
+                          <span className="text-[11px] text-ink-muted line-through">
+                            {formatARS(item.basePrice)}
+                          </span>
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Stage 2: Integrated Run-Size & Volume Scale */}
+            <div className="pt-7 border-t border-outline-variant flex flex-col gap-5">
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div className="flex flex-col gap-0.5">
+                  <label
+                    htmlFor="wholesale-qty-input"
+                    className="font-display text-lg font-bold tracking-[-0.015em] text-ink"
+                  >
+                    Cantidad y escala por volumen
                   </label>
-                  <div className="inline-flex items-center gap-1.5 rounded-sm border border-outline-variant bg-surface px-2.5 py-1 focus-within:border-ink focus-within:bg-surface-lowest transition-colors">
+                  <p className="text-xs sm:text-[13px] text-ink-muted">
+                    {quote.nextTier ? (
+                      <>
+                        Sumá{' '}
+                        <span className="font-mono-tech font-semibold text-ink tabular-nums">
+                          {quote.nextTier.remaining} u.
+                        </span>{' '}
+                        más para activar{' '}
+                        <span className="font-semibold text-ink">
+                          {quote.nextTier.discountPct}% de descuento
+                        </span>
+                        .
+                      </>
+                    ) : (
+                      <>
+                        Escala máxima activa:{' '}
+                        <span className="font-semibold text-success">
+                          {quote.discountPct}% de descuento mayorista
+                        </span>
+                        .
+                      </>
+                    )}
+                  </p>
+                </div>
+
+                {/* Precision Stepper + Direct Input */}
+                <div className="inline-flex items-center gap-1 rounded-xl bg-surface-lowest border border-outline-variant p-1 shadow-2xs focus-within:border-ink focus-within:ring-1 focus-within:ring-ink transition-colors">
+                  <button
+                    type="button"
+                    disabled={qty <= 10}
+                    onClick={() => commitQty(qty - 5)}
+                    aria-label="Restar 5 unidades"
+                    className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-ink hover:bg-surface-low active:scale-[0.94] disabled:opacity-30 disabled:cursor-not-allowed disabled:active:scale-100 transition-[background-color,transform] duration-150 ease-[var(--ease-out)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ink"
+                  >
+                    <Minus className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+
+                  <div className="inline-flex items-baseline px-1.5">
                     <input
                       id="wholesale-qty-input"
                       name="quantityExact"
@@ -158,21 +216,46 @@ export default function WholesaleCalculatorView() {
                       inputMode="numeric"
                       min={10}
                       max={500}
-                      value={qty}
+                      value={qtyDraft ?? String(qty)}
                       onChange={(e) => {
-                        const parsed = Number(e.target.value);
-                        if (Number.isFinite(parsed)) {
-                          setQty(Math.min(500, Math.max(1, Math.floor(parsed))));
+                        const raw = e.target.value;
+                        setQtyDraft(raw);
+                        const parsed = Number(raw);
+                        if (raw.trim() !== '' && Number.isFinite(parsed) && parsed >= 10) {
+                          setQty(Math.min(500, Math.floor(parsed)));
                         }
                       }}
-                      onBlur={() => setQty((prev) => Math.min(500, Math.max(10, prev)))}
+                      onBlur={() => {
+                        if (qtyDraft !== null) {
+                          const parsed = Number(qtyDraft);
+                          if (qtyDraft.trim() !== '' && Number.isFinite(parsed)) {
+                            setQty(Math.min(500, Math.max(10, Math.floor(parsed))));
+                          }
+                          setQtyDraft(null);
+                        }
+                      }}
                       aria-label="Cantidad exacta de unidades"
-                      className="w-14 bg-transparent text-right font-mono-tech text-base font-semibold text-ink tabular-nums focus:outline-none"
+                      className="w-12 bg-transparent text-right font-mono-tech text-base font-bold text-ink tabular-nums focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                     />
-                    <span className="font-mono-tech text-xs text-ink-muted">u.</span>
+                    <span className="font-mono-tech text-xs font-medium text-ink-muted ml-1">
+                      u.
+                    </span>
                   </div>
-                </div>
 
+                  <button
+                    type="button"
+                    disabled={qty >= 500}
+                    onClick={() => commitQty(qty + 5)}
+                    aria-label="Sumar 5 unidades"
+                    className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-ink hover:bg-surface-low active:scale-[0.94] disabled:opacity-30 disabled:cursor-not-allowed disabled:active:scale-100 transition-[background-color,transform] duration-150 ease-[var(--ease-out)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ink"
+                  >
+                    <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+
+              {/* Tactile Range Slider */}
+              <div className="flex flex-col gap-2">
                 <input
                   id="wholesale-qty-range"
                   name="quantity"
@@ -180,132 +263,221 @@ export default function WholesaleCalculatorView() {
                   min={10}
                   max={200}
                   step={5}
-                  value={Math.min(200, Math.max(10, qty))}
+                  value={sliderClamped}
                   aria-label="Deslizador de cantidad mayorista"
                   aria-valuetext={`${qty} unidades`}
-                  onChange={(e) => setQty(Number(e.target.value))}
+                  onChange={(e) => commitQty(Number(e.target.value))}
                   style={{
-                    background: `linear-gradient(to right, var(--color-ink) 0%, var(--color-ink) ${Math.round(((Math.min(200, Math.max(10, qty)) - 10) / 190) * 100)}%, var(--color-outline-variant) ${Math.round(((Math.min(200, Math.max(10, qty)) - 10) / 190) * 100)}%, var(--color-outline-variant) 100%)`,
+                    background: `linear-gradient(to right, var(--color-ink) 0%, var(--color-ink) ${sliderPct}%, var(--color-surface-high) ${sliderPct}%, var(--color-surface-high) 100%)`,
                   }}
-                  className="w-full h-1.5 rounded-full appearance-none accent-ink cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ink"
+                  className="pf-range w-full focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ink"
                 />
-
-                <div className="grid grid-cols-4 gap-2" role="group" aria-label="Cantidades sugeridas">
-                  {quickQuantities.map((preset) => {
-                    const isSelected = qty === preset;
-                    return (
-                      <button
-                        key={preset}
-                        type="button"
-                        aria-pressed={isSelected}
-                        onClick={() => setQty(preset)}
-                        className={`py-2 rounded-xs font-mono-tech text-xs font-medium border transition-colors cursor-pointer tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink ${
-                          isSelected
-                            ? 'bg-ink text-on-primary border-ink'
-                            : 'bg-surface text-ink-muted border-outline-variant hover:border-ink hover:text-ink'
-                        }`}
-                      >
-                        {preset} u.
-                      </button>
-                    );
-                  })}
+                <div
+                  className="flex items-center justify-between font-mono-tech text-[11px] text-ink-muted tabular-nums"
+                  aria-hidden="true"
+                >
+                  <span>10 u.</span>
+                  <span>50 u.</span>
+                  <span>100 u.</span>
+                  <span>150 u.</span>
+                  <span>200+ u.</span>
                 </div>
               </div>
 
-              {/* Editorial Craft & Billing Note */}
-              <p className="mt-auto pt-5 border-t border-outline-variant font-editorial italic text-sm sm:text-[15px] text-ink-muted leading-relaxed text-pretty">
-                Emitimos Factura A o B, trabajamos con muestra digital sin cargo antes de estampar y
-                enviamos a todo el país.
-              </p>
+              {/* Unified 3-Stop Volume Ruler showing exact unit price at every break */}
+              <div
+                className="grid grid-cols-3 rounded-xl overflow-hidden border border-outline-variant bg-surface-lowest/55 divide-x divide-outline-variant"
+                role="group"
+                aria-label="Tramos de descuento por volumen"
+              >
+                {SITE_CONFIG.wholesaleTiers.map((tier, idx) => {
+                  const isActive = quote.discountPct === tier.discountPct;
+                  const nextInList = SITE_CONFIG.wholesaleTiers[idx + 1];
+                  const rangeLabel = nextInList
+                    ? `${tier.minQty} a ${nextInList.minQty - 1} u.`
+                    : `Desde ${tier.minQty} u.`;
+                  const tierUnitPrice = applyDiscount(quote.product.basePrice, tier.discountPct);
+
+                  return (
+                    <button
+                      key={tier.minQty}
+                      type="button"
+                      aria-pressed={isActive}
+                      onClick={() => commitQty(tier.minQty)}
+                      className={`relative text-left flex flex-col active:scale-[0.98] transition-[background-color,transform] duration-150 ease-[var(--ease-out)] cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink ${
+                        isActive ? 'bg-surface-lowest' : 'hover:bg-surface-lowest/80'
+                      }`}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={`block w-full h-[3px] transition-opacity ${
+                          TIER_ACCENTS[idx] ?? 'bg-ink'
+                        } ${isActive ? 'opacity-100' : 'opacity-25'}`}
+                      />
+                      <div className="p-3 sm:px-4 sm:py-3.5 flex flex-col gap-0.5">
+                        <span
+                          className={`font-mono-tech text-base sm:text-xl font-bold tracking-[-0.025em] tabular-nums leading-tight ${
+                            isActive ? 'text-ink' : 'text-ink-muted'
+                          }`}
+                        >
+                          -{tier.discountPct}%
+                        </span>
+                        <span className="text-[11px] sm:text-xs text-ink-muted tabular-nums">
+                          {rangeLabel}
+                        </span>
+                        <span
+                          className={`font-mono-tech text-[11.5px] sm:text-xs font-semibold tabular-nums mt-1 ${
+                            isActive ? 'text-primary' : 'text-ink/70'
+                          }`}
+                        >
+                          {formatARS(tierUnitPrice)} c/u
+                        </span>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
-            {/* Right Pane (5 cols): Live Studio Quote Receipt */}
-            <div className="lg:col-span-5 bg-surface/85 p-6 sm:p-8 lg:p-10 flex flex-col justify-between gap-7">
-              <div className="flex flex-col gap-5">
-                <div className="flex items-center justify-between gap-3 pb-4 border-b border-outline-variant">
-                  <span className="font-display text-base font-bold tracking-[-0.015em] text-ink">
+            {/* Stage 3: Open 3-Column Workshop Conditions (frameless, hairline-anchored) */}
+            <dl className="pt-6 border-t border-outline-variant grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-6">
+              {WORKSHOP_TERMS.map((term) => (
+                <div key={term.title} className="flex flex-col gap-1">
+                  <dt className="font-display text-sm font-bold tracking-[-0.01em] text-ink">
+                    {term.title}
+                  </dt>
+                  <dd className="text-xs text-ink-muted leading-relaxed text-pretty">
+                    {term.detail}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+
+          {/* Right Column (5 cols): Standalone Elevated Quote Summary */}
+          <aside
+            aria-label="Resumen de presupuesto mayorista"
+            className="lg:col-span-5 lg:sticky lg:top-24 rounded-2xl bg-surface-lowest border border-ink/[0.08] shadow-[0_24px_54px_-24px_rgba(14,16,20,0.2)] overflow-hidden"
+          >
+            {/* Selected Specimen Preview Header */}
+            <div className="p-6 sm:p-7 pb-5 border-b border-outline-variant/80 flex items-start justify-between gap-3.5">
+              <div className="flex items-center gap-3.5 min-w-0">
+                <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-xl overflow-hidden bg-surface-low border border-ink/[0.06] shrink-0">
+                  <img
+                    src={quote.product.image}
+                    alt={quote.product.alt}
+                    width={160}
+                    height={160}
+                    loading="lazy"
+                    decoding="async"
+                    className="w-full h-full object-cover block"
+                  />
+                </div>
+                <div className="min-w-0">
+                  <span className="text-xs font-medium text-ink-muted block">
                     Resumen del presupuesto
                   </span>
-                  <span className="font-mono-tech px-2.5 py-1 rounded-xs bg-primary-container text-on-primary-container text-[11.5px] font-semibold tabular-nums">
-                    {quote.discountPct}% OFF
-                  </span>
-                </div>
-
-                {/* Selected Item Summary */}
-                <div className="flex flex-col gap-1">
-                  <span className="font-display text-lg font-bold tracking-[-0.015em] text-ink leading-snug">
+                  <h3 className="font-display text-lg sm:text-[19px] font-bold tracking-[-0.02em] text-ink leading-snug mt-0.5 text-balance">
                     {quote.product.label}
-                  </span>
-                  <span className="font-mono-tech text-xs text-ink-muted tabular-nums">
-                    {quote.qty} unidades &times; {formatARS(quote.unitPrice)} c/u
-                  </span>
-                </div>
-
-                {/* Line-by-line Pricing Ledger */}
-                <div
-                  aria-live="polite"
-                  aria-atomic="true"
-                  className="pt-4 border-t border-outline-variant flex flex-col gap-2.5"
-                >
-                  <div className="flex items-center justify-between text-xs text-ink-muted">
-                    <span>Subtotal a precio lista</span>
-                    <span className="font-mono-tech tabular-nums line-through">
-                      {formatARS(retailTotal)}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between text-xs text-ink-muted">
-                    <span>Valor unitario mayorista</span>
-                    <span className="font-mono-tech font-medium text-ink tabular-nums">
-                      {formatARS(quote.unitPrice)} c/u
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between text-xs font-medium text-success">
-                    <span>Ahorro por volumen</span>
-                    <span className="font-mono-tech font-semibold tabular-nums">
-                      - {formatARS(quote.savedAmount)}
-                    </span>
-                  </div>
-
-                  <div className="pt-4 mt-2 border-t border-dashed border-outline flex items-baseline justify-between gap-3">
-                    <span className="text-sm font-semibold text-ink">Total estimado</span>
-                    <span className="font-mono-tech text-2xl sm:text-[30px] font-semibold tracking-[-0.03em] text-ink tabular-nums">
-                      {formatARS(quote.totalPrice)}
-                    </span>
-                  </div>
+                  </h3>
+                  <p className="text-xs text-ink-muted truncate mt-0.5">{quote.product.spec}</p>
                 </div>
               </div>
 
-              {/* Action Block */}
-              <div className="flex flex-col gap-3">
+              <span className="px-2.5 py-1 rounded-full bg-primary-container text-on-primary-container font-mono-tech text-xs font-semibold tabular-nums shrink-0">
+                -{quote.discountPct}%
+              </span>
+            </div>
+
+            {/* Live Pricing Ledger */}
+            <div
+              aria-live="polite"
+              aria-atomic="true"
+              className="p-6 sm:p-7 flex flex-col gap-5"
+            >
+              {/* Unit Price Spotlight */}
+              <div className="flex items-baseline justify-between gap-3 pb-4 border-b border-outline-variant/75">
+                <div className="flex flex-col gap-0.5">
+                  <span className="text-xs font-semibold text-ink">Valor por unidad</span>
+                  <span className="text-xs text-ink-muted">
+                    Lista{' '}
+                    <span className="font-mono-tech line-through tabular-nums">
+                      {formatARS(quote.product.basePrice)}
+                    </span>
+                  </span>
+                </div>
+
+                <div className="text-right font-mono-tech tabular-nums">
+                  <AnimatedNumber
+                    value={quote.unitPrice}
+                    format={formatARS}
+                    className="text-xl sm:text-2xl font-bold tracking-[-0.03em] text-ink"
+                  />
+                  <span className="text-xs font-medium text-ink-muted ml-1">c/u</span>
+                </div>
+              </div>
+
+              {/* Line-by-Line Breakdown */}
+              <div className="flex flex-col gap-2.5 text-[13px]">
+                <div className="flex items-center justify-between text-ink-muted">
+                  <span>Cantidad seleccionada</span>
+                  <span className="font-mono-tech font-medium text-ink tabular-nums">
+                    {quote.qty} unidades
+                  </span>
+                </div>
+                <div className="flex items-center justify-between text-ink-muted">
+                  <span>Subtotal a precio lista</span>
+                  <AnimatedNumber
+                    value={retailTotal}
+                    format={formatARS}
+                    className="font-mono-tech tabular-nums line-through"
+                  />
+                </div>
+                <div className="flex items-center justify-between font-medium text-success">
+                  <span>Ahorro por volumen ({quote.discountPct}%)</span>
+                  <span className="font-mono-tech font-semibold tabular-nums">
+                    - <AnimatedNumber value={quote.savedAmount} format={formatARS} />
+                  </span>
+                </div>
+              </div>
+
+              {/* Estimated Total */}
+              <div className="pt-4 border-t border-dashed border-outline/55 flex items-baseline justify-between gap-3">
+                <span className="font-display text-base font-bold text-ink">Total estimado</span>
+                <AnimatedNumber
+                  value={quote.totalPrice}
+                  format={formatARS}
+                  durationMs={260}
+                  className="font-mono-tech text-[28px] sm:text-[32px] font-bold tracking-[-0.035em] text-ink tabular-nums leading-none"
+                />
+              </div>
+
+              {/* Direct WhatsApp Coordination CTA */}
+              <div className="pt-1 flex flex-col gap-3">
                 <a
                   href={whatsappUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="w-full inline-flex items-center justify-center gap-2 min-h-[46px] px-5 rounded-sm bg-ink text-on-primary font-semibold text-sm text-center hover:bg-primary transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+                  className="w-full inline-flex items-center justify-center gap-2 min-h-[48px] px-5 rounded-full bg-ink text-on-primary font-semibold text-sm text-center hover:bg-primary active:scale-[0.97] shadow-[0_12px_26px_-12px_rgba(14,16,20,0.45)] transition-[background-color,transform] duration-150 ease-[var(--ease-out)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
                 >
                   <MessageCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
-                  <span>Coordinar cotización por WhatsApp</span>
+                  <span>Coordinar pedido por WhatsApp</span>
                 </a>
 
                 <p className="text-xs text-ink-muted text-center text-pretty leading-relaxed">
-                  ¿Necesitás un mix de productos o más de 200 u.? Escribinos al{' '}
+                  ¿Querés combinar distintas piezas o pedir más de 200 u.?{' '}
                   <a
                     href={customMixUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="font-mono-tech font-medium text-ink underline decoration-outline-variant underline-offset-4 hover:text-primary transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink tabular-nums"
+                    className="font-semibold text-ink underline decoration-outline-variant underline-offset-4 hover:text-primary transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
                   >
-                    {SITE_CONFIG.displayPhone}
+                    Armar cotización a medida
                   </a>
-                  .
                 </p>
               </div>
             </div>
-          </div>
-
-          {/* Full 4-Color CMYK Calibration Seam (all 4 colors crisp on light paper) */}
-          <div className="h-[3px] w-full cmyk-bar" aria-hidden="true"></div>
-          </div>
+          </aside>
         </div>
       </div>
     </section>

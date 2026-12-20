@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { addToCart } from '@features/cart';
 import { apiFetch } from '@shared/lib/api';
+import { applyDiscount } from '@shared/lib/format';
 import {
   CATEGORY_LABELS,
   FILTER_TABS,
@@ -35,6 +36,7 @@ interface ApiProductPayload {
   detalle: string;
   spec: string;
   precioBase: number;
+  descuentoPct?: number;
   badge: string | null;
   imagen: string;
   alt: string;
@@ -156,6 +158,7 @@ export function useCatalogController({ syncUrl = true }: { syncUrl?: boolean } =
               detalle: p.detalle,
               spec: p.spec,
               precioBase: p.precioBase,
+              descuentoPct: Number(p.descuentoPct || 0),
               badge: p.badge,
               imagen: primaryImage,
               imagenes: gallery,
@@ -220,11 +223,13 @@ export function useCatalogController({ syncUrl = true }: { syncUrl?: boolean } =
     });
 
     return [...filtered].sort((a, b) => {
-      if (sortBy === 'precio-asc') return a.precioBase - b.precioBase;
-      if (sortBy === 'precio-desc') return b.precioBase - a.precioBase;
+      const aPrice = applyDiscount(a.precioBase, a.descuentoPct || 0);
+      const bPrice = applyDiscount(b.precioBase, b.descuentoPct || 0);
+      if (sortBy === 'precio-asc') return aPrice - bPrice;
+      if (sortBy === 'precio-desc') return bPrice - aPrice;
       if (sortBy === 'nombre') return a.nombre.localeCompare(b.nombre, 'es');
-      const aScore = a.badge ? 1 : 0;
-      const bScore = b.badge ? 1 : 0;
+      const aScore = a.badge || (a.descuentoPct ?? 0) > 0 ? 1 : 0;
+      const bScore = b.badge || (b.descuentoPct ?? 0) > 0 ? 1 : 0;
       return bScore - aScore;
     });
   }, [products, activeFilter, searchQuery, sortBy]);

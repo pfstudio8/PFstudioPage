@@ -98,6 +98,55 @@ export function addToCart(
   });
 }
 
+export interface ReorderCartItemInput {
+  productId: string;
+  variantId: string;
+  nombre: string;
+  variantLabel: string;
+  imagen: string;
+  unitPrice: number;
+  qty: number;
+}
+
+export function addOrderItemsToCart(items: ReorderCartItemInput[], openDrawer = true): number {
+  hydrateCart();
+  if (!items.length) return 0;
+
+  const nextItems = { ...state.items };
+  let addedUnits = 0;
+
+  for (const item of items) {
+    const qty = Math.max(1, Math.min(999, Math.round(item.qty || 1)));
+    const key = `${item.productId}::${item.variantId}`;
+    const existing = nextItems[key];
+    nextItems[key] = {
+      key,
+      productId: item.productId,
+      variantId: item.variantId,
+      variantLabel: item.variantLabel,
+      nombre: item.nombre,
+      imagen: item.imagen,
+      unitPrice: item.unitPrice,
+      qty: Math.min(999, (existing?.qty ?? 0) + qty),
+    };
+    addedUnits += qty;
+  }
+
+  state = {
+    ...state,
+    items: nextItems,
+    isDrawerOpen: openDrawer ? true : state.isDrawerOpen,
+  };
+  saveCartToStorage(state);
+  emit();
+
+  if (openDrawer && typeof window !== 'undefined' && typeof window.__PF_SONNER_DISMISS__ === 'function') {
+    window.__PF_SONNER_DISMISS__();
+  }
+
+  return addedUnits;
+}
+
 function updateItemQty(key: string, delta: number) {
   const existing = state.items[key];
   if (!existing) return;

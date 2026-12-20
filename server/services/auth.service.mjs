@@ -24,7 +24,6 @@ import {
   validatePasswordPolicy,
   ValidationError,
 } from '../validation.mjs';
-import { recordUserAuditEvent } from './audit.service.mjs';
 import { isSoleAdminEmail } from './rbac.service.mjs';
 
 export const SESSION_COOKIE_NAME = 'pfstudio_sid';
@@ -191,14 +190,6 @@ export async function registerUser(db, config, payload) {
     previewCode: canExposePreview ? otpCode : null,
   };
 
-  await recordUserAuditEvent(db, {
-    usuarioId: userId,
-    usuarioNombre: nombre,
-    usuarioEmail: email,
-    evento: 'REGISTRO',
-    detalle: 'Nueva cuenta creada. Código OTP enviado para verificar el correo.',
-  });
-
   return {
     userId,
     nombre,
@@ -234,15 +225,6 @@ async function createSessionForUserRow(db, config, userRow, meta = {}) {
   );
 
   await pruneExpiredAuthRecords(db);
-
-  await recordUserAuditEvent(db, {
-    usuarioId: userRow.id,
-    usuarioNombre: userRow.nombre,
-    usuarioEmail: userRow.email,
-    evento: 'LOGIN_EXITOSO',
-    detalle: `Inicio de sesión exitoso como ${userRow.perfil_nombre}.`,
-    ip: meta.ip || null,
-  });
 
   const userDto = await buildUserSessionDTO(db, userRow);
   const signedCookie = signValue(rawSessionToken, config.sessionSecret);
@@ -315,15 +297,6 @@ export async function verifyEmailToken(db, rawToken, config = null, meta = {}) {
     );
 
     return { userId: row.usuario_id, email: row.email, nombre: row.nombre, verified: true };
-  });
-
-  await recordUserAuditEvent(db, {
-    usuarioId: verified.userId,
-    usuarioNombre: verified.nombre,
-    usuarioEmail: verified.email,
-    evento: 'VERIFICACION_EMAIL',
-    detalle: 'Correo electrónico confirmado mediante enlace de verificación.',
-    ip: meta.ip || null,
   });
 
   const session = await createSessionByUserId(db, config, verified.userId, meta);
@@ -455,25 +428,8 @@ export async function verifyEmailOtp(db, rawEmail, rawCode, config = null, meta 
   });
 
   if (!txOutcome.ok) {
-    if (txOutcome.status === 429) {
-      await recordUserAuditEvent(db, {
-        usuarioEmail: email,
-        evento: 'ALERTA_VERIFICACION',
-        detalle: 'Código OTP invalidado tras alcanzar el máximo de intentos fallidos.',
-        ip: meta.ip || null,
-      });
-    }
     throw new ValidationError(txOutcome.error, txOutcome.status, 'code');
   }
-
-  await recordUserAuditEvent(db, {
-    usuarioId: txOutcome.data.userId,
-    usuarioNombre: txOutcome.data.nombre,
-    usuarioEmail: txOutcome.data.email,
-    evento: 'VERIFICACION_EMAIL',
-    detalle: 'Correo electrónico verificado con código OTP de 6 dígitos.',
-    ip: meta.ip || null,
-  });
 
   const session = await createSessionByUserId(db, config, txOutcome.data.userId, meta);
   return {
@@ -596,14 +552,6 @@ export async function loginUser(db, config, payload, meta = {}) {
   }
 
   if (!(await verifyPassword(password, userRow.password_hash))) {
-    await recordUserAuditEvent(db, {
-      usuarioId: userRow.id,
-      usuarioNombre: userRow.nombre,
-      usuarioEmail: userRow.email,
-      evento: 'LOGIN_FALLIDO',
-      detalle: 'Intento de inicio de sesión rechazado por contraseña incorrecta.',
-      ip: meta.ip || null,
-    });
     throw new ValidationError(
       'La contraseña ingresada es inválida. Verificá mayúsculas y caracteres especiales.',
       401,
@@ -612,14 +560,6 @@ export async function loginUser(db, config, payload, meta = {}) {
   }
 
   if (!userRow.email_verificado) {
-    await recordUserAuditEvent(db, {
-      usuarioId: userRow.id,
-      usuarioNombre: userRow.nombre,
-      usuarioEmail: userRow.email,
-      evento: 'LOGIN_FALLIDO',
-      detalle: 'Intento de acceso bloqueado porque el correo todavía no fue verificado.',
-      ip: meta.ip || null,
-    });
     const err = new ValidationError(
       'Tu email todavía no fue verificado. Revisá tu correo o reenviá el enlace de verificación.',
       403,
@@ -674,24 +614,7 @@ export async function logoutByCookie(db, config, signedCookie) {
   const rawToken = verifySignedValue(signedCookie, config.sessionSecret);
   if (!rawToken) return;
   const tokenHash = sha256(rawToken);
-  const existingSession = await db.get(
-    `SELECT s.usuario_id, s.ip, u.nombre, u.email
-     FROM sesiones s
-     INNER JOIN usuarios u ON u.id = s.usuario_id
-     WHERE s.token_hash = ? AND s.revoked_at IS NULL`,
-    [tokenHash],
-  );
   await db.run("UPDATE sesiones SET revoked_at = datetime('now') WHERE token_hash = ?", [tokenHash]);
-  if (existingSession) {
-    await recordUserAuditEvent(db, {
-      usuarioId: existingSession.usuario_id,
-      usuarioNombre: existingSession.nombre,
-      usuarioEmail: existingSession.email,
-      evento: 'LOGOUT',
-      detalle: 'El usuario cerró su sesión activa.',
-      ip: existingSession.ip || null,
-    });
-  }
 }
 
 export async function requestPasswordRecovery(db, config, rawEmail) {
@@ -739,14 +662,6 @@ export async function requestPasswordRecovery(db, config, rawEmail) {
     ...recoveryEmail,
     actionUrl: resetUrl,
     tipo: 'recuperacion',
-  });
-
-  await recordUserAuditEvent(db, {
-    usuarioId: user.id,
-    usuarioNombre: user.nombre,
-    usuarioEmail: user.email,
-    evento: 'SOLICITUD_RECUPERACION',
-    detalle: 'Se solicitó un enlace de recuperación de contraseña por correo.',
   });
 
   await pruneExpiredAuthRecords(db);
@@ -830,14 +745,6 @@ export async function resetPasswordWithToken(db, payload) {
     return { reset: true, email: row.email, nombre: row.nombre, userId: row.usuario_id };
   });
 
-  await recordUserAuditEvent(db, {
-    usuarioId: outcome.userId,
-    usuarioNombre: outcome.nombre,
-    usuarioEmail: outcome.email,
-    evento: 'CAMBIO_CLAVE',
-    detalle: 'Contraseña restablecida mediante enlace seguro; sesiones previas revocadas.',
-  });
-
   return { reset: true, email: outcome.email };
 }
 
@@ -919,24 +826,6 @@ export async function updateOwnProfile(db, session, payload) {
   );
   if (!updatedRow) {
     throw new ValidationError('Usuario no encontrado.', 404);
-  }
-
-  if (nextPasswordHash) {
-    await recordUserAuditEvent(db, {
-      usuarioId: updatedRow.id,
-      usuarioNombre: updatedRow.nombre,
-      usuarioEmail: updatedRow.email,
-      evento: 'CAMBIO_CLAVE',
-      detalle: 'El usuario actualizó su contraseña desde Mi perfil; otras sesiones revocadas.',
-    });
-  } else {
-    await recordUserAuditEvent(db, {
-      usuarioId: updatedRow.id,
-      usuarioNombre: updatedRow.nombre,
-      usuarioEmail: updatedRow.email,
-      evento: 'PERFIL_ACTUALIZADO',
-      detalle: 'El usuario actualizó sus datos personales desde Mi perfil.',
-    });
   }
 
   return {
