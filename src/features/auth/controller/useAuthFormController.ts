@@ -1,4 +1,4 @@
-import { useEffect, useState, type KeyboardEvent, type SubmitEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type SubmitEvent } from 'react';
 import {
   notifyError,
   notifyInfo,
@@ -14,6 +14,7 @@ import {
   type AuthUser,
   type EmailDeliveryInfo,
 } from '../model/auth.model';
+import { isValidPhoneFormat } from '@shared/lib/validation';
 import { evaluatePassword, generateSecurePassword } from '../model/password.model';
 import {
   requestPasswordRecoveryAccount,
@@ -76,6 +77,11 @@ export function useAuthFormController() {
   const [regSuccessEmail, setRegSuccessEmail] = useState('');
   const [regDelivery, setRegDelivery] = useState<EmailDeliveryInfo | null>(null);
   const [generatedCopied, setGeneratedCopied] = useState(false);
+
+  const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (copiedTimer.current) clearTimeout(copiedTimer.current);
+  }, []);
 
   const [capsLockOn, setCapsLockOn] = useState(false);
 
@@ -141,6 +147,11 @@ export function useAuthFormController() {
   }
 
   function switchMode(nextMode: AuthMode) {
+    if (submitting) return;
+    setShowLoginPassword(false);
+    setShowRegPassword(false);
+    setShowRegConfirmPassword(false);
+    setCapsLockOn(false);
     setMode(nextMode);
     setIsRecoveryOpen(false);
     setRecoverySent(false);
@@ -154,6 +165,7 @@ export function useAuthFormController() {
   }
 
   function openRecovery() {
+    setShowLoginPassword(false);
     setIsRecoveryOpen(true);
     setRecoveryEmail(loginEmail);
     setRecoveryError('');
@@ -176,7 +188,7 @@ export function useAuthFormController() {
     }
   }
 
-  function handleSuggestPassword() {
+  async function handleSuggestPassword() {
     const suggested = generateSecurePassword(14);
     setRegPassword(suggested);
     setRegConfirmPassword(suggested);
@@ -184,12 +196,16 @@ export function useAuthFormController() {
     setShowRegConfirmPassword(true);
     setRegError('');
 
-    if (typeof navigator !== 'undefined' && navigator.clipboard) {
-      navigator.clipboard.writeText(suggested).catch(() => {});
+    if (copiedTimer.current) clearTimeout(copiedTimer.current);
+    setGeneratedCopied(false);
+    try {
+      await navigator.clipboard.writeText(suggested);
+      setGeneratedCopied(true);
+      notifyInfo('Contraseña generada', 'La copiamos al portapapeles. Guardala en un lugar seguro.');
+      copiedTimer.current = setTimeout(() => setGeneratedCopied(false), 2400);
+    } catch {
+      notifyInfo('Contraseña generada', 'El navegador no permitió copiarla. Guardala antes de continuar.');
     }
-    setGeneratedCopied(true);
-    notifyInfo('Contraseña segura generada', 'La completamos y copiamos al portapapeles.');
-    setTimeout(() => setGeneratedCopied(false), 2400);
   }
 
   function redirectAfterLogin() {
@@ -217,9 +233,7 @@ export function useAuthFormController() {
 
   function focusAuthField(baseId: string) {
     if (typeof window === 'undefined' || typeof document === 'undefined') return;
-    const isDesktop = window.matchMedia?.('(min-width: 1024px)').matches ?? true;
-    const el = document.getElementById(`${baseId}-${isDesktop ? 'd' : 'm'}`);
-    el?.focus();
+    document.getElementById(baseId)?.focus();
   }
 
   async function handleLoginSubmit(e: SubmitEvent<HTMLFormElement>) {
@@ -228,7 +242,6 @@ export function useAuthFormController() {
     const validationError = validateLoginInput(loginEmail, loginPassword);
     if (validationError) {
       setLoginError(validationError);
-      notifyError('Revisá los datos de acceso', validationError);
       if (!loginEmail.trim() || !isValidEmail(loginEmail)) {
         focusAuthField('login-email');
       } else {
@@ -306,12 +319,13 @@ export function useAuthFormController() {
 
     if (validationError) {
       setRegError(validationError);
-      notifyError('Revisá el formulario de registro', validationError);
       if (regName.trim().length < 2) {
         focusAuthField('reg-name');
       } else if (!regEmail.trim() || !isValidEmail(regEmail)) {
         focusAuthField('reg-email');
-      } else if (!evaluatePassword(regPassword).isValid) {
+      } else if (!isValidPhoneFormat(regWhatsapp)) {
+        focusAuthField('reg-wa');
+      } else if (!passwordStrength.isValid) {
         focusAuthField('reg-pass');
       } else {
         focusAuthField('reg-confirm');
@@ -336,9 +350,12 @@ export function useAuthFormController() {
     }
 
     setRegError('');
+    setRegPassword('');
+    setRegConfirmPassword('');
     setRegSuccessEmail(result.email);
     setRegDelivery(result.emailDelivery);
     setLoginEmail(result.email);
+    setLoginPassword('');
     if (result.emailDelivery.estado === 'enviado_smtp') {
       notifySuccess(
         'Código enviado a tu correo',
@@ -359,7 +376,7 @@ export function useAuthFormController() {
     if (!isValidEmail(recoveryEmail)) {
       const msg = 'Escribí un email válido para enviarte el enlace de recuperación.';
       setRecoveryError(msg);
-      notifyError('Email inválido', msg);
+      focusAuthField('rec-email');
       return;
     }
 
@@ -446,6 +463,7 @@ export function useAuthFormController() {
       setRegError('');
     },
     setRegPassword: (v: string) => {
+      setGeneratedCopied(false);
       setRegPassword(v);
       setRegError('');
     },

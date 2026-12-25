@@ -711,6 +711,14 @@ describe('Frontend auth logout transition & PanelShell brand navigation', () => 
         'AuthSlideView no debe inyectar <link rel="preload"> antes del root <div> dentro de <astro-island>',
       );
       assert.match(html, /^<div class="min-h-screen/);
+      assert.match(html, /<section class="access-pane access-login" aria-label="Iniciar sesión">/);
+      assert.match(html, /<section class="access-pane access-register" inert=""/);
+      for (const id of ['login-email', 'login-pass', 'reg-email', 'reg-pass', 'reg-confirm', 'reg-name', 'reg-wa']) {
+        assert.equal(html.split('id="' + id + '"').length, 2, 'Campo único ' + id);
+        assert.ok(html.includes('for="' + id + '"'), 'Etiqueta asociada a ' + id);
+      }
+      assert.match(html, /autoComplete="current-password"/i);
+      assert.match(html, /autoComplete="new-password"/i);
     } finally {
       delete globalThis.__PF_TEST_AUTH_STATE__;
     }

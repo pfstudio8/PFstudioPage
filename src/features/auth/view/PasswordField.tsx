@@ -39,7 +39,7 @@ export default function PasswordField({
   tabIndex,
 }: PasswordFieldProps) {
   return (
-    <div className="flex flex-col gap-1.5 w-full">
+    <div className="password-field flex flex-col gap-1.5 w-full">
       <div className="flex items-center justify-between gap-2">
         <label htmlFor={id} className="text-[13px] font-medium text-ink">
           {label}
@@ -48,7 +48,7 @@ export default function PasswordField({
       </div>
 
       <div
-        className={`flex items-center ${
+        className={`password-control flex items-center ${
           compact ? 'h-10' : 'h-11'
         } rounded-xl border bg-surface transition-[border-color,background-color,box-shadow] duration-150 focus-within:bg-surface-lowest ${
           hasError
@@ -70,6 +70,7 @@ export default function PasswordField({
           onKeyDown={onKeyCheck}
           placeholder={placeholder}
           autoComplete={autoComplete}
+          required
           spellCheck={false}
           aria-invalid={hasError || undefined}
           tabIndex={tabIndex}

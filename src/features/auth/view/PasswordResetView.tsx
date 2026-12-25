@@ -404,8 +404,8 @@ export default function PasswordResetView() {
           </section>
 
           {/* Right Column: Soft Parallax Studio Backdrop */}
-          <div className="lg:col-span-6">
-            <AuthVisualPanel visualKey="recovery" onAction={() => {}} actionHref="/acceso" />
+          <div className="hidden lg:block lg:col-span-6">
+            <AuthVisualPanel visualKey="recovery" actionHref="/acceso" />
           </div>
         </div>
       </main>
