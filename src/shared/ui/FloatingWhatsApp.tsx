@@ -1,8 +1,16 @@
-import { MessageCircle } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { SITE_CONFIG } from '@shared/config/site';
 import { buildDirectWhatsAppUrl } from '@shared/lib/whatsapp';
 
 export default function FloatingWhatsApp() {
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    const update = () => setScrolled(window.scrollY > 300);
+    update();
+    window.addEventListener('scroll', update, { passive: true });
+    return () => window.removeEventListener('scroll', update);
+  }, []);
+
   return (
     <a
       href={buildDirectWhatsAppUrl(
@@ -10,11 +18,15 @@ export default function FloatingWhatsApp() {
       )}
       target="_blank"
       rel="noopener noreferrer"
+      data-floating-control
       aria-label="Chatear por WhatsApp"
-      className="fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] right-[max(1.25rem,env(safe-area-inset-right))] z-30 inline-flex items-center gap-2 h-11 px-4 rounded-full bg-ink text-on-primary border border-ink font-semibold text-xs sm:text-sm shadow-[0_12px_28px_-10px_rgba(14,16,20,0.42)] hover:bg-primary hover:border-primary active:scale-[0.97] transition-[background-color,border-color,transform,box-shadow] duration-150 ease-[var(--ease-out)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+      title="Chatear por WhatsApp"
+      className={`fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] right-[max(1.25rem,env(safe-area-inset-right))] z-20 ${scrolled ? 'grid' : 'hidden sm:grid'} place-items-center size-12 sm:size-14 rounded-full bg-[#0ab867] text-white shadow-[0_6px_18px_#086d4233] hover:bg-[#008c50] hover:scale-105 active:scale-95 transition-[background-color,transform]`}
     >
-      <MessageCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
-      <span className="hidden sm:inline">WhatsApp</span>
+      <svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true" fill="currentColor">
+        <path fill="none" stroke="currentColor" strokeWidth="2.4" d="M5 22.3a12.9 12.9 0 1 1 4.9 4.9l-6.8 1.9Z" />
+        <path d="M10.9 9.1q-2.4 1.7-1.6 4.8c1.2 4.5 6.4 9 10.7 9.1 2.5 0 3.9-2.3 3.6-3.6l-4.4-2.1-1.8 2a11 11 0 0 1-5-4.7l1.6-2-1.6-3.7Z" />
+      </svg>
     </a>
   );
 }

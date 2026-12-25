@@ -1,23 +1,23 @@
 ---
+import { Package, MonitorCheck, Timer, Truck } from 'lucide-react';
 import { BENEFITS } from '../model/hero.model';
+
+const icons = [Package, MonitorCheck, Timer, Truck];
 ---
 
-<section aria-label="Garantías del taller" class="bg-surface-lowest border-b border-outline-variant">
-  <div class="max-w-[1280px] mx-auto px-5 sm:px-6 lg:px-8">
-    <ul class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:gap-px sm:bg-outline-variant/80 divide-outline-variant/80">
-      {
-        BENEFITS.map((item) => (
-          <li class="bg-surface-lowest py-6 sm:p-7 lg:py-8 lg:first:pl-0 lg:last:pr-0 flex flex-col gap-2.5">
-            <span class={`w-7 h-[2.5px] rounded-full ${item.barColor}`} aria-hidden="true"></span>
-            <h2 class="font-display text-[16.5px] font-bold tracking-[-0.02em] text-ink leading-snug">
-              {item.title}
-            </h2>
-            <p class="text-[13.5px] sm:text-sm text-ink-muted leading-[1.6] text-pretty max-w-[34ch]">
-              {item.desc}
-            </p>
-          </li>
-        ))
-      }
-    </ul>
-  </div>
+<section aria-label="Servicios del taller" class="bg-white border-b border-outline-variant">
+  <ul class="max-w-[1280px] mx-auto px-5 sm:px-6 lg:px-8 grid grid-cols-2 lg:grid-cols-4 gap-y-6 py-7 lg:py-9">
+    {BENEFITS.map(({title, desc}, index) => {
+      const Icon = icons[index];
+      return (
+        <li class="flex max-[370px]:flex-col max-[370px]:text-center gap-2 sm:gap-4 items-center lg:justify-center lg:border-l lg:border-outline-variant lg:first:justify-start lg:first:border-none lg:last:justify-end">
+          <Icon size={34} className="text-primary shrink-0 size-6 sm:size-9" strokeWidth={1.75} aria-hidden="true" />
+          <div>
+            <h2 class="font-bold text-[13px] sm:text-[17px] tracking-tight leading-tight">{title}</h2>
+            <p class="text-[11.5px] sm:text-sm text-ink-muted mt-1 leading-tight">{desc}</p>
+          </div>
+        </li>
+      );
+    })}
+  </ul>
 </section>

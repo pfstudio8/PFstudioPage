@@ -40,7 +40,7 @@ export default function AuthNavButtonView() {
         {isAdminPanelUser && (
           <a
             href={panelHref}
-            className="inline-flex items-center justify-center gap-1.5 h-10 px-3 sm:px-3.5 rounded-full border border-outline-variant bg-surface-lowest text-ink font-semibold text-xs sm:text-[13px] whitespace-nowrap shrink-0 hover:border-ink active:scale-[0.97] transition-[border-color,transform] duration-150 ease-[var(--ease-out)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+            className="hidden xl:inline-flex items-center justify-center gap-1.5 h-10 px-3 sm:px-3.5 rounded-full border border-outline-variant bg-surface-lowest text-ink font-semibold text-xs sm:text-[13px] whitespace-nowrap shrink-0 hover:border-ink active:scale-[0.97] transition-[border-color,transform] duration-150 ease-[var(--ease-out)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
             title="Ir al panel de administración"
           >
             <LayoutDashboard className="w-3.5 h-3.5 text-primary shrink-0" aria-hidden="true" />
@@ -56,18 +56,18 @@ export default function AuthNavButtonView() {
             aria-expanded={menuOpen}
             aria-controls="header-account-menu"
             title={isAdminPanelUser ? `${user.name} (Administrador)` : `${user.name} — Mi cuenta`}
-            className={`inline-flex items-center gap-1.5 h-10 min-w-0 pl-1.5 pr-3 rounded-full border bg-surface-lowest active:scale-[0.97] transition-[border-color,background-color,transform] duration-150 ease-[var(--ease-out)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink ${
+            className={`inline-flex items-center gap-1.5 h-10 min-w-0 px-1.5 sm:pr-3 rounded-full border bg-surface-lowest active:scale-[0.97] transition-[border-color,background-color,transform] duration-150 ease-[var(--ease-out)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink ${
               menuOpen ? 'border-ink bg-surface-low/60' : 'border-outline-variant hover:border-ink'
             }`}
           >
             <span className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-ink text-on-primary text-[11px] font-bold shrink-0">
               {initial}
             </span>
-            <span className="hidden min-[380px]:inline text-xs font-semibold text-ink truncate max-w-[78px] sm:max-w-[96px]">
+            <span className="hidden min-[1280px]:inline text-xs font-semibold text-ink truncate max-w-[78px] sm:max-w-[96px]">
               {firstName}
             </span>
             <ChevronDown
-              className={`w-3.5 h-3.5 text-ink-muted shrink-0 transition-transform duration-200 ${
+              className={`hidden sm:block w-3.5 h-3.5 text-ink-muted shrink-0 transition-transform duration-200 ${
                 menuOpen ? 'rotate-180 text-ink' : ''
               }`}
               aria-hidden="true"
@@ -80,7 +80,7 @@ export default function AuthNavButtonView() {
             aria-label="Menú de cuenta"
             aria-hidden={!menuOpen || undefined}
             inert={!menuOpen || undefined}
-            className={`absolute right-0 mt-2 w-60 rounded-xl border border-outline-variant bg-surface-lowest shadow-xl shadow-ink/10 overflow-hidden z-40 origin-top-right transition-[opacity,transform] ease-[var(--ease-out)] motion-reduce:transition-opacity ${
+            className={`absolute -right-18 sm:right-0 mt-2 w-60 rounded-xl border border-outline-variant bg-surface-lowest shadow-xl shadow-ink/10 overflow-hidden z-40 origin-top-right transition-[opacity,transform] ease-[var(--ease-out)] motion-reduce:transition-opacity ${
               menuOpen
                 ? 'opacity-100 scale-100 translate-y-0 duration-180 pointer-events-auto'
                 : 'opacity-0 scale-95 -translate-y-1 duration-120 pointer-events-none'
@@ -92,6 +92,11 @@ export default function AuthNavButtonView() {
             </div>
 
             <div className="p-1.5 flex flex-col gap-0.5">
+              {isAdminPanelUser && (
+                <a href={panelHref} role="menuitem" className="xl:hidden flex gap-3 p-3 text-sm font-bold hover:bg-surface-low">
+                  <LayoutDashboard size={18} aria-hidden="true" /> Panel de administración
+                </a>
+              )}
               <a
                 href="/mi-perfil"
                 role="menuitem"
@@ -150,10 +155,10 @@ export default function AuthNavButtonView() {
   return (
     <a
       href="/acceso"
-      className="inline-flex items-center justify-center gap-1.5 h-10 px-3 sm:px-4 rounded-full border border-outline-variant bg-surface-lowest text-ink font-semibold text-xs sm:text-[13px] whitespace-nowrap shrink-0 hover:border-ink active:scale-[0.97] transition-[border-color,transform] duration-150 ease-[var(--ease-out)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+      aria-label="Ingresar"
+      className="grid size-10 place-items-center rounded-full hover:text-primary hover:bg-surface-low transition-colors"
     >
-      <User className="w-3.5 h-3.5 text-ink-muted shrink-0" aria-hidden="true" />
-      <span>Ingresar</span>
+      <User size={23} strokeWidth={1.85} aria-hidden="true" />
     </a>
   );
 }

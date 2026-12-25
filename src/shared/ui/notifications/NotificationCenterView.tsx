@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { AlertTriangle, Check, Info, X } from 'lucide-react';
+import { AlertTriangle, ArrowRight, Check, CircleAlert, Info, X } from 'lucide-react';
 import { Toaster, toast } from 'sonner';
 import {
   PF_FLASH_TOAST_KEY,
@@ -11,115 +11,63 @@ import {
   type NotificationTone,
 } from './notification.controller';
 
-const TONE_STYLES: Record<
-  NotificationTone,
-  {
-    iconWrap: string;
-    cardRing: string;
-    actionBtn: string;
-  }
-> = {
-  success: {
-    iconWrap: 'bg-emerald-50 text-emerald-600 ring-1 ring-emerald-200/80',
-    cardRing: 'border-emerald-200/70',
-    actionBtn: 'bg-ink text-on-primary hover:bg-primary',
-  },
-  error: {
-    iconWrap: 'bg-rose-50 text-rose-600 ring-1 ring-rose-200/80',
-    cardRing: 'border-rose-200/80',
-    actionBtn: 'bg-rose-600 text-white hover:bg-rose-700',
-  },
-  warning: {
-    iconWrap: 'bg-amber-50 text-amber-600 ring-1 ring-amber-200/80',
-    cardRing: 'border-amber-200/80',
-    actionBtn: 'bg-ink text-on-primary hover:bg-primary',
-  },
-  info: {
-    iconWrap: 'bg-sky-50 text-sky-600 ring-1 ring-sky-200/80',
-    cardRing: 'border-ink/[0.08]',
-    actionBtn: 'bg-ink text-on-primary hover:bg-primary',
-  },
+const TONES = {
+  success: { Icon: Check, color: 'bg-emerald-100 text-emerald-800' },
+  error: { Icon: CircleAlert, color: 'bg-rose-100 text-rose-700' },
+  warning: { Icon: AlertTriangle, color: 'bg-amber-100 text-amber-800' },
+  info: { Icon: Info, color: 'bg-primary-container text-primary' },
 };
 
-function renderToneIcon(tone: NotificationTone) {
-  switch (tone) {
-    case 'success':
-      return <Check className="w-3.5 h-3.5 stroke-[2.6]" aria-hidden="true" />;
-    case 'error':
-      return <X className="w-3.5 h-3.5 stroke-[2.6]" aria-hidden="true" />;
-    case 'warning':
-      return <AlertTriangle className="w-3.5 h-3.5 stroke-[2.3]" aria-hidden="true" />;
-    default:
-      return <Info className="w-3.5 h-3.5 stroke-[2.3]" aria-hidden="true" />;
-  }
-}
-
-function StudioToastCard({
-  toastId,
-  item,
-}: {
-  toastId: string | number;
-  item: AppNotification;
-}) {
-  const styles = TONE_STYLES[item.tone] ?? TONE_STYLES.info;
-  const isError = item.tone === 'error';
-
-  function handleActionClick() {
-    if (item.onAction) {
-      item.onAction();
-    }
-    toast.dismiss(toastId);
-  }
+function StudioToastCard({ toastId, item }: { toastId: string | number; item: AppNotification }) {
+  const { Icon, color } = TONES[item.tone] ?? TONES.info;
 
   return (
     <div
-      role={isError ? 'alert' : 'status'}
-      aria-live={isError ? 'assertive' : 'polite'}
-      className={`pf-toast-card group relative w-[min(372px,calc(100vw-24px))] rounded-2xl bg-surface-lowest/96 backdrop-blur-xl text-ink border ${styles.cardRing} shadow-[0_12px_28px_-12px_rgba(14,16,20,0.16),0_2px_6px_-2px_rgba(14,16,20,0.06)] animate-toast-enter`}
+      role={item.tone === 'error' ? 'alert' : 'status'}
+      className="pf-toast-card flex items-start gap-3 p-3.5 w-[min(356px,calc(100vw-24px))] rounded-[20px] text-ink bg-white border border-ink/10 shadow-[0_12px_40px_-10px_#12255442,0_2px_8px_#12255408]"
     >
-      <div className="px-3 py-2.5 flex items-center gap-2.5">
+      <div className="relative shrink-0">
+        {item.thumbnail && (
+          <img src={item.thumbnail} width={54} height={54} alt="" className="size-[54px] rounded-xl object-cover bg-surface-low" />
+        )}
         <span
-          className={`w-6 h-6 rounded-full inline-flex items-center justify-center shrink-0 ${styles.iconWrap}`}
+          className={`grid place-items-center rounded-full ${color} ${item.thumbnail ? 'size-5 absolute -bottom-1 -right-1 ring-2 ring-white' : 'size-9'}`}
         >
-          {renderToneIcon(item.tone)}
+          <Icon size={item.thumbnail ? 13 : 19} strokeWidth={2.6} aria-hidden="true" />
         </span>
-
-        <div className="flex-1 min-w-0 flex flex-col gap-0.5">
-          <p className="font-display text-[12.5px] font-semibold tracking-[-0.01em] text-ink leading-tight text-pretty">
-            {item.title}
-          </p>
-          {item.message && (
-            <p className="text-[11.5px] text-ink-muted leading-[1.4] text-pretty break-words">
-              {item.message}
-            </p>
-          )}
-        </div>
-
+      </div>
+      <div className="flex-1 min-w-0 [overflow-wrap:anywhere]">
+        <p className="font-display text-base font-bold leading-tight">{item.title}</p>
+        {item.message && <p className="text-[13px] text-ink-muted mt-1 leading-snug">{item.message}</p>}
         {item.actionLabel && item.onAction && (
           <button
             type="button"
-            onClick={handleActionClick}
-            className={`inline-flex items-center justify-center min-h-[28px] px-2.5 rounded-full text-[11px] font-semibold whitespace-nowrap shrink-0 active:scale-[0.96] transition-[background-color,transform] duration-150 ease-[var(--ease-out)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink ${styles.actionBtn}`}
+            onClick={() => {
+              item.onAction?.();
+              toast.dismiss(toastId);
+            }}
+            className="inline-flex items-center gap-1 mt-1.5 min-h-8 font-bold text-[13px] text-primary hover:text-primary-hover hover:underline underline-offset-4"
           >
             {item.actionLabel}
+            <ArrowRight size={15} aria-hidden="true" />
           </button>
         )}
-
-        <button
-          type="button"
-          onClick={() => toast.dismiss(toastId)}
-          aria-label="Cerrar notificación"
-          className="w-7 h-7 rounded-full inline-flex items-center justify-center shrink-0 text-ink-muted/60 hover:text-ink hover:bg-surface-low active:scale-[0.94] transition-[color,background-color,transform] duration-150 ease-[var(--ease-out)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
-        >
-          <X className="w-3.5 h-3.5" aria-hidden="true" />
-        </button>
       </div>
+      <button
+        type="button"
+        onClick={() => toast.dismiss(toastId)}
+        aria-label="Cerrar notificación"
+        className="grid place-items-center size-9 -m-1.5 shrink-0 rounded-full text-ink-muted hover:bg-surface-low active:scale-95 transition-[background-color,transform]"
+      >
+        <X size={17} aria-hidden="true" />
+      </button>
     </div>
   );
 }
 
 function emitToSonner(item: AppNotification) {
   toast.custom((toastId) => <StudioToastCard toastId={toastId} item={item} />, {
+    id: item.groupKey ?? item.id,
     duration: item.durationMs,
   });
 }
@@ -214,6 +162,7 @@ export default function NotificationCenterView() {
       window.removeEventListener(PF_NOTIFY_EVENT, handleEvent);
       if (window.__PF_SONNER_EMIT__ === emitToSonner) {
         delete window.__PF_SONNER_EMIT__;
+        delete window.__PF_SONNER_DISMISS__;
       }
     };
   }, []);
@@ -222,10 +171,11 @@ export default function NotificationCenterView() {
     <Toaster
       position="top-right"
       expand={false}
-      gap={6}
+      containerAriaLabel="Notificaciones"
+      gap={10}
       visibleToasts={2}
-      offset={{ top: 72, right: 16 }}
-      mobileOffset={{ top: 68, right: 12, left: 12 }}
+      offset={{ top: 92, right: 20 }}
+      mobileOffset={{ top: 74, right: 12, left: 12 }}
       toastOptions={{
         unstyled: true,
       }}

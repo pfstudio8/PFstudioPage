@@ -34,7 +34,7 @@ export default function ScrollToTopButton({
   }, [visible]);
 
   const bottomPositionClass = aboveWhatsApp
-    ? 'bottom-[calc(max(1.25rem,env(safe-area-inset-bottom))+3.5rem)]'
+    ? 'bottom-[calc(max(1.25rem,env(safe-area-inset-bottom))+4.25rem)]'
     : 'bottom-[max(1.25rem,env(safe-area-inset-bottom))]';
 
   return (
@@ -42,6 +42,7 @@ export default function ScrollToTopButton({
       ref={buttonRef}
       type="button"
       onClick={smoothScrollToTop}
+      data-floating-control
       aria-label="Volver al inicio"
       title="Volver al inicio"
       aria-hidden={!visible}

@@ -1,25 +1,27 @@
 @import "tailwindcss";
+@import "@fontsource-variable/dm-sans";
+@import "@fontsource-variable/outfit";
 
 @theme {
-  /* Brand & Surgical Press Accent */
-  --color-primary: #C80E68;
-  --color-primary-hover: #A20A53;
+  /* Marca */
+  --color-primary: #204BF5;
+  --color-primary-hover: #1637BF;
   --color-on-primary: #FFFFFF;
-  --color-primary-container: #FCE8F1;
-  --color-on-primary-container: #690435;
+  --color-primary-container: #E6EEFF;
+  --color-on-primary-container: #132D88;
 
-  /* Gallery Studio Paper Surface System */
-  --color-surface: #FAFAFA;
+  /* Superficies */
+  --color-surface: #F8FAFE;
   --color-surface-lowest: #FFFFFF;
-  --color-surface-low: #F2F4F7;
-  --color-surface-container: #E7EBF0;
+  --color-surface-low: #EEF4FC;
+  --color-surface-container: #E3EBF8;
   --color-surface-high: #D9DFE7;
 
-  /* Press Ink & Architectural Hairline Rules */
-  --color-ink: #0E1014;
-  --color-ink-muted: #545C68;
-  --color-outline: #86909E;
-  --color-outline-variant: #DDE1E7;
+  /* Texto y bordes */
+  --color-ink: #101930;
+  --color-ink-muted: #48546B;
+  --color-outline: #73809B;
+  --color-outline-variant: #DBE2EE;
 
   /* CMYK Sublimation Spectrum (Calibrated) */
   --color-cmyk-cyan: #00A1E4;
@@ -31,23 +33,23 @@
   --color-success-container: #E6F4EA;
   --color-error: #BA1A1A;
 
-  /* Typography — Print Studio Triad (Bricolage Display · Jakarta UI · JetBrains Mono) */
-  --font-display: "Bricolage Grotesque", "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
-  --font-body: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
-  --font-mono-tech: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
-  --font-auth-headline: "Bricolage Grotesque", "Plus Jakarta Sans", system-ui, sans-serif;
-  --font-auth-body: "Plus Jakarta Sans", system-ui, sans-serif;
+  /* Typography — Local variable fonts */
+  --font-display: "Outfit Variable", "DM Sans Variable", system-ui, -apple-system, sans-serif;
+  --font-body: "DM Sans Variable", system-ui, -apple-system, sans-serif;
+  --font-mono-tech: var(--font-body);
+  --font-auth-headline: var(--font-display);
+  --font-auth-body: var(--font-body);
 
-  /* Legacy Auth Surface Aliases (Unified to Studio Paper) */
-  --color-auth-primary: #C80E68;
-  --color-auth-primary-hover: #A20A53;
-  --color-auth-tertiary: #137333;
-  --color-auth-ink: #0E1014;
-  --color-auth-ink-muted: #545C68;
-  --color-auth-outline-variant: #DDE1E7;
-  --color-auth-surface: #FAFAFA;
-  --color-auth-surface-low: #F2F4F7;
-  --color-auth-surface-container: #E7EBF0;
+  /* Acceso */
+  --color-auth-primary: var(--color-primary);
+  --color-auth-primary-hover: var(--color-primary-hover);
+  --color-auth-tertiary: var(--color-success);
+  --color-auth-ink: var(--color-ink);
+  --color-auth-ink-muted: var(--color-ink-muted);
+  --color-auth-outline-variant: var(--color-outline-variant);
+  --color-auth-surface: var(--color-surface);
+  --color-auth-surface-low: var(--color-surface-low);
+  --color-auth-surface-container: var(--color-surface-container);
   /* Motion Easing Tokens (Emil Kowalski Design Engineering) */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
@@ -55,6 +57,13 @@
 }
 
 @layer base {
+  :focus-visible {
+    outline: 3px solid var(--color-primary);
+    outline-offset: 3px;
+  }
+
+  button:enabled { cursor: pointer; }
+
   html {
     scroll-behavior: smooth;
     overflow-x: clip;
@@ -64,7 +73,7 @@
     color-scheme: light;
     caret-color: var(--color-primary);
     scrollbar-color: var(--color-outline-variant) transparent;
-    -webkit-tap-highlight-color: rgba(200, 14, 104, 0.16);
+    -webkit-tap-highlight-color: rgba(31, 76, 245, 0.16);
   }
 
   @media (pointer: fine) {
@@ -95,6 +104,7 @@
     text-wrap: balance;
   }
 
+  .font-auth-headline { font-weight: 700; }
   p {
     text-wrap: pretty;
   }
@@ -124,7 +134,8 @@
   transform-origin: left center;
   transition: transform 200ms var(--ease-out);
 }
-.pf-nav-link[aria-current="page"]::after {
+.pf-nav-link[aria-current] { color: var(--color-primary); }
+.pf-nav-link[aria-current]::after {
   transform: scaleX(1);
 }
 @media (hover: hover) and (pointer: fine) {
@@ -133,15 +144,9 @@
   }
 }
 
-/* Crisp CMYK calibration hairline */
+/* Studio color strip */
 .cmyk-bar {
-  background: linear-gradient(
-    90deg,
-    #00A1E4 0% 25%,
-    #E20074 25% 50%,
-    #F7C600 50% 75%,
-    #0E1014 75% 100%
-  );
+  background: linear-gradient(90deg, var(--color-primary) 72%, #79c9ff 72% 88%, #ffcf28 88%);
 }
 
 /* Single orchestrated hero frame reveal */
@@ -156,34 +161,10 @@
   }
 }
 
-.animate-specimen-reveal {
+.animate-specimen-reveal,
+.studio-search[open],
+.studio-gallery[open] {
   animation: specimen-reveal 520ms var(--ease-out) both;
-}
-
-/* Orchestrated Hero Mask Rise — compositor-only translateY inside clipped line box */
-.pf-mask-line {
-  display: block;
-  overflow: hidden;
-  padding-top: 0.08em;
-  padding-bottom: 0.14em;
-  margin-top: -0.08em;
-  margin-bottom: -0.14em;
-}
-
-@keyframes pf-mask-rise {
-  from {
-    opacity: 0;
-    transform: translate3d(0, 112%, 0);
-  }
-  to {
-    opacity: 1;
-    transform: translate3d(0, 0, 0);
-  }
-}
-
-.pf-mask-rise {
-  display: block;
-  animation: pf-mask-rise 620ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .pf-item-enter {
@@ -300,7 +281,7 @@
   width: 100%;
   height: 100%;
   transform-style: preserve-3d;
-  transition: transform 540ms var(--ease-out);
+  transition: transform 410ms var(--ease-out);
 }
 
 .pf-flip-inner[data-flipped="true"] {
@@ -385,9 +366,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .pf-flip-inner {
-    transition-duration: 120ms;
-  }
+
   .pf-card-lift,
   .pf-flip-scene:hover .pf-flip-inner[data-flipped="false"] .pf-card-lift,
   .group:hover .pf-zoom {
@@ -549,7 +528,6 @@
   }
 
   .animate-specimen-reveal,
-  .pf-mask-rise,
   .pf-item-enter,
   .animate-badge-pop,
   .animate-toast-enter,
@@ -570,8 +548,8 @@
    See src/shared/ui/EyeTracker.tsx. The frame holds the largest ball
    the Size knob allows, so the wall never rescales it. */
 .eyt {
-  width: 200px;
-  height: 200px;
+  width: fit-content;
+  height: fit-content;
   display: grid;
   place-items: center;
   position: relative;
@@ -590,8 +568,23 @@
 
 .eyt-eye { fill: var(--color-ink, #0e1014); }
 
-.logo-test .eyt { width: auto; height: auto; }
+.logo-test .eyt { width: auto; height: auto; transform: rotate(-9deg); }
 
-.logo-test .eyt-body { fill: var(--color-ink); }
+.logo-test .eyt-body { fill: var(--color-primary); }
 
 .logo-test .eyt-eye { fill: var(--color-surface); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    animation-delay: 0ms !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+html:has(dialog[open]) { overflow: hidden; }
+@media (max-width: 640px) {
+  input:not([type=checkbox], [type=radio], [type=range]), select, textarea { font-size: 1rem; }
+}

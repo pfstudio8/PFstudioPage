@@ -1,6 +1,8 @@
 export type NotificationTone = 'success' | 'error' | 'warning' | 'info';
 
 interface NotificationOptions {
+  thumbnail?: string;
+  groupKey?: string;
   durationMs?: number;
   actionLabel?: string;
   onAction?: () => void;
@@ -41,24 +43,17 @@ export function queueFlashNotification(input: {
   }
 }
 
-export function notify(input: {
+export function notify(input: NotificationOptions & {
   tone: NotificationTone;
   title: string;
   message?: string;
-  durationMs?: number;
-  actionLabel?: string;
-  onAction?: () => void;
 }) {
   const id = nextId++;
-  const durationMs = input.durationMs ?? (input.tone === 'error' ? 6000 : 4200);
+  const durationMs = input.durationMs ?? (input.onAction || input.tone === 'error' ? 6500 : 4200);
   const item: AppNotification = {
+    ...input,
     id,
-    tone: input.tone,
-    title: input.title,
-    message: input.message,
     durationMs,
-    actionLabel: input.actionLabel,
-    onAction: input.onAction,
   };
 
   if (typeof window !== 'undefined') {

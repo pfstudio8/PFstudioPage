@@ -1,7 +1,8 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { CheckCircle2, MessageCircle, Minus, Plus, ShoppingBag, Tag, Trash2, X } from 'lucide-react';
 import { formatARS } from '@shared/lib/format';
 import { requestConfirm } from '@shared/ui/notifications';
+import { activateDrawer } from './drawer';
 import { useCartController } from '../controller/cart.controller';
 
 const EMPTY_QUICK_CATEGORIES = [
@@ -13,19 +14,21 @@ const EMPTY_QUICK_CATEGORIES = [
 export default function CartDrawerView() {
   const { isDrawerOpen, summary, whatsappUrl, actions } = useCartController();
 
+  const closeRef = useRef<HTMLButtonElement>(null);
+
   useEffect(() => {
     if (!isDrawerOpen) return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    const trigger = document.querySelector<HTMLElement>('[data-cart-target]');
+    const restore = activateDrawer(closeRef.current, trigger);
 
     function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && !document.querySelector('dialog[open]')) {
         actions.closeCartDrawer();
       }
     }
     document.addEventListener('keydown', handleKeyDown);
     return () => {
-      document.body.style.overflow = prevOverflow;
+      restore();
       document.removeEventListener('keydown', handleKeyDown);
     };
   }, [isDrawerOpen, actions]);
@@ -61,7 +64,7 @@ export default function CartDrawerView() {
         aria-hidden={!isDrawerOpen}
         inert={!isDrawerOpen || undefined}
         className={`fixed top-0 right-0 bottom-0 z-50 w-full max-w-[420px] bg-surface-lowest border-l border-ink/[0.08] shadow-[0_24px_64px_-24px_rgba(14,16,20,0.28)] flex flex-col overscroll-contain transition-transform ease-[var(--ease-drawer)] motion-reduce:transition-none ${
-          isDrawerOpen ? 'translate-x-0 duration-300' : 'translate-x-full duration-200'
+          isDrawerOpen ? 'translate-x-0 duration-300' : 'translate-x-[calc(100%+64px)] duration-200'
         }`}
       >
         <div className="h-[2.5px] w-full cmyk-bar shrink-0" aria-hidden="true" />
@@ -69,14 +72,14 @@ export default function CartDrawerView() {
         {/* Header */}
         <header className="px-5 py-4 border-b border-ink/[0.07] flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <span className="w-8 h-8 rounded-full bg-surface-low text-ink inline-flex items-center justify-center shrink-0">
+            <span className="size-10 rounded-full bg-primary-container text-primary inline-flex items-center justify-center shrink-0">
               <ShoppingBag className="w-4 h-4" aria-hidden="true" />
             </span>
-            <h2 className="font-display text-[19px] font-bold tracking-[-0.02em] text-ink">
+            <h2 className="font-display text-[22px] font-bold tracking-[-0.02em] text-ink">
               Tu pedido
             </h2>
             {totalQty > 0 && (
-              <span className="font-mono-tech px-2.5 py-0.5 rounded-full bg-surface-low text-[11px] font-semibold text-ink-muted tabular-nums">
+              <span className="font-mono-tech px-2.5 py-0.5 rounded-full bg-surface-low text-xs font-semibold text-ink-muted tabular-nums">
                 {totalQty}&nbsp;u.
               </span>
             )}
@@ -95,6 +98,7 @@ export default function CartDrawerView() {
             <button
               type="button"
               onClick={actions.closeCartDrawer}
+              ref={closeRef}
               aria-label="Cerrar carrito"
               className="inline-flex items-center justify-center w-9 h-9 rounded-full border border-ink/[0.09] bg-surface-lowest text-ink hover:border-ink hover:bg-surface-low active:scale-[0.95] transition-[border-color,background-color,transform] duration-150 ease-[var(--ease-out)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
             >
@@ -107,7 +111,7 @@ export default function CartDrawerView() {
         {entries.length > 0 && (
           <div
             aria-live="polite"
-            className="px-5 py-3 bg-surface border-b border-ink/[0.07] flex flex-col gap-2 shrink-0"
+            className="px-5 py-3 bg-primary-container/60 border-b border-ink/[0.07] flex flex-col gap-2 shrink-0"
           >
             {nextTier ? (
               <>
@@ -145,7 +149,7 @@ export default function CartDrawerView() {
         <div className="flex-1 overflow-y-auto overscroll-contain drawer-scroll px-5 py-4 flex flex-col gap-3">
           {entries.length === 0 ? (
             <div className="my-auto py-10 text-center flex flex-col items-center gap-4">
-              <div className="w-14 h-14 rounded-full bg-surface-low flex items-center justify-center text-ink-muted">
+              <div className="size-16 rounded-full bg-primary-container flex items-center justify-center text-primary">
                 <ShoppingBag className="w-6 h-6" aria-hidden="true" />
               </div>
               <div className="flex flex-col gap-1">
@@ -192,10 +196,10 @@ export default function CartDrawerView() {
                 <div className="flex-1 min-w-0 flex flex-col gap-2">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <h3 className="font-display text-[14.5px] font-bold text-ink leading-snug truncate">
+                      <h3 className="font-display text-base font-bold text-ink leading-snug truncate">
                         {item.nombre}
                       </h3>
-                      <span className="inline-block mt-1 px-2 py-0.5 rounded-full bg-surface-lowest border border-ink/[0.08] text-[11px] font-medium text-ink-muted">
+                      <span className="inline-block mt-1 px-2 py-0.5 rounded-full bg-surface-lowest border border-ink/[0.08] text-xs font-medium text-ink-muted">
                         {item.variantLabel}
                       </span>
                     </div>
@@ -233,7 +237,7 @@ export default function CartDrawerView() {
                     </div>
 
                     <div className="text-right">
-                      <div className="font-mono-tech text-[14.5px] font-semibold text-ink tabular-nums leading-tight">
+                      <div className="font-mono-tech text-base font-semibold text-ink tabular-nums leading-tight">
                         {formatARS(item.unitPrice * item.qty)}
                       </div>
                       <div className="font-mono-tech text-[10.5px] text-ink-muted tabular-nums">
@@ -282,7 +286,7 @@ export default function CartDrawerView() {
             href={whatsappUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="w-full inline-flex items-center justify-center gap-2 min-h-[48px] px-5 rounded-full bg-primary text-on-primary font-semibold text-sm shadow-[0_10px_24px_-12px_rgba(200,14,104,0.55)] hover:bg-primary-hover active:scale-[0.97] transition-[background-color,transform] duration-150 ease-[var(--ease-out)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+            className="w-full inline-flex items-center justify-center gap-2 min-h-[48px] px-5 rounded-full bg-primary text-on-primary font-semibold text-sm shadow-[0_10px_24px_-12px_rgba(31,76,245,0.55)] hover:bg-primary-hover active:scale-[0.97] transition-[background-color,transform] duration-150 ease-[var(--ease-out)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
           >
             <MessageCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>Pedir por WhatsApp</span>

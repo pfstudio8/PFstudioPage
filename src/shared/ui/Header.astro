@@ -2,14 +2,16 @@
 import { AuthNavButtonView } from '@features/auth';
 import { CartTriggerView } from '@features/cart';
 import { SITE_CONFIG } from '@shared/config/site';
+import { Search, X, ArrowRight } from 'lucide-react';
 import EyeTracker from '@shared/ui/EyeTracker';
 
 const currentPath = Astro.url.pathname.replace(/\/+$/, '') || '/';
 
 const NAV_LINKS = [
-  { href: '/catalogo', label: 'Categorías', active: currentPath === '/catalogo' },
-  { href: '/#pasos', label: 'Proceso', active: false },
-  { href: '/#empresas', label: 'Mayorista', active: false },
+  { href: '/', label: 'Inicio', active: currentPath === '/' },
+  { href: '/catalogo', label: 'Catálogo', active: currentPath === '/catalogo' },
+  { href: '/#pasos', label: 'Cómo pedir', active: false },
+  { href: '/#empresas', label: 'Mayoristas', active: false },
   { href: '/#trabajos', label: 'Trabajos', active: false },
   { href: '/#preguntas', label: 'Preguntas', active: false },
 ];
@@ -24,10 +26,10 @@ const NAV_LINKS = [
 
 <header
   data-site-header
-  class="sticky top-0 z-30 w-full bg-surface/94 backdrop-blur-md border-b border-outline-variant transition-[box-shadow,background-color] duration-200 ease-[var(--ease-out)] data-[scrolled=true]:bg-surface-lowest/96 data-[scrolled=true]:shadow-[0_10px_30px_-20px_rgba(14,16,20,0.22)] pt-[env(safe-area-inset-top)]"
+  class="sticky top-0 z-30 w-full bg-white/95 backdrop-blur-md transition-[box-shadow,background-color] duration-200 ease-[var(--ease-out)] data-[scrolled=true]:bg-surface-lowest/96 data-[scrolled=true]:shadow-[0_10px_30px_-20px_rgba(14,16,20,0.22)] pt-[env(safe-area-inset-top)]"
 >
-  <div class="max-w-[1280px] mx-auto w-full pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] sm:pl-[max(1.5rem,env(safe-area-inset-left))] sm:pr-[max(1.5rem,env(safe-area-inset-right))] lg:pl-[max(2rem,env(safe-area-inset-left))] lg:pr-[max(2rem,env(safe-area-inset-right))] h-16 flex items-center justify-between min-[920px]:grid min-[920px]:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] gap-3 lg:gap-6">
-    <div class="min-[920px]:justify-self-start flex items-center shrink-0">
+  <div class="max-w-[1280px] mx-auto w-full pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] sm:pl-[max(1.5rem,env(safe-area-inset-left))] sm:pr-[max(1.5rem,env(safe-area-inset-right))] lg:pl-[max(2rem,env(safe-area-inset-left))] lg:pr-[max(2rem,env(safe-area-inset-right))] h-16 lg:h-20 flex items-center justify-between lg:grid lg:grid-cols-[auto_1fr_auto] gap-2 lg:gap-6">
+    <div class="lg:justify-self-start flex items-center shrink-0">
       <a
         href="/"
         translate="no"
@@ -37,32 +39,28 @@ const NAV_LINKS = [
         <span class="logo-test inline-flex items-center shrink-0">
           <EyeTracker
             client:load
-            size={28}
+            size={36}
             shape="Cube"
             eyes="Slant"
-            eyeScale={1.35}
-            follow={75}
+            eyeScale={1.55}
+            follow={38}
             bounce={35}
             within="body"
           />
         </span>
-        <span class="font-display text-[17px] min-[390px]:text-lg sm:text-[19px] font-bold tracking-[-0.03em] text-ink whitespace-nowrap">
+        <span class="font-display text-[23px] sm:text-[28px] font-extrabold tracking-[-0.045em] text-ink whitespace-nowrap">
           {SITE_CONFIG.brandName}
         </span>
       </a>
     </div>
 
-    <nav aria-label="Navegación principal" class="hidden md:flex min-[920px]:justify-self-center items-center justify-center gap-5 lg:gap-7 xl:gap-9">
+    <nav aria-label="Navegación principal" class="hidden lg:flex lg:justify-self-center items-center justify-center gap-6 xl:gap-8">
       {
         NAV_LINKS.map((link) => (
           <a
             href={link.href}
             aria-current={link.active ? 'page' : undefined}
-            class={`pf-nav-link text-[13.5px] lg:text-[14px] transition-colors whitespace-nowrap py-1.5 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ink ${
-              link.active
-                ? 'font-semibold text-ink'
-                : 'font-medium text-ink-muted hover:text-ink'
-            }`}
+            class="pf-nav-link text-[14px] xl:text-[15px] transition-colors whitespace-nowrap py-1.5 font-semibold text-ink hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ink"
           >
             {link.label}
           </a>
@@ -70,20 +68,54 @@ const NAV_LINKS = [
       }
     </nav>
 
-    <div class="min-[920px]:justify-self-end flex items-center justify-end gap-1.5 sm:gap-2 min-w-0">
+    <div class="lg:justify-self-end flex items-center justify-end gap-0 sm:gap-2 min-w-0">
+      <button type="button" data-search-open aria-label="Buscar productos" aria-haspopup="dialog"
+        class="grid place-items-center size-10 rounded-full hover:bg-surface-low hover:text-primary transition-colors">
+        <Search size={22} strokeWidth={1.9} aria-hidden="true" />
+      </button>
       <AuthNavButtonView client:load />
       <CartTriggerView client:load />
     </div>
   </div>
 
-  <!-- Calibrated CMYK Scroll Registration Hairline -->
   <div class="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] overflow-hidden" aria-hidden="true">
-    <div data-scroll-progress class="pf-scroll-progress h-full w-full cmyk-bar"></div>
+    <div data-scroll-progress class="pf-scroll-progress h-full w-full bg-primary"></div>
   </div>
 </header>
 
+<dialog aria-labelledby="search-title" data-search-dialog
+  class="studio-search mx-auto mt-[12dvh] p-6 sm:p-8 w-[min(92vw,540px)] rounded-3xl text-ink shadow-2xl backdrop:bg-ink/40 backdrop:backdrop-blur-sm">
+  <form action="/catalogo" role="search">
+    <div class="flex items-center justify-between gap-3 mb-5">
+      <h2 id="search-title" class="font-bold text-2xl tracking-tight">Buscar en el catálogo</h2>
+      <button type="button" aria-label="Cerrar búsqueda" class="grid place-items-center size-10 rounded-full bg-surface-low hover:bg-surface-container">
+        <X size={20} aria-hidden="true" />
+      </button>
+    </div>
+    <div class="flex gap-2">
+      <input type="search" name="q" aria-label="Buscar producto" placeholder="Taza, remera, botella…" maxlength="100"
+        class="min-w-0 flex-1 rounded-full border border-outline-variant bg-surface px-5 focus:border-primary" />
+      <button type="submit" aria-label="Buscar" class="grid place-items-center size-12 bg-primary text-white rounded-full hover:bg-primary-hover">
+        <ArrowRight size={21} aria-hidden="true" />
+      </button>
+    </div>
+  </form>
+</dialog>
+
 <script>
   import { smoothScrollToTop } from '@shared/lib/scrollToTop';
+
+  const search = document.querySelector<HTMLDialogElement>('[data-search-dialog]')!;
+  document.querySelector('[data-search-open]')?.addEventListener('click', () => {
+    search.showModal();
+    search.querySelector('input')?.focus();
+  });
+  search.querySelector('button[type="button"]')?.addEventListener('click', () => search.close());
+  search.addEventListener('click', (event) => {
+    if (event.target !== search) return;
+    const { left, right, top, bottom } = search.getBoundingClientRect();
+    if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) search.close();
+  });
 
   const brandLinks = document.querySelectorAll<HTMLAnchorElement>('[data-scroll-top-home]');
   brandLinks.forEach((link) => {
@@ -112,11 +144,26 @@ const NAV_LINKS = [
 
   const headerEl = document.querySelector<HTMLElement>('[data-site-header]');
   const progressEl = document.querySelector<HTMLElement>('[data-scroll-progress]');
+  const sections = Array.from(document.querySelectorAll<HTMLAnchorElement>('.pf-nav-link[href*="#"]'))
+    .map((link) => ({ link, section: document.getElementById(link.hash.slice(1)) }));
+  const home = document.querySelector<HTMLAnchorElement>('.pf-nav-link[href="/"][aria-current]');
+  let activeLink = home;
   let rafId = 0;
 
   function syncScrollChrome() {
     rafId = 0;
     const scrollY = window.scrollY;
+    if (home) {
+      let current = home;
+      for (const { link, section } of sections) {
+        if (section && section.getBoundingClientRect().top <= 110) current = link;
+      }
+      if (current !== activeLink) {
+        activeLink?.removeAttribute('aria-current');
+        current.setAttribute('aria-current', current === home ? 'page' : 'location');
+        activeLink = current;
+      }
+    }
     if (headerEl) {
       headerEl.dataset.scrolled = scrollY > 12 ? 'true' : 'false';
     }

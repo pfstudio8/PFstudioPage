@@ -30,7 +30,9 @@ function ProductCard({
   onAdd,
 }: ProductCardProps) {
   const mainImage = product.imagenes?.[0] ?? product.imagen;
-  const hoverImage = product.imagenes?.[1];
+
+  const detailButton = useRef<HTMLButtonElement>(null);
+  const backButton = useRef<HTMLButtonElement>(null);
   const [flipped, setFlipped] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const imgRef = useRef<HTMLImageElement | null>(null);
@@ -65,11 +67,15 @@ function ProductCard({
 
   useEffect(() => {
     if (!flipped) return;
+    backButton.current?.focus({ preventScroll: true });
     function onKeyDown(e: KeyboardEvent) {
       if (e.key === 'Escape') setFlipped(false);
     }
     document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      detailButton.current?.focus({ preventScroll: true });
+    };
   }, [flipped]);
 
   return (
@@ -113,21 +119,6 @@ function ProductCard({
               <div className="pf-skeleton absolute inset-0 pointer-events-none" aria-hidden="true" />
             )}
 
-            {/* Hover preview: reveal 2nd photo on desktop */}
-            {hoverImage && (
-              <img
-                src={hoverImage}
-                width={1200}
-                height={896}
-                alt=""
-                aria-hidden="true"
-                loading="lazy"
-                decoding="async"
-                draggable={false}
-                className="pf-zoom absolute inset-0 w-full h-full object-cover pointer-events-none opacity-0 [@media(hover:hover)_and_(pointer:fine)]:group-hover:opacity-100"
-              />
-            )}
-
             {/* Badges: discount first (strongest signal), then merch badge */}
             <div className="absolute top-2.5 left-2.5 flex flex-col items-start gap-1.5">
             {discountPct > 0 && (
@@ -136,9 +127,9 @@ function ProductCard({
               </span>
             )}
             {product.badge && (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-ink/88 text-on-primary text-[10.5px] font-semibold tracking-[-0.01em] backdrop-blur-xs">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-ink/88 text-on-primary text-xs font-semibold tracking-[-0.01em] backdrop-blur-xs">
                 <span
-                  className="w-1.5 h-1.5 rounded-full bg-cmyk-magenta shrink-0"
+                  className="w-1.5 h-1.5 rounded-full bg-yellow-300 shrink-0"
                   aria-hidden="true"
                 />
                 <span>{product.badge}</span>
@@ -154,8 +145,9 @@ function ProductCard({
                 e.stopPropagation();
                 setFlipped(true);
               }}
+              ref={detailButton}
               aria-label={`Ver descripción y ficha técnica de ${product.nombre}`}
-              className="absolute top-2.5 right-2.5 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-surface-lowest/92 hover:bg-surface-lowest border border-outline-variant/80 text-ink text-[10.5px] font-semibold shadow-xs backdrop-blur-xs active:scale-[0.96] transition-[background-color,border-color,transform] duration-150 ease-[var(--ease-out)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+              className="absolute top-2.5 right-2.5 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-surface-lowest/92 hover:bg-surface-lowest border border-outline-variant/80 text-ink text-xs font-semibold shadow-xs backdrop-blur-xs active:scale-[0.96] transition-[background-color,border-color,transform] duration-150 ease-[var(--ease-out)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
             >
               <Info className="w-3 h-3 text-primary shrink-0" aria-hidden="true" />
               <span>Detalle</span>
@@ -166,10 +158,10 @@ function ProductCard({
           <div className="p-5 flex flex-col gap-3.5 flex-1">
             {/* Product Title & Spec (what it is comes first) */}
             <div className="min-w-0 flex flex-col gap-0.5">
-              <h3 className="font-display text-[17.5px] font-bold tracking-[-0.02em] text-ink leading-snug text-balance group-hover:text-primary transition-colors">
+              <h3 className="font-display text-[20px] font-bold tracking-[-0.02em] text-ink leading-snug text-balance group-hover:text-primary transition-colors">
                 {product.nombre}
               </h3>
-              <p className="text-[12px] font-medium text-ink-muted truncate">
+              <p className="text-[14px] font-medium text-ink-muted">
                 {product.spec}
               </p>
             </div>
@@ -194,9 +186,9 @@ function ProductCard({
                     );
                   })}
                 </div>
-                <span className="text-[11.5px] font-semibold text-ink tabular-nums">{rating.toFixed(1)}</span>
+                <span className="text-[12.5px] font-semibold text-ink tabular-nums">{rating.toFixed(1)}</span>
                 {product.reviews !== undefined && (
-                  <span className="text-[11.5px] text-ink-muted tabular-nums">
+                  <span className="text-[12.5px] text-ink-muted tabular-nums">
                     ({product.reviews} {product.reviews === 1 ? 'opinión' : 'opiniones'})
                   </span>
                 )}
@@ -221,11 +213,11 @@ function ProductCard({
                 )}
               </div>
               {isOutOfStock ? (
-                <span className="px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 ring-1 ring-rose-200/80 text-[10.5px] font-semibold">
+                <span className="px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 ring-1 ring-rose-200/80 text-xs font-semibold">
                   Sin stock
                 </span>
               ) : isLowStock ? (
-                <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 ring-1 ring-amber-200/80 text-[10.5px] font-semibold tabular-nums">
+                <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 ring-1 ring-amber-200/80 text-xs font-semibold tabular-nums">
                   Últimas {stock}&nbsp;u.
                 </span>
               ) : null}
@@ -255,9 +247,9 @@ function ProductCard({
                     tabIndex={flipped ? -1 : 0}
                     aria-pressed={selected}
                     onClick={() => onSelectVariant(product.id, variant.id)}
-                    className={`inline-flex items-center gap-1 min-h-[28px] px-2.5 py-0.5 rounded-full text-[11.5px] font-medium border active:scale-[0.97] transition-[background-color,border-color,color,transform] duration-150 ease-[var(--ease-out)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink ${
+                    className={`inline-flex items-center gap-1 min-h-[34px] px-2.5 py-0.5 rounded-full text-[12.5px] font-medium border active:scale-[0.97] transition-[background-color,border-color,color,transform] duration-150 ease-[var(--ease-out)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink ${
                       selected
-                        ? 'bg-ink text-on-primary border-ink'
+                        ? 'bg-primary-container text-on-primary-container border-primary'
                         : 'bg-surface text-ink-muted border-outline-variant hover:border-ink hover:text-ink'
                     } ${variantEmpty ? 'opacity-55 line-through' : ''}`}
                   >
@@ -265,7 +257,7 @@ function ProductCard({
                     {variant.extraPrice > 0 && (
                       <span
                         className={`font-mono-tech text-[10px] tabular-nums ${
-                          selected ? 'text-white/75' : 'text-outline'
+                          selected ? 'text-primary-hover' : 'text-ink-muted'
                         }`}
                       >
                         +{formatARS(variant.extraPrice)}
@@ -284,24 +276,24 @@ function ProductCard({
                 tabIndex={flipped ? -1 : 0}
                 onClick={handleAdd}
                 aria-live="polite"
-                className={`w-full inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 rounded-full font-semibold text-[13.5px] transition-[background-color,transform,box-shadow] duration-150 ease-[var(--ease-out)] cursor-pointer active:scale-[0.97] disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink ${
+                className={`w-full inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 rounded-full font-semibold text-[14.5px] transition-[background-color,transform,box-shadow] duration-150 ease-[var(--ease-out)] cursor-pointer active:scale-[0.97] disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink ${
                   isOutOfStock
                     ? 'bg-surface-container text-ink-muted'
                     : isJustAdded
                       ? 'bg-success text-on-primary shadow-[0_6px_14px_-6px_rgba(19,115,51,0.45)]'
-                      : 'bg-primary text-on-primary hover:bg-primary-hover shadow-[0_6px_14px_-6px_rgba(200,14,104,0.45)]'
+                      : 'bg-primary text-on-primary hover:bg-primary-hover shadow-[0_6px_14px_-6px_rgba(31,76,245,0.45)]'
                 }`}
               >
                 {isOutOfStock ? (
                   <span>Sin stock disponible</span>
                 ) : isJustAdded ? (
                   <>
-                    <Check className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <Check className="size-4 shrink-0" aria-hidden="true" />
                     <span>Agregado</span>
                   </>
                 ) : (
                   <>
-                    <ShoppingBag className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <ShoppingBag className="size-4 shrink-0" aria-hidden="true" />
                     <span>Agregar al carrito</span>
                   </>
                 )}
@@ -325,7 +317,7 @@ function ProductCard({
             {/* Back Header */}
             <div className="flex items-start justify-between gap-2 pb-3 border-b border-outline-variant">
               <div className="min-w-0">
-                <span className="font-mono-tech text-[10.5px] font-semibold tracking-[0.04em] uppercase text-primary">
+                <span className="font-mono-tech text-xs font-semibold tracking-[0.04em] uppercase text-primary">
                   Ficha técnica
                 </span>
                 <h3 className="font-display text-[19px] font-bold tracking-[-0.02em] text-ink leading-snug mt-0.5">
@@ -339,8 +331,9 @@ function ProductCard({
                   e.stopPropagation();
                   setFlipped(false);
                 }}
+                ref={backButton}
                 aria-label={`Volver al frente de ${product.nombre}`}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-outline-variant bg-surface text-ink text-[11.5px] font-semibold hover:border-ink active:scale-[0.96] transition-[border-color,transform] duration-150 ease-[var(--ease-out)] shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-outline-variant bg-surface text-ink text-[12.5px] font-semibold hover:border-ink active:scale-[0.96] transition-[border-color,transform] duration-150 ease-[var(--ease-out)] shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
               >
                 <RotateCcw className="w-3 h-3 shrink-0" aria-hidden="true" />
                 <span>Volver</span>
@@ -348,7 +341,7 @@ function ProductCard({
             </div>
 
             {/* Description */}
-            <p className="text-[13.5px] text-ink/85 leading-[1.6] text-pretty">
+            <p className="text-[14.5px] text-ink/85 leading-[1.6] text-pretty">
               {product.detalle}
             </p>
 
@@ -408,12 +401,12 @@ function ProductCard({
                   <span>Sin stock</span>
                 ) : isJustAdded ? (
                   <>
-                    <Check className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <Check className="size-4 shrink-0" aria-hidden="true" />
                     <span>Agregado</span>
                   </>
                 ) : (
                   <>
-                    <ShoppingBag className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <ShoppingBag className="size-4 shrink-0" aria-hidden="true" />
                     <span>Agregar</span>
                   </>
                 )}

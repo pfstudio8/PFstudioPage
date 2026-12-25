@@ -1,119 +1,216 @@
 ---
-import { SITE_CONFIG } from '@shared/config/site';
-import { HERO_CONTENT } from '../model/hero.model';
+import { ArrowRight, Layers, Plus, Sparkles } from 'lucide-react';
+import { HERO_PRODUCTS } from '../model/hero.model';
 ---
 
-<section class="relative bg-surface-lowest border-b border-outline-variant">
-  <div class="max-w-[1280px] mx-auto px-5 sm:px-6 lg:px-8 py-10 sm:py-16 lg:py-22">
-    <!-- Spacious Print-Studio Split Hero -->
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-9 sm:gap-12 lg:gap-14 items-center">
-      <!-- Left Editorial Voice (5 cols) -->
-      <div class="lg:col-span-5 flex flex-col gap-6 sm:gap-7">
-        <div class="flex flex-col gap-4">
-          <h1 class="font-display text-[clamp(2.25rem,4.7vw,3.9rem)] leading-[1.01] font-extrabold tracking-[-0.035em] text-ink">
-            {
-              HERO_CONTENT.headlineLines.map((line, idx) => (
-                <>
-                  <span class="pf-mask-line">
-                    <span
-                      class="pf-mask-rise"
-                      style={idx > 0 ? `animation-delay: ${idx * 75}ms` : undefined}
-                    >
-                      {line}
-                    </span>
-                  </span>
-                  {idx < HERO_CONTENT.headlineLines.length - 1 ? ' ' : ''}
-                </>
-              ))
-            }
-          </h1>
-
-          <p class="text-[15.5px] sm:text-[17px] text-ink-muted max-w-[44ch] leading-[1.65] text-pretty">
-            {HERO_CONTENT.subcopy}
-          </p>
-        </div>
-
-        <div class="flex flex-col min-[420px]:flex-row flex-wrap items-stretch min-[420px]:items-center gap-3 sm:gap-3.5 pt-1">
-          <a
-            href={HERO_CONTENT.primaryCta.href}
-            class="group inline-flex items-center justify-center gap-2 min-h-[48px] px-7 rounded-full bg-ink text-on-primary font-semibold text-sm shadow-[0_12px_26px_-12px_rgba(14,16,20,0.45)] hover:bg-primary active:scale-[0.97] transition-[background-color,transform,box-shadow] duration-150 ease-[var(--ease-out)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
-          >
-            <span>{HERO_CONTENT.primaryCta.label}</span>
-            <svg
-              width="15"
-              height="15"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2.2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-              class="shrink-0 transition-transform duration-180 ease-[var(--ease-out)] [@media(hover:hover)_and_(pointer:fine)]:group-hover:translate-x-0.5"
-            >
-              <path d="M5 12h14"></path>
-              <path d="m12 5 7 7-7 7"></path>
-            </svg>
-          </a>
-
-          <a
-            href={HERO_CONTENT.secondaryCta.href}
-            class="inline-flex items-center justify-center min-h-[48px] px-5 rounded-full border border-outline-variant bg-surface-lowest font-semibold text-sm text-ink hover:border-ink hover:bg-surface-low/60 active:scale-[0.97] transition-[border-color,background-color,color,transform] duration-150 ease-[var(--ease-out)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
-          >
-            {HERO_CONTENT.secondaryCta.label}
-          </a>
-        </div>
-
-        <!-- Brand Guarantee -->
-        <div class="pt-6 mt-1 border-t border-outline-variant/85 max-w-[44ch]">
-          <p class="font-medium text-[15px] sm:text-[16px] text-ink-muted leading-[1.65] text-pretty">
-            “Colores calibrados, tinta integrada al material y aprobación digital antes de cada prensa.”
-          </p>
-        </div>
+<section class="studio-hero" aria-labelledby="hero-title">
+  <div class="hero-inner">
+    <div class="hero-copy">
+      <p class="hero-kicker">
+        <Sparkles size={19} strokeWidth={2.3} aria-hidden="true" />
+        Sublimación personalizada
+      </p>
+      <h1 id="hero-title">
+        <span class="relative inline-block">
+          Tu diseño,
+          <svg viewBox="0 0 60 55" class="rays" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" aria-hidden="true">
+            <path d="M5 26 12 5M22 34 43 13M32 49 56 42" />
+          </svg>
+        </span>
+        <br />
+        <span class="text-primary">a todo <span class="relative">color.<svg class="swash" viewBox="0 0 254 22" fill="none" aria-hidden="true">
+          <path d="M6 17C65 2 184 2 247 13" stroke="#ffca17" stroke-width="10" stroke-linecap="round" pathLength="1" />
+        </svg></span></span>
+      </h1>
+      <p class="hero-description">
+        Estampamos tu foto, logo o ilustración en tazas, remeras, botellas y más. Pedí desde una unidad o comprá por mayor.
+      </p>
+      <div class="hero-links">
+        <a href="/catalogo" class="shop-link">Ver catálogo <ArrowRight size={19} aria-hidden="true" /></a>
+        <a href="#empresas" class="bulk-link"><Layers size={18} aria-hidden="true" /> Cotizar por mayor</a>
       </div>
-
-      <!-- Right Studio Specimen Showcase (7 cols) -->
-      <figure class="lg:col-span-7 animate-specimen-reveal">
-        <div class="overflow-hidden rounded-2xl border border-ink/[0.08] bg-surface-lowest shadow-[0_24px_60px_-28px_rgba(14,16,20,0.22)]">
-          <div class="relative bg-surface-low overflow-hidden">
-            <img
-              src={HERO_CONTENT.showcaseImage.src}
-              width={HERO_CONTENT.showcaseImage.width}
-              height={HERO_CONTENT.showcaseImage.height}
-              alt={HERO_CONTENT.showcaseImage.alt}
-              class="w-full aspect-[4/3] lg:aspect-[16/11] max-h-[520px] object-cover object-center block"
-              fetchpriority="high"
-              decoding="async"
-            />
-          </div>
-
-          <!-- Calibrated CMYK Seam -->
-          <div class="h-[3px] w-full cmyk-bar" aria-hidden="true"></div>
-
-          <!-- Docked 3-Cell Workshop Proof Strip -->
-          <figcaption class="grid grid-cols-3 divide-x divide-outline-variant/80 bg-surface">
-            <div class="px-3.5 py-4 sm:px-6 sm:py-4.5 flex flex-col gap-0.5">
-              <span class="text-[11px] sm:text-xs font-medium text-ink-muted">Producción</span>
-              <span class="font-mono-tech text-xs sm:text-sm font-semibold text-ink tabular-nums">
-                {SITE_CONFIG.productionTime}
-              </span>
-            </div>
-            <div class="px-3.5 py-4 sm:px-6 sm:py-4.5 flex flex-col gap-0.5">
-              <span class="text-[11px] sm:text-xs font-medium text-ink-muted">Pedido mínimo</span>
-              <span class="font-mono-tech text-xs sm:text-sm font-semibold text-ink tabular-nums">
-                Desde 1&nbsp;u.
-              </span>
-            </div>
-            <div class="px-3.5 py-4 sm:px-6 sm:py-4.5 flex flex-col gap-0.5">
-              <span class="text-[11px] sm:text-xs font-medium text-ink-muted">Muestra digital</span>
-              <span class="font-mono-tech text-xs sm:text-sm font-semibold text-success">
-                Sin cargo
-              </span>
-            </div>
-          </figcaption>
-        </div>
-      </figure>
     </div>
+    <figure class="hero-art">
+      <img
+        src="/images/buena-vibra-1536.webp"
+        srcset="/images/buena-vibra-828.webp 828w, /images/buena-vibra-1536.webp 1536w"
+        sizes="(max-width: 759px) 100vw, (max-width: 1500px) 55vw, 825px"
+        width="1536" height="1024" fetchpriority="high"
+        alt="Taza con flores azules, botella amarilla y bolsa de tela con una estampa de Buena Vibra"
+      />
+      <svg class="doodle" viewBox="0 0 136 110" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round">
+        <path pathLength="1" d="M5 20C25 69 92 56 83 25C76 1 36 26 55 60C69 85 102 89 129 82M111 69L130 82L116 99"/>
+      </svg>
+      {HERO_PRODUCTS.map(({ x, y, label, query }) => (
+        <a href={`/catalogo?q=${query}`} style={`left:${x}%; top:${y}%`}
+          class="product-spot" aria-label={`Ver ${label.toLowerCase()} en el catálogo`}>
+          <Plus size={19} strokeWidth={2.4} aria-hidden="true" />
+          <span>{label}</span>
+        </a>
+      ))}
+    </figure>
   </div>
 </section>
 
+<style>
+  .studio-hero {
+    overflow: clip;
+    background: linear-gradient(104deg, #eff8ff, #d7efff 39%, #b3dcf7 71%, #acd6f4);
+  }
+  .hero-inner {
+    width: min(100%, 1280px);
+    padding-inline: clamp(1.5rem, 4vw, 2rem);
+    margin: auto;
+    position: relative;
+    display: flex;
+    align-items: center;
+    min-height: clamp(465px, 42.5vw, 636px);
+  }
+  .hero-copy { position: relative; z-index: 1; padding-block: 3.5rem; }
+  .hero-kicker {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    font-weight: 700;
+    font-size: clamp(.87rem, 1.15vw, 1.05rem);
+    color: var(--color-primary-hover);
+    margin-bottom: 1.25rem;
+  }
+  h1 {
+    font-weight: 760;
+    font-size: clamp(3rem, 6.45vw, 5.85rem);
+    line-height: 1;
+    letter-spacing: -.032em;
+    white-space: nowrap;
+    margin-left: -.035em;
+  }
+  .rays { position: absolute; top: -.13em; right: -.57em; width: .56em; color: var(--color-primary); }
+  .swash { position: absolute; width: 100%; left: -.01em; bottom: -.01em; }
+  .hero-description {
+    color: #334261;
+    font-size: clamp(1rem, 1.36vw, 1.22rem);
+    line-height: 1.55;
+    letter-spacing: -.014em;
+    max-width: min(39vw, 29rem);
+    margin-top: clamp(1.6rem, 2.35vw, 2.25rem);
+  }
+  .hero-links { display: flex; gap: .85rem; margin-top: clamp(1.5rem, 2.4vw, 2.25rem); }
+  .hero-links a {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: .65rem;
+    white-space: nowrap;
+    min-height: clamp(48px, 4vw, 56px);
+    padding-inline: clamp(1.15rem, 2vw, 2rem);
+    font-size: clamp(.875rem, 1.15vw, 1.025rem);
+    font-weight: 700;
+    border-radius: 99px;
+    transition: background-color .2s, transform .2s var(--ease-out), box-shadow .2s;
+  }
+  .shop-link { background: var(--color-primary); color: white; box-shadow: 0 6px 16px -7px #204bf58a; }
+  .bulk-link { border: 1.4px solid #5c6b85; }
+  .shop-link :global(svg) { transition: transform .25s var(--ease-out); }
+  .hero-links a:active { transform: scale(.96); }
+  .hero-art {
+    position: absolute;
+    width: min(55vw, 825px);
+    right: clamp(-110px, calc((1280px - 100vw) / 2), 0px);
+    aspect-ratio: 1.5;
+    top: 51%;
+    translate: 0 -50%;
+  }
+  .hero-art img {
+    width: 100%;
+    /* Blend the studio backdrop while keeping the handle clear at the top edge. */
+    --edges: linear-gradient(90deg, transparent, black 9%);
+    mask-image: var(--edges), radial-gradient(ellipse 15% 12% at 65% 9%, black 76%, transparent),
+      linear-gradient(transparent, black 9%, black 96%, transparent);
+    mask-composite: intersect, add;
+  }
+  .doodle {
+    position: absolute;
+    width: 16%;
+    left: -1%;
+    top: 32%;
+    transform: rotate(25deg);
+    color: var(--color-primary);
+  }
+  .product-spot {
+    display: grid;
+    place-items: center;
+    position: absolute;
+    translate: -50% -50%;
+    background: white;
+    border-radius: 50%;
+    width: clamp(33px, 2.9vw, 42px);
+    aspect-ratio: 1;
+    color: var(--color-ink);
+    box-shadow: 0 0 0 6px #ffffff56, 0 3px 14px #15255038;
+    transition: background .2s, color .2s;
+  }
+  .product-spot::after { content: ''; position: absolute; inset: -6px; border-radius: inherit; }
+  .product-spot span {
+    position: absolute;
+    bottom: calc(100% + 12px);
+    opacity: 0;
+    pointer-events: none;
+    white-space: nowrap;
+    font-size: .86rem;
+    font-weight: 650;
+    color: white;
+    background: var(--color-ink);
+    border-radius: .8rem;
+    padding: .48rem .88rem;
+    transform: translateY(5px);
+    transition: opacity .16s, transform .2s var(--ease-out);
+  }
+  .product-spot:is(:focus-visible, :hover) { background: var(--color-primary); color: white; }
+  .product-spot:is(:focus-visible, :hover) span { opacity: 1; transform: translateY(0); }
+  @media (hover:hover) and (pointer:fine) {
+    .shop-link:hover { background: var(--color-primary-hover); box-shadow: 0 9px 21px -7px #204bf580; }
+    .shop-link:hover :global(svg) { transform: translateX(4px); }
+    .bulk-link:hover { background: white; }
+  }
+  @media (min-width:1501px) {
+    .hero-art img { --edges: linear-gradient(90deg, transparent, black 9% 90%, transparent); }
+  }
+  @media (max-width: 1023px) {
+    .hero-art { width: 54vw; }
+    .hero-links { gap: .55rem; }
+    .hero-links a { padding-inline: .95rem; gap: .4rem; }
+    .hero-description { max-width: 42vw; }
+    .doodle { display: none; }
+  }
+  @media (max-width: 759px) {
+    .studio-hero { background: linear-gradient(#eff8ff, #d5eeff 48%, #b4ddf7 65%, #b2dbf7); }
+    .hero-inner { flex-direction: column; padding-inline: 0; }
+    .hero-copy { text-align: center; padding: 2.5rem 1rem 1.7rem; }
+    .hero-kicker, .hero-links { justify-content: center; }
+    .hero-kicker { margin-bottom: 1rem; }
+    h1 { font-size: min(14.5vw, 4.7rem); }
+    .hero-description { max-width: 25rem; margin: 1.3rem auto 0; padding: 0 .3rem; line-height: 1.42; }
+    .hero-links { margin-top: 1.25rem; }
+    .hero-art { width: min(100%, 540px); position: relative; translate: none; margin-bottom: .75rem; }
+    .hero-art img { --edges: linear-gradient(black, black); }
+    .doodle { display: block; width: 20%; top: 20%; left: 3%; transform: rotate(45deg); }
+  }
+  @media (min-width: 541px) and (max-width:759px) {
+    .hero-art img { --edges: linear-gradient(90deg, transparent, black 9% 90%, transparent); }
+  }
+  @media (max-width: 369px) {
+    .hero-links a { font-size: .8rem; padding-inline: .85rem; }
+    .bulk-link :global(svg) { display: none; }
+  }
+  @media (prefers-reduced-motion:no-preference) {
+    .hero-copy > :where(*) { animation: arrive .55s var(--ease-out) backwards; }
+    .hero-copy h1 { animation-delay: 50ms; }
+    .hero-description { animation-delay: 100ms; }
+    .hero-links { animation-delay: 140ms; }
+    .hero-art { animation: arrive .7s var(--ease-out) backwards; }
+    .swash path, .doodle path { stroke-dasharray: 1; animation: draw .55s .38s var(--ease-out) backwards; }
+    .product-spot { animation: arrive .42s .55s var(--ease-out) backwards; }
+  }
+  @keyframes arrive { from { opacity: 0; transform: translateY(14px); } }
+  @keyframes draw { from { stroke-dashoffset: 1; } }
+</style>

@@ -6,7 +6,7 @@ import { buildDirectWhatsAppUrl } from '@shared/lib/whatsapp';
 import AnimatedNumber from '@shared/ui/AnimatedNumber';
 import { useWholesaleController } from '../controller/useWholesaleController';
 
-const TIER_ACCENTS = ['bg-cmyk-cyan', 'bg-cmyk-magenta', 'bg-cmyk-yellow'] as const;
+const TIER_ACCENTS = ['bg-sky-400', 'bg-primary', 'bg-yellow-400'] as const;
 
 const WORKSHOP_TERMS = [
   {
@@ -107,7 +107,7 @@ export default function WholesaleCalculatorView() {
                         item.isKit ? 'min-[540px]:col-span-2' : ''
                       } ${
                         isSelected
-                          ? 'bg-surface-lowest border-ink ring-1 ring-ink shadow-[0_12px_28px_-16px_rgba(14,16,20,0.28)]'
+                          ? 'bg-surface-lowest border-primary ring-1 ring-ink shadow-[0_12px_28px_-16px_rgba(14,16,20,0.28)]'
                           : 'bg-surface-lowest/65 border-outline-variant/85 hover:bg-surface-lowest hover:border-outline'
                       }`}
                     >
@@ -128,7 +128,7 @@ export default function WholesaleCalculatorView() {
                         {isSelected && (
                           <span
                             aria-hidden="true"
-                            className="absolute bottom-0.5 right-0.5 w-4 h-4 rounded-full bg-ink text-on-primary inline-flex items-center justify-center shadow-xs"
+                            className="absolute bottom-0.5 right-0.5 w-4 h-4 rounded-full bg-primary text-on-primary inline-flex items-center justify-center shadow-xs"
                           >
                             <Check className="w-2.5 h-2.5 stroke-[3]" />
                           </span>
@@ -268,7 +268,7 @@ export default function WholesaleCalculatorView() {
                   aria-valuetext={`${qty} unidades`}
                   onChange={(e) => commitQty(Number(e.target.value))}
                   style={{
-                    background: `linear-gradient(to right, var(--color-ink) 0%, var(--color-ink) ${sliderPct}%, var(--color-surface-high) ${sliderPct}%, var(--color-surface-high) 100%)`,
+                    background: `linear-gradient(to right, var(--color-primary) 0%, var(--color-primary) ${sliderPct}%, var(--color-surface-high) ${sliderPct}%, var(--color-surface-high) 100%)`,
                   }}
                   className="pf-range w-full focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ink"
                 />
@@ -458,7 +458,7 @@ export default function WholesaleCalculatorView() {
                   href={whatsappUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="w-full inline-flex items-center justify-center gap-2 min-h-[48px] px-5 rounded-full bg-ink text-on-primary font-semibold text-sm text-center hover:bg-primary active:scale-[0.97] shadow-[0_12px_26px_-12px_rgba(14,16,20,0.45)] transition-[background-color,transform] duration-150 ease-[var(--ease-out)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+                  className="w-full inline-flex items-center justify-center gap-2 min-h-[48px] px-5 rounded-full bg-primary text-on-primary font-semibold text-sm text-center hover:bg-primary-hover active:scale-[0.97] shadow-[0_12px_26px_-12px_rgba(14,16,20,0.45)] transition-[background-color,transform] duration-150 ease-[var(--ease-out)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
                 >
                   <MessageCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
                   <span>Coordinar pedido por WhatsApp</span>

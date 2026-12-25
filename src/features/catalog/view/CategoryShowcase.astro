@@ -1,242 +1,117 @@
 ---
-interface MaterialCategoryItem {
-  title: string;
-  subtitle: string;
-  filterCode: string;
-  image: string;
-  alt: string;
-  accentBar: string;
-  hoverBorder: string;
-}
+import { ArrowLeft, ArrowRight, ArrowUpRight } from 'lucide-react';
 
-const MATERIAL_CATEGORIES: MaterialCategoryItem[] = [
-  {
-    title: 'Polímero',
-    subtitle: 'Mates y mouse pads',
-    filterCode: 'polimero',
-    image: '/images/product-mousepad.jpg',
-    alt: 'Piezas en polímero y mouse pad sublimado a todo color',
-    accentBar: 'bg-cmyk-cyan',
-    hoverBorder: 'hover:border-cmyk-cyan/50',
-  },
-  {
-    title: 'Vinilo',
-    subtitle: 'Stickers y calcos HD',
-    filterCode: 'vinilo',
-    image: '/images/auth-studio.jpg',
-    alt: 'Gráficas y muestras impresas en vinilo CMYK',
-    accentBar: 'bg-cmyk-magenta',
-    hoverBorder: 'hover:border-cmyk-magenta/50',
-  },
-  {
-    title: 'Vasos & Tazas',
-    subtitle: 'Cerámica y chopps',
-    filterCode: 'vasos-tazas',
-    image: '/images/product-taza.jpg',
-    alt: 'Taza de cerámica AAA sublimada con diseño geométrico',
-    accentBar: 'bg-cmyk-yellow',
-    hoverBorder: 'hover:border-cmyk-yellow/70',
-  },
-  {
-    title: 'Textil',
-    subtitle: 'Remeras y buzos',
-    filterCode: 'textil',
-    image: '/images/product-remera.jpg',
-    alt: 'Remera sublimada con estampa de alta definición',
-    accentBar: 'bg-cmyk-magenta',
-    hoverBorder: 'hover:border-cmyk-magenta/50',
-  },
-  {
-    title: 'Aluminio',
-    subtitle: 'Botellas térmicas',
-    filterCode: 'aluminio',
-    image: '/images/product-botella.jpg',
-    alt: 'Botella térmica blanca mate personalizada',
-    accentBar: 'bg-cmyk-cyan',
-    hoverBorder: 'hover:border-cmyk-cyan/50',
-  },
-  {
-    title: 'Cartón',
-    subtitle: 'Cajas y packaging',
-    filterCode: 'carton',
-    image: '/images/gallery-corporate.jpg',
-    alt: 'Caja kraft personalizada con kit de marca',
-    accentBar: 'bg-cmyk-yellow',
-    hoverBorder: 'hover:border-cmyk-yellow/70',
-  },
-  {
-    title: 'Friselina',
-    subtitle: 'Bolsas ecológicas',
-    filterCode: 'friselina',
-    image: '/images/product-totebag.jpg',
-    alt: 'Bolsa reutilizable estampada a todo color',
-    accentBar: 'bg-cmyk-cyan',
-    hoverBorder: 'hover:border-cmyk-cyan/50',
-  },
-];
-
-const MOSAIC_PREVIEWS = [
-  '/images/product-taza.jpg',
-  '/images/product-remera.jpg',
-  '/images/product-botella.jpg',
-  '/images/product-totebag.jpg',
+const categories = [
+  { name: 'Vasos y tazas', code: 'vasos-tazas', image: 'product-taza', color: '#ffe9a5' },
+  { name: 'Textil', code: 'textil', image: 'product-remera', color: '#d7d7ff' },
+  { name: 'Aluminio', code: 'aluminio', image: 'product-botella', color: '#bfe8fc' },
+  { name: 'Polímero', code: 'polimero', image: 'product-mousepad', color: '#ffcedd' },
+  { name: 'Vinilo', code: 'vinilo', image: 'auth-studio', color: '#e1f2ff' },
+  { name: 'Cartón', code: 'carton', image: 'gallery-corporate', color: '#f4e2cd' },
+  { name: 'Friselina', code: 'friselina', image: 'product-totebag', color: '#b9efd8' },
 ];
 ---
 
-<section
-  aria-label="Explorar por categoría de material"
-  class="relative bg-surface-low border-b border-outline-variant py-12 sm:py-16 overflow-x-clip"
->
-  <!-- Subtle CMYK divider notch at top edge -->
-  <div
-    class="pointer-events-none absolute top-0 inset-x-0 flex justify-center"
-    aria-hidden="true"
-  >
-    <span class="w-24 h-[3px] rounded-b-full cmyk-bar opacity-80"></span>
-  </div>
-
-  <div class="max-w-[1280px] mx-auto px-5 sm:px-6 lg:px-8">
-    <!-- Clean Editorial Header -->
-    <div class="flex items-end justify-between gap-4 mb-8 sm:mb-10">
-      <div>
-        <h2 class="font-display text-[clamp(1.65rem,3vw,2.35rem)] leading-[1.08] font-bold tracking-[-0.03em] text-ink text-balance">
-          Explorá por categoría
-        </h2>
-        <p class="text-[15px] sm:text-base text-ink-muted mt-2 max-w-[50ch] leading-relaxed text-pretty">
-          Elegí la superficie para filtrar directamente el catálogo.
-        </p>
+<section class="bg-white" aria-labelledby="category-title">
+  <div class="max-w-[1280px] mx-auto px-5 sm:px-6 lg:px-8 pt-10 md:pt-14 pb-12 md:pb-16">
+    <div class="flex items-center justify-between gap-3 mb-6 md:mb-8">
+      <h2 id="category-title" class="font-bold text-[clamp(1.65rem,3vw,2.6rem)] tracking-[-.035em] leading-[1.1]">
+        Explorá por categoría
+      </h2>
+      <div class="flex items-center gap-2">
+        <a href="/catalogo" class="hidden sm:flex items-center gap-1.5 mr-5 text-primary font-bold hover:underline underline-offset-4">
+          Ver todo <ArrowUpRight size={18} aria-hidden="true" />
+        </a>
+        <button type="button" data-prev aria-label="Categorías anteriores" aria-controls="category-rail" disabled>
+          <ArrowLeft size={20} aria-hidden="true" />
+        </button>
+        <button type="button" data-next aria-label="Categorías siguientes" aria-controls="category-rail">
+          <ArrowRight size={20} aria-hidden="true" />
+        </button>
       </div>
-
-      <span class="sm:hidden text-xs font-medium text-ink-muted shrink-0">
-        Deslizá
-      </span>
     </div>
-
-    <!-- Mobile: square snap rail · Desktop: symmetrical 4x2 square matrix aligned to 1280px grid -->
-    <div class="flex overflow-x-auto snap-x snap-mandatory gap-3.5 -mx-5 px-5 pb-2 no-scrollbar sm:grid sm:grid-cols-2 md:grid-cols-4 sm:overflow-visible sm:mx-0 sm:px-0 sm:pb-0 sm:gap-5">
-      {
-        MATERIAL_CATEGORIES.map((cat) => (
-          <a
-            href={`/catalogo?categoria=${encodeURIComponent(cat.filterCode)}`}
-            class="group block w-[200px] shrink-0 snap-start sm:w-auto rounded-2xl focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-ink"
-          >
-            <div
-              class={`aspect-square rounded-2xl overflow-hidden bg-surface-lowest border border-ink/[0.08] ${cat.hoverBorder} shadow-[0_8px_24px_-16px_rgba(14,16,20,0.16)] [@media(hover:hover)_and_(pointer:fine)]:group-hover:shadow-[0_18px_36px_-18px_rgba(14,16,20,0.24)] [@media(hover:hover)_and_(pointer:fine)]:group-hover:-translate-y-1 group-active:scale-[0.98] transition-[transform,box-shadow,border-color] duration-200 ease-[var(--ease-out)] flex flex-col`}
-            >
-              {/* Bright Edge-to-Edge Studio Photo */}
-              <div class="relative flex-1 min-h-0 w-full bg-surface-low overflow-hidden">
-                <img
-                  src={cat.image}
-                  width={1200}
-                  height={896}
-                  alt={cat.alt}
-                  loading="lazy"
-                  decoding="async"
-                  class="w-full h-full object-cover transition-transform duration-280 ease-[var(--ease-out)] [@media(hover:hover)_and_(pointer:fine)]:group-hover:scale-[1.06] motion-reduce:transition-none"
-                />
-                <span
-                  class={`absolute bottom-0 inset-x-0 h-[2.5px] ${cat.accentBar} opacity-75 group-hover:opacity-100 transition-opacity`}
-                  aria-hidden="true"
-                />
-              </div>
-
-              {/* Crisp White Editorial Label Bar */}
-              <div class="px-4 py-3 bg-surface-lowest flex items-center justify-between gap-2 shrink-0">
-                <div class="min-w-0 flex flex-col gap-0.5 text-left">
-                  <h3 class="font-display text-[15.5px] font-bold tracking-[-0.02em] text-ink group-hover:text-primary transition-colors leading-tight truncate">
-                    {cat.title}
-                  </h3>
-                  <p class="text-xs text-ink-muted leading-snug truncate">
-                    {cat.subtitle}
-                  </p>
-                </div>
-
-                <span
-                  class="w-7 h-7 rounded-full bg-surface-low text-ink inline-flex items-center justify-center shrink-0 transition-[background-color,color,transform] duration-200 ease-[var(--ease-out)] group-hover:bg-primary group-hover:text-on-primary [@media(hover:hover)_and_(pointer:fine)]:group-hover:translate-x-0.5 [@media(hover:hover)_and_(pointer:fine)]:group-hover:-translate-y-0.5"
-                  aria-hidden="true"
-                >
-                  <svg
-                    width="13"
-                    height="13"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2.3"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                  >
-                    <path d="M7 17 17 7"></path>
-                    <path d="M7 7h10v10"></path>
-                  </svg>
-                </span>
-              </div>
-            </div>
-          </a>
-        ))
-      }
-
-      <!-- 8th Symmetrical Square Box: Full Catalog 2x2 Mosaic -->
-      <a
-        href="/catalogo"
-        class="group block w-[200px] shrink-0 snap-start sm:w-auto rounded-2xl focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-ink"
-      >
-        <div class="aspect-square rounded-2xl overflow-hidden bg-surface-lowest border border-ink/[0.1] hover:border-ink/40 shadow-[0_8px_24px_-16px_rgba(14,16,20,0.16)] [@media(hover:hover)_and_(pointer:fine)]:group-hover:shadow-[0_18px_36px_-18px_rgba(14,16,20,0.24)] [@media(hover:hover)_and_(pointer:fine)]:group-hover:-translate-y-1 group-active:scale-[0.98] transition-[transform,box-shadow,border-color] duration-200 ease-[var(--ease-out)] flex flex-col">
-          <div class="relative flex-1 min-h-0 w-full bg-surface-container overflow-hidden p-1.5">
-            <div class="grid grid-cols-2 grid-rows-2 gap-1.5 w-full h-full">
-              {
-                MOSAIC_PREVIEWS.map((src) => (
-                  <div class="rounded-lg overflow-hidden bg-surface-low">
-                    <img
-                      src={src}
-                      width={600}
-                      height={448}
-                      alt=""
-                      loading="lazy"
-                      decoding="async"
-                      aria-hidden="true"
-                      class="w-full h-full object-cover transition-transform duration-280 ease-[var(--ease-out)] [@media(hover:hover)_and_(pointer:fine)]:group-hover:scale-[1.06] motion-reduce:transition-none"
-                    />
-                  </div>
-                ))
-              }
-            </div>
-            <span
-              class="absolute bottom-0 inset-x-0 h-[2.5px] cmyk-bar opacity-85 group-hover:opacity-100 transition-opacity"
-              aria-hidden="true"
-            />
+    <div id="category-rail" class="no-scrollbar">
+      {categories.map(({name, code, image, color}) => (
+        <a class="category" href={`/catalogo?categoria=${code}`} style={`background-color:${color}`}>
+          <img src={`/images/${image}.jpg`} width="1200" height="896" alt="" loading="lazy" decoding="async" />
+          <div class="flex justify-between items-center px-5 py-3.5 bg-white">
+            <h3 class="font-bold text-lg tracking-tight">{name}</h3>
+            <ArrowUpRight size={19} aria-hidden="true" />
           </div>
-
-          <div class="px-4 py-3 bg-surface-lowest flex items-center justify-between gap-2 shrink-0">
-            <div class="min-w-0 flex flex-col gap-0.5 text-left">
-              <h3 class="font-display text-[15.5px] font-bold tracking-[-0.02em] text-ink group-hover:text-primary transition-colors leading-tight truncate">
-                Ver todo
-              </h3>
-              <p class="text-xs text-ink-muted leading-snug truncate">
-                Catálogo completo
-              </p>
-            </div>
-
-            <span
-              class="w-7 h-7 rounded-full bg-ink text-on-primary inline-flex items-center justify-center shrink-0 transition-[background-color,transform] duration-200 ease-[var(--ease-out)] group-hover:bg-primary [@media(hover:hover)_and_(pointer:fine)]:group-hover:translate-x-0.5"
-              aria-hidden="true"
-            >
-              <svg
-                width="13"
-                height="13"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2.3"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              >
-                <path d="M5 12h14"></path>
-                <path d="m12 5 7 7-7 7"></path>
-              </svg>
-            </span>
-          </div>
-        </div>
-      </a>
+        </a>
+      ))}
     </div>
   </div>
 </section>
+
+<style>
+  button {
+    display: grid;
+    place-items: center;
+    width: clamp(2.45rem, 4vw, 2.85rem);
+    aspect-ratio: 1;
+    border: 1px solid var(--color-outline-variant);
+    border-radius: 50%;
+    transition: color .18s, background .18s, transform .18s;
+  }
+  button:enabled:hover { background: var(--color-ink); color: white; }
+  button:disabled { opacity: .42; }
+  button:enabled:active { transform: scale(.92); }
+  #category-rail {
+    --gap: clamp(.9rem, 1.5vw, 1.4rem);
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: calc((100% - 3 * var(--gap)) / 4);
+    gap: var(--gap);
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scroll-behavior: smooth;
+  }
+  .category {
+    isolation: isolate;
+    border-radius: 1.25rem;
+    overflow: hidden;
+    scroll-snap-align: start;
+    outline-offset: -3px;
+  }
+  .category img {
+    width: 100%;
+    aspect-ratio: 1.35;
+    object-fit: cover;
+    mix-blend-mode: multiply;
+    filter: brightness(1.14);
+    transition: transform .45s var(--ease-out);
+  }
+  .category div {
+    position: relative;
+    border: 1px solid var(--color-outline-variant);
+    border-top: 0;
+    border-radius: 0 0 1.25rem 1.25rem;
+    transition: color .2s;
+  }
+  @media (hover:hover) and (pointer:fine) {
+    .category:hover img { transform: scale(1.075) rotate(-3deg); }
+    .category:hover div { color: var(--color-primary); }
+  }
+  @media (max-width: 950px) { #category-rail { grid-auto-columns: calc((100% - 2 * var(--gap)) / 3); } }
+  @media (max-width: 700px) { #category-rail { grid-auto-columns: min(70%, 250px); } }
+</style>
+
+<script>
+  const rail = document.getElementById('category-rail')!;
+  const prev = document.querySelector<HTMLButtonElement>('[data-prev]')!;
+  const next = document.querySelector<HTMLButtonElement>('[data-next]')!;
+  function updateButtons() {
+    prev.disabled = rail.scrollLeft < 1;
+    next.disabled = rail.scrollLeft + rail.clientWidth >= rail.scrollWidth - 1;
+  }
+  function move(direction: number) {
+    const item = rail.children[0].getBoundingClientRect();
+    const step = rail.children[1].getBoundingClientRect().left - item.left;
+    rail.scrollBy({ left: step * direction * Math.round(rail.clientWidth / step) });
+  }
+  prev.addEventListener('click', () => move(-1));
+  next.addEventListener('click', () => move(1));
+  rail.addEventListener('scroll', updateButtons, { passive: true });
+  new ResizeObserver(updateButtons).observe(rail);
+</script>

@@ -128,7 +128,7 @@ export default function AuthSlideView() {
           <button
             type="submit"
             disabled={ctrl.submitting}
-            className="w-full inline-flex items-center justify-center gap-2 min-h-[48px] rounded-full bg-ink px-6 py-3 text-sm font-semibold text-on-primary shadow-[0_12px_26px_-12px_rgba(14,16,20,0.45)] transition-[background-color,transform] duration-150 ease-[var(--ease-out)] hover:bg-primary active:scale-[0.97] disabled:opacity-60 disabled:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink cursor-pointer"
+            className="w-full inline-flex items-center justify-center gap-2 min-h-[48px] rounded-full bg-primary px-6 py-3 text-sm font-semibold text-on-primary shadow-[0_12px_26px_-12px_rgba(14,16,20,0.45)] transition-[background-color,transform] duration-150 ease-[var(--ease-out)] hover:bg-primary-hover active:scale-[0.97] disabled:opacity-60 disabled:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink cursor-pointer"
           >
             {ctrl.submitting ? (
               <>
@@ -303,7 +303,7 @@ export default function AuthSlideView() {
           <button
             type="submit"
             disabled={ctrl.submitting}
-            className="group w-full inline-flex items-center justify-center gap-2 min-h-[48px] rounded-full bg-ink px-6 py-3 text-sm font-semibold text-on-primary shadow-[0_14px_28px_-14px_rgba(14,16,20,0.5)] transition-[background-color,transform] duration-150 ease-[var(--ease-out)] hover:bg-primary active:scale-[0.97] disabled:opacity-60 disabled:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink cursor-pointer"
+            className="group w-full inline-flex items-center justify-center gap-2 min-h-[48px] rounded-full bg-primary px-6 py-3 text-sm font-semibold text-on-primary shadow-[0_14px_28px_-14px_rgba(14,16,20,0.5)] transition-[background-color,transform] duration-150 ease-[var(--ease-out)] hover:bg-primary-hover active:scale-[0.97] disabled:opacity-60 disabled:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink cursor-pointer"
           >
             {ctrl.submitting ? (
               <>
@@ -577,7 +577,7 @@ export default function AuthSlideView() {
           <button
             type="submit"
             disabled={ctrl.submitting}
-            className="group w-full inline-flex items-center justify-center gap-2 min-h-[48px] rounded-full bg-ink px-6 py-3 text-sm font-semibold text-on-primary shadow-[0_14px_28px_-14px_rgba(14,16,20,0.5)] transition-[background-color,transform] duration-150 ease-[var(--ease-out)] hover:bg-primary active:scale-[0.97] disabled:opacity-60 disabled:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink cursor-pointer"
+            className="group w-full inline-flex items-center justify-center gap-2 min-h-[48px] rounded-full bg-primary px-6 py-3 text-sm font-semibold text-on-primary shadow-[0_14px_28px_-14px_rgba(14,16,20,0.5)] transition-[background-color,transform] duration-150 ease-[var(--ease-out)] hover:bg-primary-hover active:scale-[0.97] disabled:opacity-60 disabled:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink cursor-pointer"
           >
             {ctrl.submitting ? (
               <>
@@ -629,16 +629,16 @@ export default function AuthSlideView() {
             >
               <span className="logo-test inline-flex items-center shrink-0">
                 <EyeTracker
-                  size={26}
+                  size={32}
                   shape="Cube"
                   eyes="Slant"
                   eyeScale={1.35}
-                  follow={75}
+                  follow={38}
                   bounce={35}
                   within="body"
                 />
               </span>
-              <span className="font-display text-lg font-bold tracking-[-0.03em] text-ink">
+              <span className="font-display text-[22px] font-extrabold tracking-[-0.045em] text-ink">
                 {SITE_CONFIG.brandName}
               </span>
             </a>
@@ -673,7 +673,7 @@ export default function AuthSlideView() {
                   onClick={() => ctrl.switchMode('login')}
                   className={`py-2.5 rounded-full text-xs sm:text-[13px] font-semibold active:scale-[0.98] transition-[background-color,color,box-shadow,transform] duration-150 ease-[var(--ease-out)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink ${
                     !isRegister
-                      ? 'bg-surface-lowest text-ink shadow-[0_2px_8px_-2px_rgba(14,16,20,0.12)]'
+                      ? 'bg-surface-lowest text-primary shadow-[0_2px_8px_-2px_rgba(14,16,20,0.12)]'
                       : 'text-ink-muted hover:text-ink'
                   }`}
                 >
@@ -686,7 +686,7 @@ export default function AuthSlideView() {
                   onClick={() => ctrl.switchMode('register')}
                   className={`py-2.5 rounded-full text-xs sm:text-[13px] font-semibold active:scale-[0.98] transition-[background-color,color,box-shadow,transform] duration-150 ease-[var(--ease-out)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink ${
                     isRegister
-                      ? 'bg-surface-lowest text-ink shadow-[0_2px_8px_-2px_rgba(14,16,20,0.12)]'
+                      ? 'bg-surface-lowest text-primary shadow-[0_2px_8px_-2px_rgba(14,16,20,0.12)]'
                       : 'text-ink-muted hover:text-ink'
                   }`}
                 >

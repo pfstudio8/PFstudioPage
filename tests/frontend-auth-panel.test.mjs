@@ -749,6 +749,18 @@ describe('Frontend auth logout transition & PanelShell brand navigation', () => 
       assert.equal(received.length, 1);
       assert.equal(received[0].tone, 'error');
       assert.equal(received[0].title, 'Error de acceso');
+
+      const onAction = () => {};
+      mod.exports.notifySuccess('Agregado al carrito', 'Taza', {
+        thumbnail: '/images/product-taza.jpg',
+        groupKey: 'cart-add',
+        actionLabel: 'Ver carrito',
+        onAction,
+      });
+      assert.equal(received[1].thumbnail, '/images/product-taza.jpg');
+      assert.equal(received[1].groupKey, 'cart-add');
+      assert.equal(received[1].onAction, onAction);
+      assert.ok(received[1].durationMs > globalThis.window.__PF_SONNER_QUEUE__[0].durationMs);
     } finally {
       globalThis.window = prevWindow;
     }

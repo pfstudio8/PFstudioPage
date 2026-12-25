@@ -4,7 +4,7 @@ import {
   findVariantById,
   getVariantUnitPrice,
 } from '@features/catalog/model/product.model';
-import { notifySuccess } from '@shared/ui/notifications';
+import { notifyInfo, notifySuccess } from '@shared/ui/notifications';
 import {
   buildCartWhatsAppUrl,
   calculateCartSummary,
@@ -92,7 +92,9 @@ export function addToCart(
   saveCartToStorage(state);
   emit();
 
-  notifySuccess('Agregado al carrito', `${resolvedNombre} (${resolvedVariantLabel}) · x${nextQty}`, {
+  notifySuccess('Agregado al carrito', `${resolvedNombre} · ${resolvedVariantLabel} ×${nextQty}`, {
+    thumbnail: resolvedImagen,
+    groupKey: 'cart-add',
     actionLabel: 'Ver carrito',
     onAction: openCartDrawer,
   });
@@ -151,13 +153,8 @@ function updateItemQty(key: string, delta: number) {
   const existing = state.items[key];
   if (!existing) return;
   const nextQty = existing.qty + delta;
-  const nextItems = { ...state.items };
-
-  if (nextQty <= 0) {
-    delete nextItems[key];
-  } else {
-    nextItems[key] = { ...existing, qty: Math.min(999, nextQty) };
-  }
+  if (nextQty <= 0) return removeFromCart(key);
+  const nextItems = { ...state.items, [key]: { ...existing, qty: Math.min(999, nextQty) } };
 
   state = { ...state, items: nextItems };
   saveCartToStorage(state);
@@ -172,6 +169,11 @@ function removeFromCart(key: string) {
   state = { ...state, items: nextItems };
   saveCartToStorage(state);
   emit();
+  notifyInfo('Producto eliminado', `${existing.nombre} · ${existing.variantLabel} ×${existing.qty}`, {
+    thumbnail: existing.imagen,
+    actionLabel: 'Deshacer',
+    onAction: () => addOrderItemsToCart([existing], false),
+  });
 }
 
 function clearCart() {

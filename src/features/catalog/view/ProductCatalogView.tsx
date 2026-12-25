@@ -20,8 +20,7 @@ export default function ProductCatalogView() {
             Productos destacados
           </h2>
           <p className="text-[15px] sm:text-base text-ink-muted mt-2.5 max-w-[54ch] leading-relaxed text-pretty">
-            Las piezas más pedidas del taller. Elegí tu variante, tocá la foto para ver la ficha o
-            sumala directo al carrito.
+            Tocá la foto para ver los detalles de cada producto.
           </p>
         </div>
 

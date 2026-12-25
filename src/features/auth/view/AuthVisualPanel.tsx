@@ -47,7 +47,7 @@ export default function AuthVisualPanel({
     'group shrink-0 inline-flex items-center justify-center gap-1.5 min-h-[40px] rounded-full bg-surface-lowest text-ink px-4.5 text-xs font-semibold hover:bg-primary hover:text-on-primary active:scale-[0.97] transition-[background-color,color,transform] duration-150 ease-[var(--ease-out)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white cursor-pointer';
 
   return (
-    <aside className="relative h-full w-full bg-ink text-on-primary overflow-hidden flex flex-col justify-between p-8 xl:p-11">
+    <aside className="relative h-full w-full bg-ink text-on-primary overflow-x-hidden overflow-y-auto flex flex-col justify-between p-8 xl:p-11">
       {/* Full-Bleed Studio Photography with Crossfade */}
       {VISUAL_KEYS.map((key) => {
         const copy = AUTH_COPY[key];
@@ -62,7 +62,7 @@ export default function AuthVisualPanel({
             decoding="async"
             fetchPriority="low"
             className={`absolute inset-0 w-full h-full object-cover transition-[opacity,transform] duration-500 ease-[var(--ease-out)] motion-reduce:transition-opacity ${
-              isActive ? 'opacity-45 scale-100' : 'opacity-0 scale-[1.03]'
+              isActive ? 'opacity-100 scale-100' : 'opacity-0 scale-[1.03]'
             }`}
           />
         );
@@ -70,7 +70,7 @@ export default function AuthVisualPanel({
 
       {/* Editorial Press-Ink Depth Scrim */}
       <div
-        className="pointer-events-none absolute inset-0 bg-gradient-to-b from-ink/85 via-ink/55 to-ink/95"
+        className="pointer-events-none absolute inset-0 bg-gradient-to-b from-ink/60 via-ink/15 via-25% to-ink to-70%"
         aria-hidden="true"
       />
 
@@ -81,18 +81,18 @@ export default function AuthVisualPanel({
           translate="no"
           className="inline-flex items-center gap-2.5 py-1 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
         >
-          <span className="inline-flex items-center shrink-0 [&_.eyt]:w-auto [&_.eyt]:h-auto">
+          <span className="inline-flex items-center shrink-0 -rotate-9">
             <EyeTracker
-              size={28}
+              size={35}
               shape="Cube"
               eyes="Slant"
               eyeScale={1.35}
-              follow={75}
+              follow={38}
               bounce={35}
               within="body"
             />
           </span>
-          <span className="font-display text-lg font-bold tracking-[-0.03em] text-on-primary">
+          <span className="font-display text-2xl font-extrabold tracking-[-0.03em] text-on-primary">
             {SITE_CONFIG.brandName}
           </span>
         </a>
@@ -107,8 +107,8 @@ export default function AuthVisualPanel({
       </div>
 
       {/* Bottom Editorial Voice & Workshop Proof */}
-      <div className="relative z-10 flex flex-col gap-7 mt-auto pt-12">
-        <div className="relative grid">
+      <div className="relative z-10 flex flex-col gap-6 mt-auto pt-16">
+        <div className="relative grid items-end">
           {VISUAL_KEYS.map((key) => {
             const copy = AUTH_COPY[key];
             const isActive = visualKey === key;
@@ -125,7 +125,7 @@ export default function AuthVisualPanel({
                 <h2 className="font-display text-[30px] xl:text-[36px] leading-[1.06] font-extrabold tracking-[-0.03em] text-on-primary text-balance">
                   {copy.title}
                 </h2>
-                <p className="text-[14.5px] leading-[1.65] tracking-[0.005em] text-white/78 max-w-[40ch] text-pretty">
+                <p className="text-[14.5px] leading-[1.65] tracking-[0.005em] text-white/95 max-w-[40ch] text-pretty">
                   {copy.subtitle}
                 </p>
               </div>
@@ -133,7 +133,7 @@ export default function AuthVisualPanel({
           })}
         </div>
 
-        <ul className="flex flex-col gap-2.5 pt-5 border-t border-white/14">
+        <ul className="flex [@media(max-height:780px)]:hidden flex-col gap-2.5 pt-5 border-t border-white/14">
           {STUDIO_GUARANTEES.map((item) => (
             <li key={item} className="flex items-center gap-2.5 text-xs font-medium text-white/82">
               <span
