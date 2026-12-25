@@ -1,14 +1,20 @@
 import { SITE_CONFIG } from '@shared/config/site';
 
 export const HERO_PRODUCTS = [
-  { label: 'Botellas térmicas', query: 'botella', x: 30, y: 32 },
-  { label: 'Tote bags', query: 'tote', x: 84, y: 56 },
-  { label: 'Tazas', query: 'taza', x: 21, y: 70 },
+  { label: 'Botellas térmicas', query: 'botella', x: 25, y: 34 },
+  { label: 'Tote bags', query: 'tote', x: 87, y: 29 },
+  { label: 'Tazas', query: 'taza', x: 16, y: 76 },
+] as const;
+
+export const PRINTS = [
+  { name: 'Flor', image: 'flor', ink: '#123ac9', paper: '#e0ebff' },
+  { name: 'Cerezas', image: 'cerezas', ink: '#cf1746', paper: '#ffe0e7' },
+  { name: 'Planeta', image: 'planeta', ink: '#6024b6', paper: '#ede2ff' },
 ] as const;
 
 export const BENEFITS = [
-  { title: 'Desde 1 unidad', desc: 'Sin pedido mínimo' },
-  { title: 'Muestra digital gratis', desc: 'Aprobás antes de imprimir' },
-  { title: 'Producción rápida', desc: `En ${SITE_CONFIG.productionTime}` },
-  { title: 'Envíos a todo el país', desc: 'O retirás en CABA' },
+  { icon: 'box', title: 'Desde 1 unidad', desc: 'Sin pedido mínimo' },
+  { icon: 'proof', title: 'Muestra digital gratis', desc: 'Aprobás antes de imprimir' },
+  { icon: 'clock', title: 'Producción rápida', desc: `En ${SITE_CONFIG.productionTime}` },
+  { icon: 'truck', title: 'Envíos a todo el país', desc: 'O retirás en CABA' },
 ] as const;
