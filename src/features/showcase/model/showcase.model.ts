@@ -65,14 +65,6 @@ export const TESTIMONIALS: Testimonial[] = [
     producto: 'Tote bags + Tazas AAA',
   },
   {
-    id: 't2',
-    nombre: 'Martín G.',
-    rol: 'People & Culture, Startup IT',
-    texto:
-      'Resolvimos los welcome kits del equipo en menos de una semana con Factura A. La botella térmica y la taza tienen una calidad increíble.',
-    producto: '50 Kits Corporativos',
-  },
-  {
     id: 't3',
     nombre: 'Lucía P.',
     rol: 'Cliente particular, Córdoba',

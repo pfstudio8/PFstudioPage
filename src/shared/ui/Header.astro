@@ -94,6 +94,15 @@ const NAV_LINKS = [
     <div data-scroll-progress class="pf-scroll-progress h-full w-full bg-primary"></div>
   </div>}
 </header>
+<script is:inline>
+  (() => {
+    const header = document.querySelector('[data-site-header][data-editorial="true"][data-home="true"]');
+    if (!header) return;
+    header.dataset.scrolled = window.scrollY > 40 ? 'true' : 'false';
+    header.dataset.scrollManaged = 'pending';
+    setTimeout(() => { if (header.dataset.scrollManaged === 'pending') delete header.dataset.scrollManaged; }, 2000);
+  })();
+</script>
 
 <dialog aria-labelledby="search-title" data-search-dialog
   class="studio-search pf-live-search mx-auto mt-[12dvh] p-6 sm:p-8 w-[min(92vw,680px)] rounded-3xl bg-surface-lowest text-ink border border-outline-variant/80 shadow-[0_28px_70px_-20px_rgba(16,25,48,0.28)] overscroll-contain backdrop:bg-ink/40 backdrop:backdrop-blur-sm">
@@ -208,7 +217,7 @@ const NAV_LINKS = [
       }
     }
     if (headerEl) {
-      const scrolled = scrollY > 12 ? 'true' : 'false';
+      const scrolled = scrollY > (isHome && headerEl.dataset.editorial === 'true' ? 40 : 12) ? 'true' : 'false';
       if (headerEl.dataset.scrolled !== scrolled) headerEl.dataset.scrolled = scrolled;
     }
     if (progressEl) {
@@ -224,6 +233,7 @@ const NAV_LINKS = [
 
   updateScrollable();
   syncScrollChrome();
+  if (isHome && headerEl?.dataset.editorial === 'true') headerEl.dataset.scrollManaged = 'true';
   if (typeof ResizeObserver !== 'undefined') {
     new ResizeObserver(() => {
       updateScrollable();

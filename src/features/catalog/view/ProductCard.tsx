@@ -3,7 +3,6 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
-  Info,
   RotateCcw,
   ShoppingBag,
   Star,
@@ -104,13 +103,13 @@ function ProductCard({
             flipped ? 'pointer-events-none' : 'pointer-events-auto'
           }`}
         >
-          {/* Product Image (click photo or Detalle to inspect spec sheet) */}
+          {/* Product Image (click photo or Voltear to inspect spec sheet) */}
           <div className="pf-product-media relative w-full aspect-[4/3] bg-surface-low overflow-hidden select-none">
             <button
               type="button"
               tabIndex={flipped ? -1 : 0}
               onClick={toggleFlip}
-              aria-label={`Ver detalle de ${product.nombre}`}
+              aria-label={`Voltear ${product.nombre} para ver sus detalles`}
               className="block w-full h-full cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
             >
               <img
@@ -156,9 +155,12 @@ function ProductCard({
 
             {gallery.length > 1 && (
               <div className="pf-product-gallery" role="group" aria-label="Fotos del producto">
-                <button type="button" tabIndex={flipped ? -1 : 0} onClick={() => changePhoto(-1)} aria-label="Foto anterior"><ChevronLeft size={16} aria-hidden="true" /></button>
-                <span aria-live="polite">{currentPhoto + 1} / {gallery.length}</span>
-                <button type="button" tabIndex={flipped ? -1 : 0} onClick={() => changePhoto(1)} aria-label="Foto siguiente"><ChevronRight size={16} aria-hidden="true" /></button>
+                <button type="button" tabIndex={flipped ? -1 : 0} onClick={() => changePhoto(-1)} aria-label="Foto anterior"><ChevronLeft size={15} strokeWidth={1.65} aria-hidden="true" /></button>
+                <span className="pf-gallery-indicators" aria-hidden="true">
+                  {gallery.length <= 8 ? gallery.map((_, i) => <i key={i} data-current={i === currentPhoto} />) : <small>{currentPhoto + 1} / {gallery.length}</small>}
+                </span>
+                <span className="sr-only" aria-live="polite">Imagen {currentPhoto + 1} de {gallery.length}</span>
+                <button type="button" tabIndex={flipped ? -1 : 0} onClick={() => changePhoto(1)} aria-label="Foto siguiente"><ChevronRight size={15} strokeWidth={1.65} aria-hidden="true" /></button>
               </div>
             )}
 
@@ -168,11 +170,11 @@ function ProductCard({
               tabIndex={flipped ? -1 : 0}
               onClick={() => setFlipped(true)}
               ref={detailButton}
-              aria-label={`Ver descripción y ficha técnica de ${product.nombre}`}
+              aria-label={`Voltear ${product.nombre}: descripción y ficha técnica`}
               className="absolute top-2.5 right-2.5 inline-flex items-center gap-1 min-h-[34px] px-3 py-1 rounded-full bg-surface-lowest/94 hover:bg-surface-lowest border border-outline-variant/80 text-ink text-xs font-semibold shadow-xs backdrop-blur-xs active:scale-[0.96] transition-[background-color,border-color,transform] duration-150 ease-[var(--ease-out)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
-              <Info className="w-3.5 h-3.5 text-primary shrink-0" aria-hidden="true" />
-              <span>Detalle</span>
+              <RotateCcw className="w-3.5 h-3.5 text-primary shrink-0" aria-hidden="true" />
+              <span>Voltear</span>
             </button>
           </div>
 

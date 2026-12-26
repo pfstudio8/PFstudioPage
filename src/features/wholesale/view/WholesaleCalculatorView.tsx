@@ -10,10 +10,6 @@ const TIER_ACCENTS = ['bg-sky-400', 'bg-primary', 'bg-yellow-400'] as const;
 
 const WORKSHOP_TERMS = [
   {
-    title: 'Factura A o B',
-    detail: 'Comprobante fiscal para empresas, colegios y organizaciones.',
-  },
-  {
     title: 'Muestra digital sin cargo',
     detail: 'Revisás y aprobás el montaje antes de pasar por prensa.',
   },
@@ -339,8 +335,8 @@ export default function WholesaleCalculatorView() {
               </div>
             </div>
 
-            {/* Stage 3: Open 3-Column Workshop Conditions (frameless, hairline-anchored) */}
-            <dl className="pt-6 border-t border-outline-variant grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-6">
+            {/* Stage 3: Workshop Conditions (frameless, hairline-anchored) */}
+            <dl className="pt-6 border-t border-outline-variant grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-6">
               {WORKSHOP_TERMS.map((term) => (
                 <div key={term.title} className="flex flex-col gap-1">
                   <dt className="font-display text-sm font-bold tracking-[-0.01em] text-ink">
