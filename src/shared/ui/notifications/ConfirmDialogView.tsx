@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, ShieldAlert, X } from 'lucide-react';
 import { resolveConfirm, useConfirmDialogState } from './confirm.controller';
 
 export default function ConfirmDialogView() {
   const { request } = useConfirmDialogState();
+  const dialogRef = useRef<HTMLDialogElement>(null);
   const [reason, setReason] = useState('');
   const [error, setError] = useState('');
 
@@ -14,18 +15,9 @@ export default function ConfirmDialogView() {
 
   useEffect(() => {
     if (!request) return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    function onKeyDown(e: KeyboardEvent) {
-      if (e.key === 'Escape') {
-        resolveConfirm(false, '');
-      }
-    }
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.body.style.overflow = prevOverflow;
-      document.removeEventListener('keydown', onKeyDown);
-    };
+    const dialog = dialogRef.current;
+    dialog?.showModal();
+    return () => dialog?.close();
   }, [request]);
 
   if (!request) return null;
@@ -45,10 +37,10 @@ export default function ConfirmDialogView() {
   }
 
   return (
-    <div
-      className="fixed inset-0 z-[95] flex items-center justify-center p-4 bg-ink/50 backdrop-blur-xs overscroll-contain animate-pf-loader-in"
-      role="dialog"
-      aria-modal="true"
+    <dialog
+      ref={dialogRef}
+      className="m-auto w-[min(96vw,480px)] p-4 bg-transparent text-ink backdrop:bg-ink/50 backdrop:backdrop-blur-xs overscroll-contain"
+      onCancel={() => resolveConfirm(false, '')}
       aria-labelledby="pf-confirm-title"
       aria-describedby="pf-confirm-desc"
       onClick={(e) => {
@@ -109,7 +101,7 @@ export default function ConfirmDialogView() {
                   setError('');
                 }}
                 placeholder={request.reasonPlaceholder || 'Escribí el motivo de esta acción…'}
-                className="w-full rounded-xl border border-outline-variant bg-surface px-3 py-2 text-sm text-ink placeholder:text-outline transition-colors focus-visible:bg-surface-lowest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                className="w-full rounded-xl border border-outline-variant bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-muted/80 transition-colors focus-visible:bg-surface-lowest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               />
               {error && (
                 <p role="alert" className="text-xs font-semibold text-error">
@@ -137,6 +129,6 @@ export default function ConfirmDialogView() {
           </div>
         </div>
       </div>
-    </div>
+    </dialog>
   );
 }

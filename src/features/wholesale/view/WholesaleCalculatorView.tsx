@@ -6,7 +6,7 @@ import { buildDirectWhatsAppUrl } from '@shared/lib/whatsapp';
 import AnimatedNumber from '@shared/ui/AnimatedNumber';
 import { useWholesaleController } from '../controller/useWholesaleController';
 
-const TIER_ACCENTS = ['bg-cmyk-cyan', 'bg-cmyk-magenta', 'bg-cmyk-yellow'] as const;
+const TIER_ACCENTS = ['bg-sky-400', 'bg-primary', 'bg-yellow-400'] as const;
 
 const WORKSHOP_TERMS = [
   {
@@ -107,7 +107,7 @@ export default function WholesaleCalculatorView() {
                         item.isKit ? 'min-[540px]:col-span-2' : ''
                       } ${
                         isSelected
-                          ? 'bg-surface-lowest border-ink ring-1 ring-ink shadow-[0_12px_28px_-16px_rgba(14,16,20,0.28)]'
+                          ? 'bg-surface-lowest border-primary ring-1 ring-primary/30 shadow-[0_12px_28px_-16px_rgba(32,75,245,0.28)]'
                           : 'bg-surface-lowest/65 border-outline-variant/85 hover:bg-surface-lowest hover:border-outline'
                       }`}
                     >
@@ -128,7 +128,7 @@ export default function WholesaleCalculatorView() {
                         {isSelected && (
                           <span
                             aria-hidden="true"
-                            className="absolute bottom-0.5 right-0.5 w-4 h-4 rounded-full bg-ink text-on-primary inline-flex items-center justify-center shadow-xs"
+                            className="absolute bottom-0.5 right-0.5 w-4 h-4 rounded-full bg-primary text-on-primary inline-flex items-center justify-center shadow-xs"
                           >
                             <Check className="w-2.5 h-2.5 stroke-[3]" />
                           </span>
@@ -197,13 +197,13 @@ export default function WholesaleCalculatorView() {
                 </div>
 
                 {/* Precision Stepper + Direct Input */}
-                <div className="inline-flex items-center gap-1 rounded-xl bg-surface-lowest border border-outline-variant p-1 shadow-2xs focus-within:border-ink focus-within:ring-1 focus-within:ring-ink transition-colors">
+                <div className="inline-flex items-center gap-1 rounded-xl bg-surface-lowest border border-outline-variant p-1 shadow-2xs focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20 transition-colors">
                   <button
                     type="button"
                     disabled={qty <= 10}
                     onClick={() => commitQty(qty - 5)}
                     aria-label="Restar 5 unidades"
-                    className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-ink hover:bg-surface-low active:scale-[0.94] disabled:opacity-30 disabled:cursor-not-allowed disabled:active:scale-100 transition-[background-color,transform] duration-150 ease-[var(--ease-out)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ink"
+                    className="w-10 h-10 rounded-lg inline-flex items-center justify-center text-ink hover:bg-surface-low active:scale-[0.94] disabled:opacity-30 disabled:cursor-not-allowed disabled:active:scale-100 transition-[background-color,transform] duration-150 ease-[var(--ease-out)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary"
                   >
                     <Minus className="w-3.5 h-3.5" aria-hidden="true" />
                   </button>
@@ -247,7 +247,7 @@ export default function WholesaleCalculatorView() {
                     disabled={qty >= 500}
                     onClick={() => commitQty(qty + 5)}
                     aria-label="Sumar 5 unidades"
-                    className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-ink hover:bg-surface-low active:scale-[0.94] disabled:opacity-30 disabled:cursor-not-allowed disabled:active:scale-100 transition-[background-color,transform] duration-150 ease-[var(--ease-out)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ink"
+                    className="w-10 h-10 rounded-lg inline-flex items-center justify-center text-ink hover:bg-surface-low active:scale-[0.94] disabled:opacity-30 disabled:cursor-not-allowed disabled:active:scale-100 transition-[background-color,transform] duration-150 ease-[var(--ease-out)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary"
                   >
                     <Plus className="w-3.5 h-3.5" aria-hidden="true" />
                   </button>
@@ -268,7 +268,7 @@ export default function WholesaleCalculatorView() {
                   aria-valuetext={`${qty} unidades`}
                   onChange={(e) => commitQty(Number(e.target.value))}
                   style={{
-                    background: `linear-gradient(to right, var(--color-ink) 0%, var(--color-ink) ${sliderPct}%, var(--color-surface-high) ${sliderPct}%, var(--color-surface-high) 100%)`,
+                    background: `linear-gradient(to right, var(--color-primary) 0%, var(--color-primary) ${sliderPct}%, var(--color-surface-high) ${sliderPct}%, var(--color-surface-high) 100%)`,
                   }}
                   className="pf-range w-full focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ink"
                 />
@@ -276,11 +276,11 @@ export default function WholesaleCalculatorView() {
                   className="flex items-center justify-between font-mono-tech text-[11px] text-ink-muted tabular-nums"
                   aria-hidden="true"
                 >
-                  <span>10 u.</span>
-                  <span>50 u.</span>
-                  <span>100 u.</span>
-                  <span>150 u.</span>
-                  <span>200+ u.</span>
+                  <span>10&nbsp;u.</span>
+                  <span>50&nbsp;u.</span>
+                  <span>100&nbsp;u.</span>
+                  <span>150&nbsp;u.</span>
+                  <span>200+&nbsp;u.</span>
                 </div>
               </div>
 
@@ -304,7 +304,7 @@ export default function WholesaleCalculatorView() {
                       type="button"
                       aria-pressed={isActive}
                       onClick={() => commitQty(tier.minQty)}
-                      className={`relative text-left flex flex-col active:scale-[0.98] transition-[background-color,transform] duration-150 ease-[var(--ease-out)] cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink ${
+                      className={`relative text-left flex flex-col active:scale-[0.98] transition-[background-color,transform] duration-150 ease-[var(--ease-out)] cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary ${
                         isActive ? 'bg-surface-lowest' : 'hover:bg-surface-lowest/80'
                       }`}
                     >
@@ -317,7 +317,7 @@ export default function WholesaleCalculatorView() {
                       <div className="p-3 sm:px-4 sm:py-3.5 flex flex-col gap-0.5">
                         <span
                           className={`font-mono-tech text-base sm:text-xl font-bold tracking-[-0.025em] tabular-nums leading-tight ${
-                            isActive ? 'text-ink' : 'text-ink-muted'
+                            isActive ? 'text-primary' : 'text-ink-muted'
                           }`}
                         >
                           -{tier.discountPct}%
@@ -327,10 +327,10 @@ export default function WholesaleCalculatorView() {
                         </span>
                         <span
                           className={`font-mono-tech text-[11.5px] sm:text-xs font-semibold tabular-nums mt-1 ${
-                            isActive ? 'text-primary' : 'text-ink/70'
+                            isActive ? 'text-ink' : 'text-ink/70'
                           }`}
                         >
-                          {formatARS(tierUnitPrice)} c/u
+                          {formatARS(tierUnitPrice)}&nbsp;c/u
                         </span>
                       </div>
                     </button>
@@ -458,7 +458,7 @@ export default function WholesaleCalculatorView() {
                   href={whatsappUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="w-full inline-flex items-center justify-center gap-2 min-h-[48px] px-5 rounded-full bg-ink text-on-primary font-semibold text-sm text-center hover:bg-primary active:scale-[0.97] shadow-[0_12px_26px_-12px_rgba(14,16,20,0.45)] transition-[background-color,transform] duration-150 ease-[var(--ease-out)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+                  className="w-full inline-flex items-center justify-center gap-2 min-h-[48px] px-5 rounded-full bg-primary text-on-primary font-semibold text-sm text-center hover:bg-primary-hover active:scale-[0.97] shadow-[0_12px_26px_-12px_rgba(32,75,245,0.42)] transition-[background-color,transform] duration-150 ease-[var(--ease-out)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                 >
                   <MessageCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
                   <span>Coordinar pedido por WhatsApp</span>

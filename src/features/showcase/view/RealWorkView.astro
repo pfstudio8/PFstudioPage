@@ -1,4 +1,5 @@
 ---
+import { ArrowLeft, ArrowRight, Maximize2, X } from 'lucide-react';
 import { GALLERY_PROJECTS, TESTIMONIALS } from '../model/showcase.model';
 
 const GRID_SPANS = [
@@ -18,7 +19,7 @@ const GRID_SPANS = [
     </div>
     <div class="lg:col-span-5">
       <p class="text-[15px] sm:text-base text-ink-muted max-w-[48ch] leading-relaxed text-pretty">
-        Muestras reales salidas del taller: fidelidad de color, terminación limpia y empaque cuidado en cada entrega.
+        De una taza para regalar a un kit para todo el equipo. Ampliá las fotos para ver cada estampa.
       </p>
     </div>
   </div>
@@ -28,9 +29,17 @@ const GRID_SPANS = [
     {
       GALLERY_PROJECTS.map((project, index) => (
         <article
-          class={`group bg-surface-lowest border border-ink/[0.08] rounded-2xl overflow-hidden flex flex-col shadow-[0_10px_30px_-20px_rgba(14,16,20,0.18)] [@media(hover:hover)_and_(pointer:fine)]:hover:shadow-[0_18px_40px_-20px_rgba(14,16,20,0.24)] hover:border-ink/20 transition-[box-shadow,border-color] duration-200 ${GRID_SPANS[index] ?? 'lg:col-span-6'}`}
+          class={`group bg-surface-lowest border border-outline-variant/85 rounded-2xl overflow-hidden flex flex-col [@media(hover:hover)_and_(pointer:fine)]:hover:shadow-[0_18px_40px_-20px_rgba(16,25,48,0.22)] [@media(hover:hover)_and_(pointer:fine)]:hover:border-outline/60 transition-[box-shadow,border-color] duration-200 ${GRID_SPANS[index] ?? 'lg:col-span-6'}`}
         >
-          <div class="relative aspect-[16/10] sm:aspect-[4/3] lg:h-[310px] lg:aspect-auto bg-surface-low border-b border-outline-variant/80 overflow-hidden">
+          <button
+            type="button"
+            data-gallery-item
+            data-gallery-title={project.titulo}
+            data-gallery-meta={`${project.categoria} — ${project.cantidad}`}
+            data-gallery-detail={project.detalle}
+            aria-label={`Ampliar foto de ${project.titulo}`}
+            class="block w-full relative aspect-[16/10] sm:aspect-[4/3] lg:h-[310px] lg:aspect-auto bg-surface-low border-b border-outline-variant/80 overflow-hidden focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+          >
             <img
               src={project.imagen}
               width="1200"
@@ -38,9 +47,12 @@ const GRID_SPANS = [
               alt={project.alt}
               loading="lazy"
               decoding="async"
-              class="w-full h-full object-cover block transition-transform duration-280 ease-[var(--ease-out)] [@media(hover:hover)_and_(pointer:fine)]:group-hover:scale-[1.03] motion-reduce:transition-none"
+              class="w-full h-full object-cover block transition-transform duration-260 ease-[var(--ease-out)] [@media(hover:hover)_and_(pointer:fine)]:group-hover:scale-[1.03] motion-reduce:transition-none"
             />
-          </div>
+            <span class="grid place-items-center size-10 absolute bottom-4 right-4 rounded-full bg-white/95 text-ink shadow-sm transition-[color,transform] duration-180 ease-[var(--ease-out)] [@media(hover:hover)_and_(pointer:fine)]:group-hover:text-primary [@media(hover:hover)_and_(pointer:fine)]:group-hover:scale-105">
+              <Maximize2 size={17} aria-hidden="true" />
+            </span>
+          </button>
           <div class="p-6 flex flex-col gap-2.5 flex-1">
             <div class="flex items-center justify-between gap-2 text-xs pb-2.5 border-b border-outline-variant/65">
               <span class="font-semibold text-primary">{project.categoria}</span>
@@ -92,3 +104,90 @@ const GRID_SPANS = [
     </div>
   </div>
 </section>
+
+<dialog class="studio-gallery m-auto w-[min(92vw,900px)] rounded-2xl bg-surface-lowest text-ink border border-outline-variant/80 shadow-[0_28px_72px_-20px_rgba(16,25,48,0.45)] overflow-hidden overscroll-contain backdrop:bg-ink/70 backdrop:backdrop-blur-sm" aria-label="Fotos de trabajos entregados">
+  <div class="relative">
+    <button type="button" data-gallery-close aria-label="Cerrar foto" class="absolute top-3 right-3 z-10 shadow-md">
+      <X size={19} aria-hidden="true" />
+    </button>
+    <img width="1200" height="896" class="w-full max-h-[66dvh] object-contain bg-surface-low block" alt="" />
+    <div class="flex items-center justify-between gap-4 p-4 sm:p-5 border-t border-outline-variant/80">
+      <div class="min-w-0 flex-1" aria-live="polite">
+        <div class="flex items-center gap-2.5 text-xs text-ink-muted mb-0.5">
+          <span data-gallery-counter class="font-mono-tech font-semibold text-primary tabular-nums"></span>
+          <span data-gallery-meta class="truncate"></span>
+        </div>
+        <p data-gallery-caption class="font-display text-base sm:text-xl font-bold text-ink truncate"></p>
+        <p data-gallery-detail class="text-xs sm:text-sm text-ink-muted mt-0.5 line-clamp-2 text-pretty"></p>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <button type="button" data-gallery-prev aria-label="Foto anterior"><ArrowLeft size={19} aria-hidden="true" /></button>
+        <button type="button" data-gallery-next aria-label="Foto siguiente"><ArrowRight size={19} aria-hidden="true" /></button>
+      </div>
+    </div>
+  </div>
+</dialog>
+
+<style>
+  .studio-gallery button {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    background: white;
+    border-radius: 50%;
+    border: 1px solid var(--color-outline-variant);
+    transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease, transform 150ms var(--ease-out);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .studio-gallery button:hover {
+      background: var(--color-primary);
+      border-color: var(--color-primary);
+      color: white;
+    }
+  }
+  .studio-gallery button:active {
+    transform: scale(0.94);
+  }
+</style>
+
+<script>
+  const gallery = document.querySelector<HTMLDialogElement>('.studio-gallery')!;
+  const photos = document.querySelectorAll<HTMLButtonElement>('[data-gallery-item]');
+  const preview = gallery.querySelector('img')!;
+  const caption = gallery.querySelector<HTMLElement>('[data-gallery-caption]')!;
+  const meta = gallery.querySelector<HTMLElement>('[data-gallery-meta]')!;
+  const detail = gallery.querySelector<HTMLElement>('[data-gallery-detail]')!;
+  const counter = gallery.querySelector<HTMLElement>('[data-gallery-counter]')!;
+  let index = 0;
+  let lastTrigger: HTMLButtonElement | null = null;
+
+  function showPhoto(next: number, trigger?: HTMLButtonElement) {
+    index = (next + photos.length) % photos.length;
+    const item = photos[index];
+    if (trigger) lastTrigger = trigger;
+    const photo = item.querySelector('img')!;
+    preview.src = photo.src;
+    preview.alt = photo.alt;
+    caption.textContent = item.dataset.galleryTitle || '';
+    meta.textContent = item.dataset.galleryMeta || '';
+    detail.textContent = item.dataset.galleryDetail || '';
+    counter.textContent = `${index + 1} / ${photos.length}`;
+    if (!gallery.open) gallery.showModal();
+  }
+
+  photos.forEach((photo, i) => photo.addEventListener('click', () => showPhoto(i, photo)));
+  gallery.querySelector('[data-gallery-close]')!.addEventListener('click', () => gallery.close());
+  gallery.querySelector('[data-gallery-prev]')!.addEventListener('click', () => showPhoto(index - 1));
+  gallery.querySelector('[data-gallery-next]')!.addEventListener('click', () => showPhoto(index + 1));
+  gallery.addEventListener('close', () => {
+    lastTrigger?.focus({ preventScroll: true });
+  });
+  gallery.addEventListener('click', (event) => {
+    if (event.target === gallery) gallery.close();
+  });
+  gallery.addEventListener('keydown', (event) => {
+    if (event.key === 'ArrowLeft') showPhoto(index - 1);
+    if (event.key === 'ArrowRight') showPhoto(index + 1);
+  });
+</script>

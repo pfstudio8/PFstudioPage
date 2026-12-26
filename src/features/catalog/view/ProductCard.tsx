@@ -30,7 +30,9 @@ function ProductCard({
   onAdd,
 }: ProductCardProps) {
   const mainImage = product.imagenes?.[0] ?? product.imagen;
-  const hoverImage = product.imagenes?.[1];
+
+  const detailButton = useRef<HTMLButtonElement>(null);
+  const backButton = useRef<HTMLButtonElement>(null);
   const [flipped, setFlipped] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const imgRef = useRef<HTMLImageElement | null>(null);
@@ -65,11 +67,15 @@ function ProductCard({
 
   useEffect(() => {
     if (!flipped) return;
+    backButton.current?.focus({ preventScroll: true });
     function onKeyDown(e: KeyboardEvent) {
       if (e.key === 'Escape') setFlipped(false);
     }
     document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      detailButton.current?.focus({ preventScroll: true });
+    };
   }, [flipped]);
 
   return (
@@ -79,66 +85,56 @@ function ProductCard({
         <div
           aria-hidden={flipped || undefined}
           inert={flipped || undefined}
-          className={`pf-flip-face pf-card-lift group h-full bg-surface-lowest border border-ink/[0.08] rounded-2xl overflow-hidden flex flex-col shadow-[0_8px_26px_-16px_rgba(14,16,20,0.16)] [@media(hover:hover)_and_(pointer:fine)]:hover:shadow-[0_18px_38px_-18px_rgba(14,16,20,0.22)] hover:border-ink/20 ${
+          className={`pf-flip-face pf-card-lift group h-full bg-surface-lowest border border-outline-variant/85 rounded-2xl overflow-hidden flex flex-col [@media(hover:hover)_and_(pointer:fine)]:hover:shadow-[0_18px_38px_-18px_rgba(16,25,48,0.2)] [@media(hover:hover)_and_(pointer:fine)]:hover:border-outline/60 ${
             flipped ? 'pointer-events-none' : 'pointer-events-auto'
           }`}
         >
-          {/* Product Image (click photo to inspect spec sheet) */}
-          <div
-            onClick={toggleFlip}
-            className="relative w-full aspect-[4/3] bg-surface-low overflow-hidden select-none cursor-pointer"
-          >
-            <img
-              ref={(el) => {
-                imgRef.current = el;
-                // Cached images may finish before hydration attaches onLoad.
-                if (el?.complete && el.naturalWidth > 0) setLoaded(true);
-              }}
-              onLoad={() => setLoaded(true)}
-              onError={() => setLoaded(true)}
-              src={mainImage}
-              width={1200}
-              height={896}
-              alt={product.alt}
-              loading="lazy"
-              decoding="async"
-              draggable={false}
-              className={`pf-zoom w-full h-full object-cover block ${
-                loaded ? 'opacity-100' : 'opacity-0'
-              }`}
-            />
-
-            {/* Skeleton while the image loads */}
-            {!loaded && (
-              <div className="pf-skeleton absolute inset-0 pointer-events-none" aria-hidden="true" />
-            )}
-
-            {/* Hover preview: reveal 2nd photo on desktop */}
-            {hoverImage && (
+          {/* Product Image (click photo or Detalle to inspect spec sheet) */}
+          <div className="relative w-full aspect-[4/3] bg-surface-low overflow-hidden select-none">
+            <button
+              type="button"
+              tabIndex={flipped ? -1 : 0}
+              onClick={toggleFlip}
+              aria-label={`Ver detalle de ${product.nombre}`}
+              className="block w-full h-full cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+            >
               <img
-                src={hoverImage}
+                ref={(el) => {
+                  imgRef.current = el;
+                  // Cached images may finish before hydration attaches onLoad.
+                  if (el?.complete && el.naturalWidth > 0) setLoaded(true);
+                }}
+                onLoad={() => setLoaded(true)}
+                onError={() => setLoaded(true)}
+                src={mainImage}
                 width={1200}
                 height={896}
-                alt=""
-                aria-hidden="true"
+                alt={product.alt}
                 loading="lazy"
                 decoding="async"
                 draggable={false}
-                className="pf-zoom absolute inset-0 w-full h-full object-cover pointer-events-none opacity-0 [@media(hover:hover)_and_(pointer:fine)]:group-hover:opacity-100"
+                className={`pf-zoom w-full h-full object-cover block ${
+                  loaded ? 'opacity-100' : 'opacity-0'
+                }`}
               />
-            )}
+
+              {/* Skeleton while the image loads */}
+              {!loaded && (
+                <div className="pf-skeleton absolute inset-0 pointer-events-none" aria-hidden="true" />
+              )}
+            </button>
 
             {/* Badges: discount first (strongest signal), then merch badge */}
-            <div className="absolute top-2.5 left-2.5 flex flex-col items-start gap-1.5">
+            <div className="absolute top-2.5 left-2.5 flex flex-col items-start gap-1.5 pointer-events-none">
             {discountPct > 0 && (
               <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-rose-600 text-white text-[11px] font-bold tabular-nums shadow-sm">
-                {discountPct}% OFF
+                {discountPct}%&nbsp;OFF
               </span>
             )}
             {product.badge && (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-ink/88 text-on-primary text-[10.5px] font-semibold tracking-[-0.01em] backdrop-blur-xs">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-ink/88 text-on-primary text-xs font-semibold tracking-[-0.01em] backdrop-blur-xs">
                 <span
-                  className="w-1.5 h-1.5 rounded-full bg-cmyk-magenta shrink-0"
+                  className="w-1.5 h-1.5 rounded-full bg-yellow-300 shrink-0"
                   aria-hidden="true"
                 />
                 <span>{product.badge}</span>
@@ -150,14 +146,12 @@ function ProductCard({
             <button
               type="button"
               tabIndex={flipped ? -1 : 0}
-              onClick={(e) => {
-                e.stopPropagation();
-                setFlipped(true);
-              }}
+              onClick={() => setFlipped(true)}
+              ref={detailButton}
               aria-label={`Ver descripción y ficha técnica de ${product.nombre}`}
-              className="absolute top-2.5 right-2.5 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-surface-lowest/92 hover:bg-surface-lowest border border-outline-variant/80 text-ink text-[10.5px] font-semibold shadow-xs backdrop-blur-xs active:scale-[0.96] transition-[background-color,border-color,transform] duration-150 ease-[var(--ease-out)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+              className="absolute top-2.5 right-2.5 inline-flex items-center gap-1 min-h-[34px] px-3 py-1 rounded-full bg-surface-lowest/94 hover:bg-surface-lowest border border-outline-variant/80 text-ink text-xs font-semibold shadow-xs backdrop-blur-xs active:scale-[0.96] transition-[background-color,border-color,transform] duration-150 ease-[var(--ease-out)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
-              <Info className="w-3 h-3 text-primary shrink-0" aria-hidden="true" />
+              <Info className="w-3.5 h-3.5 text-primary shrink-0" aria-hidden="true" />
               <span>Detalle</span>
             </button>
           </div>
@@ -166,10 +160,10 @@ function ProductCard({
           <div className="p-5 flex flex-col gap-3.5 flex-1">
             {/* Product Title & Spec (what it is comes first) */}
             <div className="min-w-0 flex flex-col gap-0.5">
-              <h3 className="font-display text-[17.5px] font-bold tracking-[-0.02em] text-ink leading-snug text-balance group-hover:text-primary transition-colors">
+              <h3 className="font-display text-[20px] font-bold tracking-[-0.02em] text-ink leading-snug text-balance [@media(hover:hover)_and_(pointer:fine)]:group-hover:text-primary transition-colors">
                 {product.nombre}
               </h3>
-              <p className="text-[12px] font-medium text-ink-muted truncate">
+              <p className="text-[14px] font-medium text-ink-muted">
                 {product.spec}
               </p>
             </div>
@@ -194,9 +188,9 @@ function ProductCard({
                     );
                   })}
                 </div>
-                <span className="text-[11.5px] font-semibold text-ink tabular-nums">{rating.toFixed(1)}</span>
+                <span className="text-[12.5px] font-semibold text-ink tabular-nums">{rating.toFixed(1)}</span>
                 {product.reviews !== undefined && (
-                  <span className="text-[11.5px] text-ink-muted tabular-nums">
+                  <span className="text-[12.5px] text-ink-muted tabular-nums">
                     ({product.reviews} {product.reviews === 1 ? 'opinión' : 'opiniones'})
                   </span>
                 )}
@@ -221,11 +215,11 @@ function ProductCard({
                 )}
               </div>
               {isOutOfStock ? (
-                <span className="px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 ring-1 ring-rose-200/80 text-[10.5px] font-semibold">
+                <span className="px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 ring-1 ring-rose-200/80 text-xs font-semibold">
                   Sin stock
                 </span>
               ) : isLowStock ? (
-                <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 ring-1 ring-amber-200/80 text-[10.5px] font-semibold tabular-nums">
+                <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 ring-1 ring-amber-200/80 text-xs font-semibold tabular-nums">
                   Últimas {stock}&nbsp;u.
                 </span>
               ) : null}
@@ -255,9 +249,9 @@ function ProductCard({
                     tabIndex={flipped ? -1 : 0}
                     aria-pressed={selected}
                     onClick={() => onSelectVariant(product.id, variant.id)}
-                    className={`inline-flex items-center gap-1 min-h-[28px] px-2.5 py-0.5 rounded-full text-[11.5px] font-medium border active:scale-[0.97] transition-[background-color,border-color,color,transform] duration-150 ease-[var(--ease-out)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink ${
+                    className={`inline-flex items-center gap-1 min-h-[36px] px-3 py-1 rounded-full text-[12.5px] font-medium border active:scale-[0.97] transition-[background-color,border-color,color,transform] duration-150 ease-[var(--ease-out)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
                       selected
-                        ? 'bg-ink text-on-primary border-ink'
+                        ? 'bg-primary-container text-on-primary-container border-primary'
                         : 'bg-surface text-ink-muted border-outline-variant hover:border-ink hover:text-ink'
                     } ${variantEmpty ? 'opacity-55 line-through' : ''}`}
                   >
@@ -265,7 +259,7 @@ function ProductCard({
                     {variant.extraPrice > 0 && (
                       <span
                         className={`font-mono-tech text-[10px] tabular-nums ${
-                          selected ? 'text-white/75' : 'text-outline'
+                          selected ? 'text-primary-hover' : 'text-ink-muted'
                         }`}
                       >
                         +{formatARS(variant.extraPrice)}
@@ -284,24 +278,24 @@ function ProductCard({
                 tabIndex={flipped ? -1 : 0}
                 onClick={handleAdd}
                 aria-live="polite"
-                className={`w-full inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 rounded-full font-semibold text-[13.5px] transition-[background-color,transform,box-shadow] duration-150 ease-[var(--ease-out)] cursor-pointer active:scale-[0.97] disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink ${
+                className={`w-full inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 rounded-full font-semibold text-[14.5px] transition-[background-color,transform,box-shadow] duration-150 ease-[var(--ease-out)] cursor-pointer active:scale-[0.97] disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink ${
                   isOutOfStock
                     ? 'bg-surface-container text-ink-muted'
                     : isJustAdded
                       ? 'bg-success text-on-primary shadow-[0_6px_14px_-6px_rgba(19,115,51,0.45)]'
-                      : 'bg-primary text-on-primary hover:bg-primary-hover shadow-[0_6px_14px_-6px_rgba(200,14,104,0.45)]'
+                      : 'bg-primary text-on-primary hover:bg-primary-hover shadow-[0_6px_14px_-6px_rgba(31,76,245,0.45)]'
                 }`}
               >
                 {isOutOfStock ? (
                   <span>Sin stock disponible</span>
                 ) : isJustAdded ? (
                   <>
-                    <Check className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <Check className="size-4 shrink-0" aria-hidden="true" />
                     <span>Agregado</span>
                   </>
                 ) : (
                   <>
-                    <ShoppingBag className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <ShoppingBag className="size-4 shrink-0" aria-hidden="true" />
                     <span>Agregar al carrito</span>
                   </>
                 )}
@@ -312,10 +306,9 @@ function ProductCard({
 
         {/* ══ BACK FACE (Animated Flip Description & Spec Sheet) ═══════════ */}
         <div
-          onClick={toggleFlip}
           aria-hidden={!flipped || undefined}
           inert={!flipped || undefined}
-          className={`pf-flip-face pf-flip-back h-full bg-surface-lowest border-[1.5px] border-ink rounded-2xl overflow-hidden flex flex-col shadow-[0_18px_40px_-18px_rgba(14,16,20,0.24)] cursor-pointer ${
+          className={`pf-flip-face pf-flip-back h-full bg-surface-lowest border-[1.5px] border-ink rounded-2xl overflow-hidden flex flex-col shadow-[0_18px_40px_-18px_rgba(16,25,48,0.22)] ${
             flipped ? 'pointer-events-auto' : 'pointer-events-none'
           }`}
         >
@@ -325,22 +318,18 @@ function ProductCard({
             {/* Back Header */}
             <div className="flex items-start justify-between gap-2 pb-3 border-b border-outline-variant">
               <div className="min-w-0">
-                <span className="font-mono-tech text-[10.5px] font-semibold tracking-[0.04em] uppercase text-primary">
-                  Ficha técnica
-                </span>
-                <h3 className="font-display text-[19px] font-bold tracking-[-0.02em] text-ink leading-snug mt-0.5">
+                <h3 className="font-display text-[19px] font-bold tracking-[-0.02em] text-ink leading-snug text-balance">
                   {product.nombre}
                 </h3>
+                <p className="text-xs font-medium text-ink-muted mt-0.5">{product.spec}</p>
               </div>
               <button
                 type="button"
                 tabIndex={flipped ? 0 : -1}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setFlipped(false);
-                }}
+                onClick={() => setFlipped(false)}
+                ref={backButton}
                 aria-label={`Volver al frente de ${product.nombre}`}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-outline-variant bg-surface text-ink text-[11.5px] font-semibold hover:border-ink active:scale-[0.96] transition-[border-color,transform] duration-150 ease-[var(--ease-out)] shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+                className="inline-flex items-center gap-1 min-h-[34px] px-3 py-1 rounded-full border border-outline-variant bg-surface text-ink text-[12.5px] font-semibold hover:border-ink active:scale-[0.96] transition-[border-color,transform] duration-150 ease-[var(--ease-out)] shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               >
                 <RotateCcw className="w-3 h-3 shrink-0" aria-hidden="true" />
                 <span>Volver</span>
@@ -348,7 +337,7 @@ function ProductCard({
             </div>
 
             {/* Description */}
-            <p className="text-[13.5px] text-ink/85 leading-[1.6] text-pretty">
+            <p className="text-[14.5px] text-ink/85 leading-[1.6] text-pretty">
               {product.detalle}
             </p>
 
@@ -375,10 +364,7 @@ function ProductCard({
             </p>
 
             {/* Back Footer: Price + Add CTA */}
-            <div
-              className="mt-auto pt-3 border-t border-outline-variant flex items-center justify-between gap-2.5"
-              onClick={(e) => e.stopPropagation()}
-            >
+            <div className="mt-auto pt-3 border-t border-outline-variant flex items-center justify-between gap-2.5">
               <div className="flex flex-col min-w-0">
                 <span className="text-[11px] font-medium text-ink-muted">Precio</span>
                 <span className="font-mono-tech text-[18px] font-semibold tracking-[-0.02em] text-ink tabular-nums leading-tight">
@@ -396,7 +382,7 @@ function ProductCard({
                 tabIndex={flipped ? 0 : -1}
                 onClick={handleAdd}
                 aria-live="polite"
-                className={`inline-flex items-center justify-center gap-1.5 min-h-[38px] px-4 rounded-full font-semibold text-xs whitespace-nowrap shrink-0 transition-[background-color,transform] duration-150 ease-[var(--ease-out)] cursor-pointer active:scale-[0.97] disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink ${
+                className={`inline-flex items-center justify-center gap-1.5 min-h-[42px] px-4 rounded-full font-semibold text-xs whitespace-nowrap shrink-0 transition-[background-color,transform] duration-150 ease-[var(--ease-out)] cursor-pointer active:scale-[0.97] disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
                   isOutOfStock
                     ? 'bg-surface-container text-ink-muted'
                     : isJustAdded
@@ -408,12 +394,12 @@ function ProductCard({
                   <span>Sin stock</span>
                 ) : isJustAdded ? (
                   <>
-                    <Check className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <Check className="size-4 shrink-0" aria-hidden="true" />
                     <span>Agregado</span>
                   </>
                 ) : (
                   <>
-                    <ShoppingBag className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <ShoppingBag className="size-4 shrink-0" aria-hidden="true" />
                     <span>Agregar</span>
                   </>
                 )}

@@ -17,6 +17,8 @@ import {
 
 export type CatalogSort = 'destacados' | 'precio-asc' | 'precio-desc' | 'nombre';
 
+const VALID_SORTS = new Set<CatalogSort>(['destacados', 'precio-asc', 'precio-desc', 'nombre']);
+
 interface ProductCardViewModel {
   product: Product;
   activeVariant: ProductVariant;
@@ -73,7 +75,7 @@ export function useCatalogController({ syncUrl = true }: { syncUrl?: boolean } =
   }, []);
 
   const syncCatalogUrl = useCallback(
-    (nextCategory: CatalogFilter, nextQuery: string) => {
+    (nextCategory: CatalogFilter, nextQuery: string, nextSort: CatalogSort) => {
       if (!syncUrl || typeof window === 'undefined') return;
       const url = new URL(window.location.href);
       if (nextCategory === 'todos') {
@@ -86,6 +88,11 @@ export function useCatalogController({ syncUrl = true }: { syncUrl?: boolean } =
         url.searchParams.set('q', trimmed);
       } else {
         url.searchParams.delete('q');
+      }
+      if (nextSort === 'destacados') {
+        url.searchParams.delete('orden');
+      } else {
+        url.searchParams.set('orden', nextSort);
       }
       url.searchParams.delete('modo');
       window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
@@ -100,8 +107,11 @@ export function useCatalogController({ syncUrl = true }: { syncUrl?: boolean } =
       const params = new URLSearchParams(window.location.search);
       const urlCategory = params.get('categoria') || 'todos';
       const urlQuery = params.get('q') || '';
+      const rawSort = params.get('orden') as CatalogSort | null;
+      const urlSort: CatalogSort = rawSort && VALID_SORTS.has(rawSort) ? rawSort : 'destacados';
       setActiveFilter(urlCategory);
       setSearchQueryState(urlQuery);
+      setSortBy(urlSort);
     }
 
     readFromLocation();
@@ -114,24 +124,32 @@ export function useCatalogController({ syncUrl = true }: { syncUrl?: boolean } =
   const handleSetActiveFilter = useCallback(
     (nextCategory: CatalogFilter) => {
       setActiveFilter(nextCategory);
-      syncCatalogUrl(nextCategory, searchQuery);
+      syncCatalogUrl(nextCategory, searchQuery, sortBy);
     },
-    [searchQuery, syncCatalogUrl],
+    [searchQuery, sortBy, syncCatalogUrl],
   );
 
   const handleSetSearchQuery = useCallback(
     (nextQuery: string) => {
       setSearchQueryState(nextQuery);
-      syncCatalogUrl(activeFilter, nextQuery);
+      syncCatalogUrl(activeFilter, nextQuery, sortBy);
     },
-    [activeFilter, syncCatalogUrl],
+    [activeFilter, sortBy, syncCatalogUrl],
+  );
+
+  const handleSetSortBy = useCallback(
+    (nextSort: CatalogSort) => {
+      setSortBy(nextSort);
+      syncCatalogUrl(activeFilter, searchQuery, nextSort);
+    },
+    [activeFilter, searchQuery, syncCatalogUrl],
   );
 
   const clearFilters = useCallback(() => {
     setActiveFilter('todos');
     setSearchQueryState('');
     setSortBy('destacados');
-    syncCatalogUrl('todos', '');
+    syncCatalogUrl('todos', '', 'destacados');
   }, [syncCatalogUrl]);
 
   useEffect(() => {
@@ -290,7 +308,7 @@ export function useCatalogController({ syncUrl = true }: { syncUrl?: boolean } =
     countByCategory,
     setActiveFilter: handleSetActiveFilter,
     setSearchQuery: handleSetSearchQuery,
-    setSortBy,
+    setSortBy: handleSetSortBy,
     clearFilters,
     selectVariant,
     addProduct,

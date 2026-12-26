@@ -577,7 +577,7 @@ describe('Frontend auth logout transition & PanelShell brand navigation', () => 
     }
   });
 
-  it('7. AuthLoaderView renderiza las 8 letras PFSTUDIO con coreografía distinta de login/logout y fade-out limpio', async () => {
+  it('7. AuthLoaderView renderiza las 8 letras PFSTUDIO en órbita con sentidos distintos y fade-out limpio', async () => {
     let currentState = null;
     const AuthLoaderView = await loadComponentWithAuthState(
       'src/features/auth/view/AuthLoaderView.tsx',
@@ -587,10 +587,10 @@ describe('Frontend auth logout transition & PanelShell brand navigation', () => 
     try {
       currentState = { transition: { kind: 'login', userName: 'Facundo', exiting: false } };
       const htmlLogin = renderToStaticMarkup(React.createElement(AuthLoaderView));
-      assert.match(htmlLogin, /animate-pf-loader-in/);
+      assert.match(htmlLogin, /pf-orbit-enter/);
       assert.match(htmlLogin, /opacity-100/);
-      assert.match(htmlLogin, /pf-letter-imprint/);
-      assert.match(htmlLogin, /pf-heat-sweep-in/);
+      assert.match(htmlLogin, /pf-orbit-forward/);
+      assert.match(htmlLogin, /pf-orbit-slot/);
       assert.doesNotMatch(htmlLogin, /300 DPI|CALIBRANDO ACCESO|CACHÉ LIMPIA/i);
       for (const ch of ['P', 'F', 'S', 'T', 'U', 'D', 'I', 'O']) {
         assert.match(
@@ -602,9 +602,9 @@ describe('Frontend auth logout transition & PanelShell brand navigation', () => 
 
       currentState = { transition: { kind: 'logout', userName: 'Ana', exiting: false } };
       const htmlLogout = renderToStaticMarkup(React.createElement(AuthLoaderView));
-      assert.match(htmlLogout, /animate-pf-loader-in/);
-      assert.match(htmlLogout, /pf-letter-release/);
-      assert.match(htmlLogout, /pf-heat-sweep-out/);
+      assert.match(htmlLogout, /pf-orbit-enter/);
+      assert.match(htmlLogout, /pf-orbit-reverse/);
+      assert.match(htmlLogout, /pf-orbit-slot/);
       assert.doesNotMatch(htmlLogout, /DESCONECTANDO|CACHÉ LIMPIA/i);
 
       currentState = { transition: { kind: 'logout', userName: 'Ana', exiting: true } };
@@ -612,8 +612,8 @@ describe('Frontend auth logout transition & PanelShell brand navigation', () => 
       assert.match(htmlExiting, /opacity-0 pointer-events-none/);
       assert.doesNotMatch(
         htmlExiting,
-        /animate-pf-loader-in/,
-        'No debe mantener animate-pf-loader-in durante exiting o bloquearía opacity-0',
+        /pf-orbit-enter/,
+        'No debe mantener pf-orbit-enter durante exiting o bloquearía opacity-0',
       );
 
       currentState = { transition: null };
@@ -711,6 +711,18 @@ describe('Frontend auth logout transition & PanelShell brand navigation', () => 
         'AuthSlideView no debe inyectar <link rel="preload"> antes del root <div> dentro de <astro-island>',
       );
       assert.match(html, /^<div class="min-h-screen/);
+      assert.match(html, /class="access-card"/);
+      assert.ok(html.indexOf('class="access-workspace"') < html.indexOf('class="access-stage"'), "Login a la izquierda, visual a la derecha");
+      assert.doesNotMatch(html, /access-print-edition|access-print-cross|access-index/);
+      assert.match(html, /class="studio-art-action"/);
+      assert.match(html, /<section class="access-pane access-login" aria-label="Iniciar sesión">/);
+      assert.match(html, /<section class="access-pane access-register" inert=""/);
+      for (const id of ['login-email', 'login-pass', 'reg-email', 'reg-pass', 'reg-confirm', 'reg-name', 'reg-wa']) {
+        assert.equal(html.split('id="' + id + '"').length, 2, 'Campo único ' + id);
+        assert.ok(html.includes('for="' + id + '"'), 'Etiqueta asociada a ' + id);
+      }
+      assert.match(html, /autoComplete="current-password"/i);
+      assert.match(html, /autoComplete="new-password"/i);
     } finally {
       delete globalThis.__PF_TEST_AUTH_STATE__;
     }
@@ -749,6 +761,18 @@ describe('Frontend auth logout transition & PanelShell brand navigation', () => 
       assert.equal(received.length, 1);
       assert.equal(received[0].tone, 'error');
       assert.equal(received[0].title, 'Error de acceso');
+
+      const onAction = () => {};
+      mod.exports.notifySuccess('Agregado al carrito', 'Taza', {
+        thumbnail: '/images/product-taza.jpg',
+        groupKey: 'cart-add',
+        actionLabel: 'Ver carrito',
+        onAction,
+      });
+      assert.equal(received[1].thumbnail, '/images/product-taza.jpg');
+      assert.equal(received[1].groupKey, 'cart-add');
+      assert.equal(received[1].onAction, onAction);
+      assert.ok(received[1].durationMs > globalThis.window.__PF_SONNER_QUEUE__[0].durationMs);
     } finally {
       globalThis.window = prevWindow;
     }

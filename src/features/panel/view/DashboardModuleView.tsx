@@ -41,6 +41,7 @@ interface DashboardStats {
   productosActivos: number;
   stockTotal: number | null;
   pedidosConfirmados: number;
+  pedidosPendientes?: number;
   facturacionConfirmada: number;
   pedidosRevertidos: number;
   misPedidosCount: number;
@@ -135,8 +136,10 @@ export default function DashboardModuleView() {
   const [emails, setEmails] = useState<OutboxRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [loadError, setLoadError] = useState(false);
 
   const loadDashboard = useCallback(async (isManual = false) => {
+    setLoadError(false);
     if (isManual) setRefreshing(true);
     else setLoading(true);
     try {
@@ -146,6 +149,7 @@ export default function DashboardModuleView() {
       setStats(dashRes.stats);
       setEmails(dashRes.recentEmails || []);
     } catch (err) {
+      setLoadError(true);
       notifyError(
         'No pudimos cargar el panel',
         err instanceof ApiError ? err.message : 'Error de red.',
@@ -201,14 +205,28 @@ export default function DashboardModuleView() {
       }
       headerActions={headerActions}
     >
-      {loading || !stats ? (
+      {loading ? (
         <DashboardSkeleton />
+      ) : !stats ? (
+        <section className="pf-admin-empty" role="status">
+          <h2>No pudimos cargar los indicadores</h2>
+          <p>Volvé a intentar para consultar los datos del taller.</p>
+          <button type="button" onClick={() => void loadDashboard(true)} disabled={refreshing}>{refreshing ? "Actualizando…" : "Reintentar"}</button>
+        </section>
       ) : (
-        <div className="flex flex-col gap-6">
+        <div className="pf-dashboard flex flex-col gap-6">
+          {loadError && <p className="pf-admin-refresh-warning" role="status">No se pudo actualizar. Se muestran los últimos datos disponibles.</p>}
+          <div className="pf-dashboard-label"><h2>El taller en números</h2><span>{stats.scope === "global" ? "Vista general" : "Vista personal"}</span></div>
+          {(stats.pedidosPendientes ?? 0) > 0 && (
+            <a href="/panel/mis-pedidos" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-amber-950">
+              <span><strong>{stats.pedidosPendientes}</strong> {stats.pedidosPendientes === 1 ? 'pedido pendiente de confirmación' : 'pedidos pendientes de confirmación'}</span>
+              <span className="inline-flex items-center gap-1 text-sm font-semibold">Revisar pedidos <ArrowUpRight size={15} aria-hidden="true" /></span>
+            </a>
+          )}
           {/* Unified 4-Cell Executive Workshop Ledger */}
           <section
             aria-label="Indicadores principales del taller"
-            className="rounded-2xl bg-surface-lowest border border-ink/[0.08] shadow-[0_10px_30px_-20px_rgba(14,16,20,0.16)] overflow-hidden"
+            className="pf-dashboard-ledger rounded-2xl bg-surface-lowest border border-ink/[0.08] shadow-[0_10px_30px_-20px_rgba(14,16,20,0.16)] overflow-hidden"
           >
             <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-outline-variant/80">
               <a
@@ -216,7 +234,7 @@ export default function DashboardModuleView() {
                 className="group p-5 sm:p-6 flex flex-col justify-between gap-3 hover:bg-surface/80 transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-medium text-ink-muted">Facturación confirmada</span>
+                  <span className="text-xs font-medium text-ink-muted"><Receipt size={18} aria-hidden="true" />Facturación confirmada</span>
                   <ArrowUpRight
                     className="w-3.5 h-3.5 text-ink-muted group-hover:text-primary transition-[color,transform] duration-150 [@media(hover:hover)_and_(pointer:fine)]:group-hover:translate-x-0.5 [@media(hover:hover)_and_(pointer:fine)]:group-hover:-translate-y-0.5"
                     aria-hidden="true"
@@ -236,7 +254,7 @@ export default function DashboardModuleView() {
                 className="group p-5 sm:p-6 flex flex-col justify-between gap-3 hover:bg-surface/80 transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-medium text-ink-muted">Productos activos</span>
+                  <span className="text-xs font-medium text-ink-muted"><Package size={18} aria-hidden="true" />Productos activos</span>
                   <ArrowUpRight
                     className="w-3.5 h-3.5 text-ink-muted group-hover:text-primary transition-[color,transform] duration-150 [@media(hover:hover)_and_(pointer:fine)]:group-hover:translate-x-0.5 [@media(hover:hover)_and_(pointer:fine)]:group-hover:-translate-y-0.5"
                     aria-hidden="true"
@@ -253,14 +271,14 @@ export default function DashboardModuleView() {
                 className="group p-5 sm:p-6 flex flex-col justify-between gap-3 hover:bg-surface/80 transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-medium text-ink-muted">Stock en taller</span>
+                  <span className="text-xs font-medium text-ink-muted"><ShoppingBag size={18} aria-hidden="true" />Stock en taller</span>
                   <ArrowUpRight
                     className="w-3.5 h-3.5 text-ink-muted group-hover:text-primary transition-[color,transform] duration-150 [@media(hover:hover)_and_(pointer:fine)]:group-hover:translate-x-0.5 [@media(hover:hover)_and_(pointer:fine)]:group-hover:-translate-y-0.5"
                     aria-hidden="true"
                   />
                 </div>
                 <div className="font-mono-tech text-[26px] leading-none font-bold tracking-[-0.03em] text-ink tabular-nums">
-                  {stats.stockTotal ?? 0}
+                  {stats.stockTotal ?? "—"}
                   <span className="text-sm font-medium text-ink-muted ml-1">u.</span>
                 </div>
                 <span className="text-xs text-ink-muted">Unidades listas para estampar</span>
@@ -271,14 +289,14 @@ export default function DashboardModuleView() {
                 className="group p-5 sm:p-6 flex flex-col justify-between gap-3 hover:bg-surface/80 transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-medium text-ink-muted">Cuentas activas</span>
+                  <span className="text-xs font-medium text-ink-muted"><Users size={18} aria-hidden="true" />Cuentas activas</span>
                   <ArrowUpRight
                     className="w-3.5 h-3.5 text-ink-muted group-hover:text-primary transition-[color,transform] duration-150 [@media(hover:hover)_and_(pointer:fine)]:group-hover:translate-x-0.5 [@media(hover:hover)_and_(pointer:fine)]:group-hover:-translate-y-0.5"
                     aria-hidden="true"
                   />
                 </div>
                 <div className="font-mono-tech text-[26px] leading-none font-bold tracking-[-0.03em] text-ink tabular-nums">
-                  {stats.usuariosActivos ?? 1}
+                  {stats.usuariosActivos ?? "—"}
                 </div>
                 <span className="text-xs text-ink-muted">Clientes y perfiles registrados</span>
               </a>
@@ -289,7 +307,7 @@ export default function DashboardModuleView() {
           {/* Compact Quick-Action Strip */}
           <nav
             aria-label="Accesos rápidos del taller"
-            className="flex flex-wrap items-center gap-2"
+            className="pf-dashboard-shortcuts flex flex-wrap items-center gap-2"
           >
             <a
               href="/panel/productos"
@@ -322,7 +340,8 @@ export default function DashboardModuleView() {
           </nav>
 
           {/* Operations Feed: Order Movements + System Outbox */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          <div className="pf-dashboard-label"><h2>Actividad del estudio</h2><span>Últimos registros</span></div>
+          <div className="pf-dashboard-feed grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
             <section className="lg:col-span-7 rounded-2xl bg-surface-lowest border border-ink/[0.08] shadow-[0_10px_30px_-20px_rgba(14,16,20,0.14)] overflow-hidden">
               <div className="px-5 py-4 border-b border-outline-variant/80 flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5 min-w-0">

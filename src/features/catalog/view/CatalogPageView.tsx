@@ -34,7 +34,7 @@ export default function CatalogPageView() {
   return (
     <div className="bg-surface min-h-[75vh]">
       {/* Studio Catalog Header */}
-      <section className="bg-surface-lowest border-b border-outline-variant">
+      <section className="bg-gradient-to-r from-[#eff8ff] to-[#cbe8ff]">
         <div className="max-w-[1280px] mx-auto px-5 sm:px-6 lg:px-8 py-8 sm:py-11">
           <div className="flex flex-col gap-5">
             {/* Breadcrumb */}
@@ -68,12 +68,11 @@ export default function CatalogPageView() {
             {/* Title + Live Count */}
             <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
               <div className="min-w-0">
-                <h1 className="font-display text-[clamp(1.9rem,3.6vw,2.75rem)] leading-[1.06] font-extrabold tracking-[-0.03em] text-ink text-balance">
+                <h1 className="font-display text-[clamp(2.15rem,4vw,3.5rem)] leading-[1.06] font-bold tracking-[-0.03em] text-ink text-balance">
                   {headingTitle}
                 </h1>
                 <p className="text-sm sm:text-base text-ink-muted mt-2 max-w-[54ch] text-pretty">
-                  Elegí la pieza, seleccioná su variante y sumala al carrito. Aprobás la muestra
-                  digital sin cargo antes de imprimir.
+                  Elegí tu producto y su variante. Antes de imprimir, te enviamos una muestra digital gratis.
                 </p>
               </div>
 
@@ -87,15 +86,14 @@ export default function CatalogPageView() {
                 </span>
                 <a
                   href="/#empresas"
-                  className="font-semibold text-ink underline decoration-outline underline-offset-4 hover:text-primary hover:decoration-primary transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+                  className="font-semibold text-ink underline decoration-outline underline-offset-4 hover:text-primary hover:decoration-primary transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                 >
-                  ¿Comprás por mayor? Hasta 30% OFF
+                  ¿Comprás por mayor? Hasta 30%&nbsp;OFF
                 </a>
               </div>
             </div>
           </div>
         </div>
-        <div className="h-[2px] w-full cmyk-bar" aria-hidden="true" />
       </section>
 
       {/* Controls + Product Grid */}
@@ -118,7 +116,7 @@ export default function CatalogPageView() {
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Buscar taza, remera, botella, vinilo…"
               autoComplete="off"
-              className="w-full h-11 pl-10 pr-10 rounded-xl border border-outline-variant bg-surface-lowest text-sm text-ink placeholder:text-outline hover:border-outline focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-ink transition-colors"
+              className="w-full h-11 pl-10 pr-10 rounded-xl border border-outline-variant bg-surface-lowest text-sm text-ink placeholder:text-ink-muted/80 hover:border-outline focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-primary transition-colors"
             />
             {searchQuery && (
               <button
@@ -165,9 +163,9 @@ export default function CatalogPageView() {
 
         {/* Dynamic Category Chips Rail (scales to 10+ categories cleanly on mobile & desktop) */}
         <div
-          role="tablist"
+          role="group"
           aria-label="Filtrar por categoría"
-          className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-2 -mx-5 px-5 sm:mx-0 sm:px-0 sm:flex-wrap mb-8"
+          className="flex items-center gap-2 overflow-x-auto overscroll-x-contain no-scrollbar pb-2 -mx-5 px-5 sm:mx-0 sm:px-0 sm:flex-wrap mb-8"
         >
           {categoryTabs.map((tab) => {
             const isActive = activeFilter === tab.codigo;
@@ -176,19 +174,18 @@ export default function CatalogPageView() {
               <button
                 key={tab.codigo}
                 type="button"
-                role="tab"
-                aria-selected={isActive}
+                aria-pressed={isActive}
                 onClick={() => setActiveFilter(tab.codigo)}
-                className={`inline-flex items-center gap-2 min-h-[38px] px-3.5 py-1.5 rounded-full text-xs sm:text-[13px] font-semibold whitespace-nowrap border active:scale-[0.97] transition-[background-color,border-color,color,transform] duration-150 ease-[var(--ease-out)] cursor-pointer shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink ${
+                className={`inline-flex items-center gap-2 min-h-[38px] px-3.5 py-1.5 rounded-full text-xs sm:text-[13px] font-semibold whitespace-nowrap border active:scale-[0.97] transition-[background-color,border-color,color,transform] duration-150 ease-[var(--ease-out)] cursor-pointer shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
                   isActive
-                    ? 'bg-ink text-on-primary border-ink'
+                    ? 'bg-primary text-on-primary border-primary'
                     : 'bg-surface-lowest text-ink-muted border-outline-variant hover:border-ink hover:text-ink'
                 }`}
               >
                 <span>{tab.nombre}</span>
                 <span
                   className={`font-mono-tech text-[11px] tabular-nums ${
-                    isActive ? 'text-white/75' : 'text-outline'
+                    isActive ? 'text-white/75' : 'text-ink-muted'
                   }`}
                 >
                   {count}

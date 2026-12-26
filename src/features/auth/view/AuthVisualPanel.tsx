@@ -1,168 +1,111 @@
-import { ArrowLeft, ArrowRight, Check } from 'lucide-react';
+import { ArrowLeft, ArrowRight } from 'lucide-react';
 import { SITE_CONFIG } from '@shared/config/site';
 import EyeTracker from '@shared/ui/EyeTracker';
 import { AUTH_COPY, type AuthVisualKey } from '../model/auth.model';
+import './AuthVisualPanel.css';
 
 interface AuthVisualPanelProps {
   visualKey: AuthVisualKey;
-  onAction: () => void;
+  onAction?: () => void;
   actionHref?: string;
+  disabled?: boolean;
+  verifying?: boolean;
+  showBrandHeader?: boolean;
+  compactAccess?: boolean;
 }
 
-const VISUAL_KEYS: AuthVisualKey[] = ['login', 'register', 'recovery'];
-
-const STUDIO_GUARANTEES = [
-  'Muestra digital sin cargo antes de prensar',
-  `Producción propia en ${SITE_CONFIG.productionTime}`,
-  'Seguimiento en vivo de todos tus pedidos',
-] as const;
+const SCENES: Record<AuthVisualKey, { src: string; line: string }> = {
+  login: {
+    src: '/images/auth-login-visual.jpg',
+    line: 'Sublimación HD a pedido, con muestra digital antes de imprimir.',
+  },
+  register: {
+    src: '/images/auth-register-visual.jpg',
+    line: 'Desde una unidad o por mayor, sin pedido mínimo.',
+  },
+  recovery: {
+    src: '/images/auth-recovery-visual.jpg',
+    line: 'Recuperá tu acceso para seguir tus pedidos y diseños.',
+  },
+};
 
 export default function AuthVisualPanel({
   visualKey,
   onAction,
+  disabled,
+  compactAccess = false,
   actionHref,
+  verifying,
+  showBrandHeader = false,
 }: AuthVisualPanelProps) {
-  const activeCopy = AUTH_COPY[visualKey];
-  const isGoingToRegister = activeCopy.switchIcon === 'register';
+  const caption = verifying
+    ? 'Confirmá tu correo para activar tu cuenta.'
+    : SCENES[visualKey].line;
 
-  const ctaContent = (
-    <>
-      {!isGoingToRegister && (
-        <ArrowLeft
-          className="w-3.5 h-3.5 shrink-0 transition-transform duration-180 ease-[var(--ease-out)] [@media(hover:hover)_and_(pointer:fine)]:group-hover:-translate-x-0.5"
-          aria-hidden="true"
-        />
-      )}
-      <span>{activeCopy.switchCta}</span>
-      {isGoingToRegister && (
-        <ArrowRight
-          className="w-3.5 h-3.5 shrink-0 transition-transform duration-180 ease-[var(--ease-out)] [@media(hover:hover)_and_(pointer:fine)]:group-hover:translate-x-0.5"
-          aria-hidden="true"
-        />
-      )}
-    </>
-  );
-
-  const ctaClasses =
-    'group shrink-0 inline-flex items-center justify-center gap-1.5 min-h-[40px] rounded-full bg-surface-lowest text-ink px-4.5 text-xs font-semibold hover:bg-primary hover:text-on-primary active:scale-[0.97] transition-[background-color,color,transform] duration-150 ease-[var(--ease-out)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white cursor-pointer';
+  const promo = compactAccess && !verifying && onAction ? AUTH_COPY[visualKey] : null;
 
   return (
-    <aside className="relative h-full w-full bg-ink text-on-primary overflow-hidden flex flex-col justify-between p-8 xl:p-11">
-      {/* Full-Bleed Studio Photography with Crossfade */}
-      {VISUAL_KEYS.map((key) => {
-        const copy = AUTH_COPY[key];
-        const isActive = visualKey === key;
-        return (
+    <aside className="studio-art" data-scene={visualKey} data-compact-access={compactAccess || undefined}>
+      <div className="studio-art-backdrop" aria-hidden="true">
+        {(Object.keys(SCENES) as AuthVisualKey[]).map((key) => (
           <img
             key={key}
-            src={copy.image}
+            src={SCENES[key].src}
+            alt=""
             width={1200}
             height={900}
-            alt={copy.imageAlt}
             decoding="async"
             fetchPriority="low"
-            className={`absolute inset-0 w-full h-full object-cover transition-[opacity,transform] duration-500 ease-[var(--ease-out)] motion-reduce:transition-opacity ${
-              isActive ? 'opacity-45 scale-100' : 'opacity-0 scale-[1.03]'
-            }`}
+            className="studio-art-photo"
+            data-active={visualKey === key ? 'true' : 'false'}
           />
-        );
-      })}
+        ))}
+        <div className="studio-art-scrim" />
+      </div>
 
-      {/* Editorial Press-Ink Depth Scrim */}
-      <div
-        className="pointer-events-none absolute inset-0 bg-gradient-to-b from-ink/85 via-ink/55 to-ink/95"
-        aria-hidden="true"
-      />
-
-      {/* Top Brand Bar */}
-      <div className="relative z-10 flex items-center justify-between gap-4">
-        <a
-          href="/"
-          translate="no"
-          className="inline-flex items-center gap-2.5 py-1 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
-        >
-          <span className="inline-flex items-center shrink-0 [&_.eyt]:w-auto [&_.eyt]:h-auto">
-            <EyeTracker
-              size={28}
-              shape="Cube"
-              eyes="Slant"
-              eyeScale={1.35}
-              follow={75}
-              bounce={35}
-              within="body"
-            />
-          </span>
-          <span className="font-display text-lg font-bold tracking-[-0.03em] text-on-primary">
+      {!compactAccess && <div className="studio-art-top">
+        {showBrandHeader ? (
+          <a href="/" className="studio-art-brand" translate="no">
+            <span className="logo-test studio-art-mark" aria-hidden="true">
+              <EyeTracker
+                size={32}
+                shape="Cube"
+                eyes="Slant"
+                eyeScale={1.55}
+                follow={38}
+                bounce={35}
+                within="body"
+              />
+            </span>
+            <span>{SITE_CONFIG.brandName}</span>
+          </a>
+        ) : (
+          <span className="studio-art-brand" translate="no">
             {SITE_CONFIG.brandName}
           </span>
-        </a>
+        )}
+      </div>}
 
-        <a
-          href="/"
-          className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full border border-white/20 bg-white/[0.06] text-xs font-semibold text-white/90 hover:bg-white/[0.14] hover:border-white/40 active:scale-[0.97] transition-[background-color,border-color,transform] duration-150 ease-[var(--ease-out)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-        >
-          <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
-          <span>Volver a la tienda</span>
-        </a>
-      </div>
-
-      {/* Bottom Editorial Voice & Workshop Proof */}
-      <div className="relative z-10 flex flex-col gap-7 mt-auto pt-12">
-        <div className="relative grid">
-          {VISUAL_KEYS.map((key) => {
-            const copy = AUTH_COPY[key];
-            const isActive = visualKey === key;
-            return (
-              <div
-                key={key}
-                aria-hidden={!isActive}
-                className={`col-start-1 row-start-1 flex flex-col gap-3 transition-[opacity,transform] duration-250 ease-[var(--ease-out)] motion-reduce:transition-opacity ${
-                  isActive
-                    ? 'opacity-100 translate-y-0 pointer-events-auto'
-                    : 'opacity-0 translate-y-2 pointer-events-none'
-                }`}
-              >
-                <h2 className="font-display text-[30px] xl:text-[36px] leading-[1.06] font-extrabold tracking-[-0.03em] text-on-primary text-balance">
-                  {copy.title}
-                </h2>
-                <p className="text-[14.5px] leading-[1.65] tracking-[0.005em] text-white/78 max-w-[40ch] text-pretty">
-                  {copy.subtitle}
-                </p>
-              </div>
-            );
-          })}
-        </div>
-
-        <ul className="flex flex-col gap-2.5 pt-5 border-t border-white/14">
-          {STUDIO_GUARANTEES.map((item) => (
-            <li key={item} className="flex items-center gap-2.5 text-xs font-medium text-white/82">
-              <span
-                className="w-4.5 h-4.5 rounded-full bg-white/12 text-white inline-flex items-center justify-center shrink-0"
-                aria-hidden="true"
-              >
-                <Check className="w-2.5 h-2.5 stroke-[2.8]" />
-              </span>
-              <span>{item}</span>
-            </li>
-          ))}
-        </ul>
-
-        <div className="pt-5 border-t border-white/14 flex items-center justify-between gap-3">
-          <span className="text-xs font-medium text-white/70">{activeCopy.switchPrompt}</span>
-          {actionHref ? (
-            <a href={actionHref} className={ctaClasses}>
-              {ctaContent}
-            </a>
-          ) : (
-            <button type="button" onClick={onAction} className={ctaClasses}>
-              {ctaContent}
+      <div className="studio-art-footer">
+        <p className="studio-art-line" key={`${visualKey}-${verifying ? 'v' : 'n'}`}>
+          {promo ? promo.title : caption}
+        </p>
+        {promo && (
+          <>
+            <p className="studio-art-description">{promo.subtitle}</p>
+            <button type="button" className="studio-art-action" onClick={onAction} disabled={disabled}>
+              {promo.switchCta}<ArrowRight size={16} aria-hidden="true" />
             </button>
-          )}
-        </div>
+          </>
+        )}
+        {!compactAccess && <div className="studio-art-accent cmyk-bar" aria-hidden="true" />}
+        {!verifying && actionHref && (
+          <a className="studio-switch" href={actionHref}>
+            <ArrowLeft size={15} aria-hidden="true" />
+            <span>Volver al inicio de sesión</span>
+          </a>
+        )}
       </div>
-
-      {/* Bottom Calibrated CMYK Seam */}
-      <div className="absolute inset-x-0 bottom-0 h-[3px] cmyk-bar z-20" aria-hidden="true" />
     </aside>
   );
 }

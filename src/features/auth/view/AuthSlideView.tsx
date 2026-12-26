@@ -1,17 +1,16 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
   Check,
   CheckCircle2,
-  Info,
+  Circle,
+  CircleAlert,
   Loader2,
   Mail,
   MailCheck,
-  MessageCircle,
   Phone,
   RefreshCw,
-  Send,
   Sparkles,
   User,
 } from 'lucide-react';
@@ -21,491 +20,205 @@ import EyeTracker from '@shared/ui/EyeTracker';
 import { notifyError, notifySuccess } from '@shared/ui/notifications';
 import { verifyEmailOtpAccount } from '../controller/auth.controller';
 import { useAuthFormController } from '../controller/useAuthFormController';
-import { type AuthVisualKey, type EmailDeliveryInfo } from '../model/auth.model';
+import type { EmailDeliveryInfo } from '../model/auth.model';
 import AuthVisualPanel from './AuthVisualPanel';
 import { Otp } from './Otp';
 import PasswordField from './PasswordField';
-import PasswordStrengthMeter from './PasswordStrengthMeter';
+import './AuthSlideView.css';
 
-function EmailDeliveryNotice({ delivery }: { delivery: EmailDeliveryInfo | null }) {
-  if (!delivery || delivery.estado === 'enviado_smtp') return null;
-  const message =
-    delivery.errorDetalle ||
-    'No pudimos enviar el correo en este momento. Intentá reenviar el código en unos segundos.';
+type Controller = ReturnType<typeof useAuthFormController>;
+
+function Heading({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <header className="access-heading">
+      <h1 tabIndex={-1}>{title}</h1>
+      <p>{children}</p>
+    </header>
+  );
+}
+
+function TextField({
+  id,
+  label,
+  type,
+  value,
+  onChange,
+  placeholder,
+}: {
+  id: string;
+  label: string;
+  type: 'name' | 'email' | 'tel';
+  value: string;
+  onChange: (value: string) => void;
+  placeholder: string;
+}) {
+  const Icon = type === 'name' ? User : type === 'tel' ? Phone : Mail;
+  const inputMode = type === 'email' ? 'email' : type === 'tel' ? 'tel' : undefined;
 
   return (
-    <div
-      role="alert"
-      className="mt-2 rounded-xl bg-red-50 border border-red-200 p-3.5 text-xs font-medium text-error leading-relaxed"
-    >
-      {message}
+    <div className="access-field">
+      <label htmlFor={id}>
+        {label}
+        {type === 'tel' && <span className="access-optional"> (opcional)</span>}
+      </label>
+      <div className="access-control">
+        <Icon size={16} strokeWidth={1.65} aria-hidden="true" />
+        <input
+          id={id}
+          name={type === 'tel' ? 'whatsapp' : type}
+          autoComplete={type}
+          type={type === 'name' ? 'text' : type}
+          inputMode={inputMode}
+          spellCheck={false}
+          required={type !== 'tel'}
+          value={value}
+          placeholder={placeholder}
+          onChange={(e) => onChange(e.target.value)}
+        />
+      </div>
     </div>
   );
 }
 
-export default function AuthSlideView() {
-  const ctrl = useAuthFormController();
-  const [inlineOtpVerified, setInlineOtpVerified] = useState(false);
-  const isRegister = ctrl.mode === 'register';
-  const visualKey: AuthVisualKey = isRegister
-    ? 'register'
-    : ctrl.isRecoveryOpen
-      ? 'recovery'
-      : 'login';
+function Notice({ children }: { children: ReactNode }) {
+  if (!children) return null;
+  return (
+    <p className="access-error" role="alert">
+      <CircleAlert size={15} aria-hidden="true" />
+      <span>{children}</span>
+    </p>
+  );
+}
 
-  if (ctrl.hydrated && ctrl.verifiedWithServer && ctrl.user && !ctrl.transition) {
-    return null;
-  }
+function DeliveryNotice({ delivery }: { delivery: EmailDeliveryInfo | null }) {
+  if (!delivery || delivery.estado === 'enviado_smtp') return null;
+  return <Notice>{delivery.errorDetalle || 'El envío de correo no está disponible en este momento.'}</Notice>;
+}
 
-  function handleVisualAction() {
-    if (visualKey === 'recovery') {
-      ctrl.closeRecovery();
-    } else if (visualKey === 'register') {
-      ctrl.switchMode('login');
-    } else {
-      ctrl.switchMode('register');
-    }
-  }
+function Submit({ pending, label, busy }: { pending: boolean; label: string; busy: string }) {
+  return (
+    <button type="submit" className="access-submit" disabled={pending}>
+      {pending ? (
+        <>
+          <Loader2 size={16} className="animate-spin" aria-hidden="true" />
+          <span>{busy}</span>
+        </>
+      ) : (
+        <><span>{label}</span><ArrowRight size={17} aria-hidden="true" /></>
+      )}
+    </button>
+  );
+}
 
-  const showModeTabs = !ctrl.isRecoveryOpen && !ctrl.regSuccessEmail;
-
-  function renderRecoveryForm() {
-    return (
-      <div className="flex flex-col gap-6">
-        <header className="flex flex-col gap-2">
-          <button
-            type="button"
-            onClick={ctrl.closeRecovery}
-            className="self-start inline-flex items-center gap-1.5 text-[13px] font-medium text-ink-muted hover:text-ink transition-colors duration-150 py-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink cursor-pointer"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Volver a iniciar sesión</span>
-          </button>
-          <h1 className="font-display text-[28px] sm:text-[32px] leading-[1.08] font-extrabold tracking-[-0.03em] text-ink text-balance">
-            Recuperá tu clave
-          </h1>
-          <p className="text-sm leading-relaxed text-ink-muted text-pretty max-w-[44ch]">
-            Dejanos tu correo y te mandamos un enlace seguro para crear una contraseña nueva en
-            segundos.
-          </p>
-        </header>
-
-        <form onSubmit={ctrl.handleRecoverySubmit} noValidate className="flex flex-col gap-4">
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor="rec-email" className="text-[13px] font-medium text-ink">
-              Email
-            </label>
-            <div className="flex items-center h-11 rounded-xl border border-ink/[0.1] bg-surface hover:border-ink/25 focus-within:bg-surface-lowest focus-within:border-ink focus-within:ring-2 focus-within:ring-primary/15 transition-[border-color,background-color,box-shadow] duration-150">
-              <span className="pl-3.5 text-ink-muted shrink-0" aria-hidden="true">
-                <Mail className="w-4 h-4" />
-              </span>
-              <input
-                id="rec-email"
-                name="email"
-                type="email"
-                required
-                value={ctrl.recoveryEmail}
-                onChange={(e) => ctrl.setRecoveryEmail(e.target.value)}
-                placeholder="vos@ejemplo.com…"
-                autoComplete="email"
-                inputMode="email"
-                spellCheck={false}
-                className="flex-1 min-w-0 h-full px-3 bg-transparent text-sm text-ink placeholder:text-outline focus-visible:outline-none"
-              />
-            </div>
-          </div>
-
-          {ctrl.recoveryError && (
-            <div
-              role="alert"
-              aria-live="polite"
-              className="px-3.5 py-2.5 rounded-xl bg-red-50 border border-red-200 text-xs font-medium text-error"
-            >
-              {ctrl.recoveryError}
-            </div>
-          )}
-
-          <button
-            type="submit"
-            disabled={ctrl.submitting}
-            className="w-full inline-flex items-center justify-center gap-2 min-h-[48px] rounded-full bg-ink px-6 py-3 text-sm font-semibold text-on-primary shadow-[0_12px_26px_-12px_rgba(14,16,20,0.45)] transition-[background-color,transform] duration-150 ease-[var(--ease-out)] hover:bg-primary active:scale-[0.97] disabled:opacity-60 disabled:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink cursor-pointer"
-          >
-            {ctrl.submitting ? (
-              <>
-                <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-                <span>Enviando enlace…</span>
-              </>
-            ) : (
-              <>
-                <Send className="w-4 h-4 shrink-0" aria-hidden="true" />
-                <span>Enviar enlace de recuperación</span>
-              </>
-            )}
-          </button>
-
-          {ctrl.recoverySent && (
-            <div
-              role="status"
-              aria-live="polite"
-              className="rounded-2xl bg-surface border border-outline-variant p-4 flex items-start gap-2.5"
-            >
-              <CheckCircle2
-                className="w-5 h-5 text-success shrink-0 mt-0.5"
-                aria-hidden="true"
-              />
-              <div className="flex flex-col gap-1 min-w-0 flex-1">
-                <p className="text-[13px] font-semibold text-ink">Enlace enviado</p>
-                <p className="text-sm text-ink-muted leading-relaxed">
-                  {ctrl.recoveryMessage} El enlace vence en 30 minutos.
-                </p>
-                <EmailDeliveryNotice delivery={ctrl.recoveryDelivery} />
-                <a
-                  href={buildDirectWhatsAppUrl(
-                    `Hola ${SITE_CONFIG.brandName}, necesito ayuda para recuperar mi cuenta (${ctrl.recoveryEmail}).`,
-                  )}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink hover:text-primary underline underline-offset-4 mt-1 self-start focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
-                >
-                  <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>¿Urgente? Escribinos por WhatsApp</span>
-                </a>
-              </div>
-            </div>
-          )}
-        </form>
-
-        <div className="rounded-2xl bg-surface border border-outline-variant/80 p-4 flex items-start gap-2.5">
-          <Info className="w-4 h-4 text-ink-muted shrink-0 mt-0.5" aria-hidden="true" />
-          <p className="text-xs leading-relaxed text-ink-muted text-pretty">
-            ¿No ves el correo después de unos minutos? Revisá tu carpeta de spam o promociones.
-          </p>
-        </div>
-      </div>
-    );
-  }
-
-  function renderLoginForm() {
-    return (
-      <div className="flex flex-col gap-6">
-        <header className="flex flex-col gap-1.5">
-          <h1 className="font-display text-[28px] sm:text-[32px] leading-[1.08] font-extrabold tracking-[-0.03em] text-ink text-balance">
-            Iniciá sesión
-          </h1>
-          <p className="text-sm leading-relaxed text-ink-muted text-pretty max-w-[40ch]">
-            Accedé con tu correo para seguir tus pedidos, guardar preferencias o gestionar el taller.
-          </p>
-        </header>
-
-        <form onSubmit={ctrl.handleLoginSubmit} noValidate className="flex flex-col gap-4">
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor="login-email" className="text-[13px] font-medium text-ink">
-              Email
-            </label>
-            <div className="flex items-center h-11 rounded-xl border border-ink/[0.1] bg-surface hover:border-ink/25 focus-within:bg-surface-lowest focus-within:border-ink focus-within:ring-2 focus-within:ring-primary/15 transition-[border-color,background-color,box-shadow] duration-150">
-              <span className="pl-3.5 text-ink-muted shrink-0" aria-hidden="true">
-                <Mail className="w-4 h-4" />
-              </span>
-              <input
-                id="login-email"
-                name="email"
-                type="email"
-                required
-                value={ctrl.loginEmail}
-                onChange={(e) => ctrl.setLoginEmail(e.target.value)}
-                placeholder="vos@ejemplo.com…"
-                autoComplete="email"
-                inputMode="email"
-                spellCheck={false}
-                className="flex-1 min-w-0 h-full px-3 bg-transparent text-sm text-ink placeholder:text-outline focus-visible:outline-none"
-              />
-            </div>
-          </div>
-
-          <PasswordField
-            id="login-pass"
-            name="password"
-            label="Contraseña"
-            value={ctrl.loginPassword}
-            onChange={ctrl.setLoginPassword}
-            visible={ctrl.showLoginPassword}
-            onToggleVisible={ctrl.toggleShowLoginPassword}
-            autoComplete="current-password"
-            capsLockOn={ctrl.capsLockOn}
-            onKeyCheck={ctrl.handleCapsLockCheck}
-            labelAction={
-              <button
-                type="button"
-                onClick={ctrl.openRecovery}
-                className="text-xs font-semibold text-ink-muted hover:text-primary transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink cursor-pointer"
-              >
-                ¿Olvidaste tu clave?
-              </button>
-            }
-          />
-
-          <label className="inline-flex items-center gap-2.5 text-[13px] text-ink-muted cursor-pointer select-none self-start pt-0.5">
+function Login({ ctrl }: { ctrl: Controller }) {
+  return (
+    <>
+      <Heading title="¡Qué bueno verte!">
+        Ingresá para ver tus pedidos y muestras digitales.
+      </Heading>
+      <form onSubmit={ctrl.handleLoginSubmit} noValidate>
+        <TextField
+          id="login-email"
+          type="email"
+          label="Correo electrónico"
+          value={ctrl.loginEmail}
+          onChange={ctrl.setLoginEmail}
+          placeholder="vos@ejemplo.com…"
+        />
+        <PasswordField
+          id="login-pass"
+          name="password"
+          label="Contraseña"
+          value={ctrl.loginPassword}
+          onChange={ctrl.setLoginPassword}
+          visible={ctrl.showLoginPassword}
+          onToggleVisible={ctrl.toggleShowLoginPassword}
+          autoComplete="current-password"
+          placeholder="Tu contraseña…"
+          capsLockOn={ctrl.capsLockOn}
+          onKeyCheck={ctrl.handleCapsLockCheck}
+        />
+        <div className="access-options">
+          <label className="access-remember">
             <input
               name="rememberMe"
               type="checkbox"
               checked={ctrl.rememberMe}
               onChange={(e) => ctrl.setRememberMe(e.target.checked)}
-              className="w-4 h-4 rounded-xs border-outline accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
             />
-            <span>Mantener sesión iniciada en este equipo</span>
+            <span>Recordarme</span>
           </label>
-
-          {ctrl.loginError && (
-            <div
-              role="alert"
-              aria-live="polite"
-              className="px-4 py-3 rounded-2xl bg-red-50 border border-red-200 text-xs font-medium text-error flex flex-col gap-2.5"
-            >
-              <span>{ctrl.loginError}</span>
-              {ctrl.needsEmailVerification && (
-                <div className="flex flex-col gap-2.5 pt-1">
-                  <div className="flex flex-col items-start gap-2 rounded-xl bg-surface-lowest border border-outline-variant p-3.5">
-                    <span className="text-xs font-medium text-ink-muted">
-                      Ingresá el código de 6 dígitos enviado a {ctrl.loginEmail}:
-                    </span>
-                    <Otp
-                      length={6}
-                      corner={6}
-                      verifiedLabel="Verificado"
-                      lockOnVerified
-                      onVerify={async (code) => {
-                        const res = await verifyEmailOtpAccount(ctrl.loginEmail, code);
-                        if (!res.ok) {
-                          notifyError('Código incorrecto', res.error);
-                          return false;
-                        }
-                        notifySuccess('Correo verificado', 'Ingresando a tu cuenta…');
-                        ctrl.completeVerificationLogin(res.user);
-                        return true;
-                      }}
-                    />
-                  </div>
-                  <button
-                    type="button"
-                    disabled={ctrl.submitting}
-                    onClick={() => ctrl.handleResendVerification(ctrl.loginEmail)}
-                    className="self-start inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-ink text-on-primary text-xs font-semibold hover:bg-primary active:scale-[0.97] transition-[background-color,transform] duration-150 ease-[var(--ease-out)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink cursor-pointer"
-                  >
-                    <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Reenviar código de verificación</span>
-                  </button>
-                </div>
-              )}
-              <EmailDeliveryNotice delivery={ctrl.resendDelivery} />
-            </div>
-          )}
-
           <button
-            type="submit"
-            disabled={ctrl.submitting}
-            className="group w-full inline-flex items-center justify-center gap-2 min-h-[48px] rounded-full bg-ink px-6 py-3 text-sm font-semibold text-on-primary shadow-[0_14px_28px_-14px_rgba(14,16,20,0.5)] transition-[background-color,transform] duration-150 ease-[var(--ease-out)] hover:bg-primary active:scale-[0.97] disabled:opacity-60 disabled:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink cursor-pointer"
-          >
-            {ctrl.submitting ? (
-              <>
-                <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-                <span>Ingresando…</span>
-              </>
-            ) : (
-              <>
-                <span>Entrar a mi cuenta</span>
-                <ArrowRight
-                  className="w-4 h-4 shrink-0 transition-transform duration-180 ease-[var(--ease-out)] [@media(hover:hover)_and_(pointer:fine)]:group-hover:translate-x-0.5"
-                  aria-hidden="true"
-                />
-              </>
-            )}
-          </button>
-        </form>
-
-        <p className="text-center text-[13px] text-ink-muted">
-          ¿Todavía no tenés cuenta?{' '}
-          <button
+            className="access-link"
             type="button"
-            onClick={() => ctrl.switchMode('register')}
-            className="font-semibold text-ink hover:text-primary underline decoration-ink/25 underline-offset-4 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+            onClick={ctrl.openRecovery}
+            disabled={ctrl.submitting}
           >
-            Creá una gratis
+            ¿Olvidaste tu contraseña?
           </button>
-        </p>
-      </div>
-    );
-  }
-
-  function renderRegisterForm() {
-    if (ctrl.regSuccessEmail) {
-      return (
-        <div className="flex flex-col gap-5">
-          <div className="w-12 h-12 rounded-2xl bg-success-container text-success flex items-center justify-center">
-            <MailCheck className="w-6 h-6" aria-hidden="true" />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <h1 className="font-display text-2xl sm:text-[28px] font-extrabold tracking-[-0.03em] text-ink leading-tight text-balance">
-              Confirmá tu correo electrónico
-            </h1>
-            <p className="text-sm text-ink-muted leading-relaxed text-pretty">
-              Enviamos un código de 6 dígitos a{' '}
-              <strong className="text-ink">{ctrl.regSuccessEmail}</strong>. Ingresalo abajo para
-              activar tu cuenta:
-            </p>
-          </div>
-
-          <div className="rounded-2xl bg-surface border border-outline-variant p-5 flex flex-col items-center gap-3">
-            <span className="text-xs font-medium text-ink-muted">
-              Código de verificación de 6 dígitos
-            </span>
-            <Otp
-              length={6}
-              corner={6}
-              verifiedLabel="Verificado"
-              lockOnVerified
-              onVerify={async (code) => {
-                const res = await verifyEmailOtpAccount(ctrl.regSuccessEmail, code);
-                if (!res.ok) {
-                  notifyError('Código incorrecto', res.error);
-                  return false;
-                }
-                setInlineOtpVerified(true);
-                notifySuccess('Correo verificado', 'Cuenta activada. Ingresando a la tienda…');
-                ctrl.completeVerificationLogin(res.user);
-                return true;
-              }}
-            />
-          </div>
-
-          <EmailDeliveryNotice delivery={ctrl.regDelivery} />
-
-          {inlineOtpVerified ? (
-            <div
-              role="status"
-              aria-live="polite"
-              className="inline-flex items-center gap-2 text-sm font-medium text-success pt-1"
-            >
-              <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-              <span>Ingresando a la página principal…</span>
-            </div>
-          ) : (
-            <div className="flex flex-wrap items-center gap-2.5 pt-1">
-              <button
-                type="button"
-                disabled={ctrl.submitting}
-                onClick={() => ctrl.handleResendVerification(ctrl.regSuccessEmail)}
-                className="inline-flex items-center gap-1.5 min-h-[44px] rounded-full bg-ink px-5 py-2.5 text-sm font-semibold text-on-primary hover:bg-primary active:scale-[0.97] transition-[background-color,transform] duration-150 ease-[var(--ease-out)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink cursor-pointer"
-              >
-                <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Reenviar código</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setInlineOtpVerified(false);
-                  ctrl.resetRegistrationSuccess();
-                }}
-                className="inline-flex items-center justify-center min-h-[44px] rounded-full border border-outline-variant bg-surface-lowest px-4 py-2.5 text-xs font-semibold text-ink hover:border-ink active:scale-[0.97] transition-[border-color,transform] duration-150 ease-[var(--ease-out)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink cursor-pointer"
-              >
-                Volver al inicio de sesión
-              </button>
-            </div>
-          )}
         </div>
-      );
-    }
+        <Notice>{ctrl.loginError}</Notice>
+        <Submit pending={ctrl.submitting} label="Iniciar sesión" busy="Ingresando…" />
+      </form>
+    </>
+  );
+}
 
-    return (
-      <div className="flex flex-col gap-5">
-        <header className="flex flex-col gap-1.5">
-          <h1 className="font-display text-[28px] sm:text-[32px] leading-[1.08] font-extrabold tracking-[-0.03em] text-ink text-balance">
-            Creá tu cuenta
-          </h1>
-          <p className="text-sm leading-relaxed text-ink-muted text-pretty max-w-[42ch]">
-            Registrate en menos de un minuto para seguir tus pedidos y guardar tus diseños.
-          </p>
-        </header>
+const REQUIREMENTS = {
+  length: '8+ caracteres',
+  case: 'Mayúscula y minúscula',
+  special: 'Un símbolo',
+} as const;
 
-        <form onSubmit={ctrl.handleRegisterSubmit} noValidate className="flex flex-col gap-3.5">
-          <div className="flex flex-col gap-1">
-            <label htmlFor="reg-name" className="text-[13px] font-medium text-ink">
-              Nombre completo
-            </label>
-            <div className="flex items-center h-11 rounded-xl border border-ink/[0.1] bg-surface hover:border-ink/25 focus-within:bg-surface-lowest focus-within:border-ink focus-within:ring-2 focus-within:ring-primary/15 transition-[border-color,background-color,box-shadow] duration-150">
-              <span className="pl-3.5 text-ink-muted shrink-0" aria-hidden="true">
-                <User className="w-4 h-4" />
-              </span>
-              <input
-                id="reg-name"
-                name="name"
-                type="text"
-                required
-                value={ctrl.regName}
-                onChange={(e) => ctrl.setRegName(e.target.value)}
-                placeholder="Tu nombre y apellido…"
-                autoComplete="name"
-                className="flex-1 min-w-0 h-full px-3 bg-transparent text-sm text-ink placeholder:text-outline focus-visible:outline-none"
-              />
-            </div>
-          </div>
+const STRENGTH_SEGMENTS = [1, 2, 3, 4] as const;
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="flex flex-col gap-1">
-              <label htmlFor="reg-email" className="text-[13px] font-medium text-ink">
-                Email
-              </label>
-              <div className="flex items-center h-11 rounded-xl border border-ink/[0.1] bg-surface hover:border-ink/25 focus-within:bg-surface-lowest focus-within:border-ink focus-within:ring-2 focus-within:ring-primary/15 transition-[border-color,background-color,box-shadow] duration-150">
-                <span className="pl-3.5 text-ink-muted shrink-0" aria-hidden="true">
-                  <Mail className="w-4 h-4" />
-                </span>
-                <input
-                  id="reg-email"
-                  name="email"
-                  type="email"
-                  required
-                  value={ctrl.regEmail}
-                  onChange={(e) => ctrl.setRegEmail(e.target.value)}
-                  placeholder="vos@ejemplo.com…"
-                  autoComplete="email"
-                  inputMode="email"
-                  spellCheck={false}
-                  className="flex-1 min-w-0 h-full px-2.5 bg-transparent text-sm text-ink placeholder:text-outline focus-visible:outline-none"
-                />
-              </div>
-            </div>
+function Register({ ctrl }: { ctrl: Controller }) {
+  const { score, label, isValid, checks } = ctrl.passwordStrength;
+  const strengthTone =
+    score >= 3 ? 'strong' : score === 2 ? 'medium' : score === 1 ? 'weak' : 'empty';
 
-            <div className="flex flex-col gap-1">
-              <label htmlFor="reg-wa" className="text-[13px] font-medium text-ink">
-                WhatsApp (opcional)
-              </label>
-              <div className="flex items-center h-11 rounded-xl border border-ink/[0.1] bg-surface hover:border-ink/25 focus-within:bg-surface-lowest focus-within:border-ink focus-within:ring-2 focus-within:ring-primary/15 transition-[border-color,background-color,box-shadow] duration-150">
-                <span className="pl-3.5 text-ink-muted shrink-0" aria-hidden="true">
-                  <Phone className="w-4 h-4" />
-                </span>
-                <input
-                  id="reg-wa"
-                  name="whatsapp"
-                  type="tel"
-                  value={ctrl.regWhatsapp}
-                  onChange={(e) => ctrl.setRegWhatsapp(e.target.value)}
-                  placeholder="+54 9 11 1234-5678…"
-                  autoComplete="tel"
-                  inputMode="tel"
-                  className="flex-1 min-w-0 h-full px-2.5 bg-transparent text-sm text-ink placeholder:text-outline focus-visible:outline-none"
-                />
-              </div>
-            </div>
-          </div>
-
+  return (
+    <>
+      <Heading title="Creá tu cuenta">
+        Registrate gratis para seguir tus pedidos y guardar diseños.
+      </Heading>
+      <form onSubmit={ctrl.handleRegisterSubmit} noValidate>
+        <div className="access-pair">
+          <TextField
+            id="reg-name"
+            label="Nombre"
+            type="name"
+            value={ctrl.regName}
+            onChange={ctrl.setRegName}
+            placeholder="Ana Pérez…"
+          />
+          <TextField
+            id="reg-wa"
+            label="WhatsApp"
+            type="tel"
+            value={ctrl.regWhatsapp}
+            onChange={ctrl.setRegWhatsapp}
+            placeholder="+54 9 11…"
+          />
+        </div>
+        <TextField
+          id="reg-email"
+          label="Correo electrónico"
+          type="email"
+          value={ctrl.regEmail}
+          onChange={ctrl.setRegEmail}
+          placeholder="vos@ejemplo.com…"
+        />
+        <div className="access-password">
           <PasswordField
             id="reg-pass"
             name="password"
             label="Contraseña"
+            placeholder="Creá una contraseña…"
             value={ctrl.regPassword}
             onChange={ctrl.setRegPassword}
             visible={ctrl.showRegPassword}
             onToggleVisible={ctrl.toggleShowRegPassword}
-            placeholder="Mínimo 8 caracteres…"
             autoComplete="new-password"
             capsLockOn={ctrl.capsLockOn}
             onKeyCheck={ctrl.handleCapsLockCheck}
@@ -513,197 +226,351 @@ export default function AuthSlideView() {
               <button
                 type="button"
                 onClick={ctrl.handleSuggestPassword}
-                className={`inline-flex items-center justify-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold transition-[background-color,color,transform] duration-150 active:scale-[0.96] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink cursor-pointer ${
-                  ctrl.generatedCopied
-                    ? 'bg-success-container text-success'
-                    : 'bg-surface-low text-ink hover:bg-surface-container'
-                }`}
+                className="access-suggest"
+                data-copied={ctrl.generatedCopied ? 'true' : 'false'}
               >
                 {ctrl.generatedCopied ? (
                   <>
-                    <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                    <Check size={13} aria-hidden="true" />
                     <span>Copiada</span>
                   </>
                 ) : (
                   <>
-                    <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Sugerir segura</span>
+                    <Sparkles size={13} aria-hidden="true" />
+                    <span>Sugerir clave</span>
                   </>
                 )}
               </button>
             }
           />
-
-          <PasswordField
-            id="reg-confirm"
-            name="confirmPassword"
-            label="Repetir contraseña"
-            value={ctrl.regConfirmPassword}
-            onChange={ctrl.setRegConfirmPassword}
-            visible={ctrl.showRegConfirmPassword}
-            onToggleVisible={ctrl.toggleShowRegConfirmPassword}
-            placeholder="Confirmá tu contraseña…"
-            autoComplete="new-password"
-            hasError={ctrl.passwordsMismatch}
-            statusHint={
-              ctrl.passwordsMatch ? (
-                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-success">
-                  <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Las contraseñas coinciden</span>
+          <div className="access-strength" data-tone={strengthTone}>
+            <div className="access-strength-row">
+              <div
+                className="access-strength-bars"
+                role="meter"
+                aria-label="Seguridad de la contraseña"
+                aria-valuemin={0}
+                aria-valuemax={4}
+                aria-valuenow={score}
+                aria-valuetext={label || 'Sin contraseña'}
+              >
+                {STRENGTH_SEGMENTS.map((step) => (
+                  <span
+                    key={step}
+                    className="access-strength-seg"
+                    data-filled={score >= step ? 'true' : 'false'}
+                    data-valid={isValid ? 'true' : 'false'}
+                  />
+                ))}
+              </div>
+              {label && (
+                <span className="access-strength-label" aria-live="polite">
+                  {label}
                 </span>
-              ) : ctrl.passwordsMismatch ? (
-                <span className="text-xs font-medium text-error">
-                  Las contraseñas no coinciden
-                </span>
-              ) : null
-            }
-          />
-
-          <PasswordStrengthMeter
-            strength={ctrl.passwordStrength}
-            passwordLength={ctrl.regPassword.length}
-          />
-
-          {ctrl.regError && (
-            <div
-              role="alert"
-              aria-live="polite"
-              className="px-4 py-3 rounded-2xl bg-red-50 border border-red-200 text-xs font-medium text-error"
-            >
-              {ctrl.regError}
+              )}
             </div>
-          )}
+            <ul className="access-checks" aria-label="Requisitos de la contraseña">
+              {checks.map(({ id, met }) => (
+                <li key={id} data-met={met ? 'true' : 'false'}>
+                  {met ? (
+                    <CheckCircle2 size={12} aria-hidden="true" />
+                  ) : (
+                    <Circle size={11} aria-hidden="true" />
+                  )}
+                  <span className="sr-only">{met ? 'Cumplido: ' : 'Pendiente: '}</span>
+                  <span>{REQUIREMENTS[id]}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+        <PasswordField
+          id="reg-confirm"
+          name="confirmPassword"
+          label="Repetir contraseña"
+          placeholder="Repetí tu clave…"
+          value={ctrl.regConfirmPassword}
+          onChange={ctrl.setRegConfirmPassword}
+          visible={ctrl.showRegConfirmPassword}
+          onToggleVisible={ctrl.toggleShowRegConfirmPassword}
+          autoComplete="new-password"
+          hasError={ctrl.passwordsMismatch}
+          labelAction={
+            <span
+              className="access-match"
+              role="status"
+              data-error={ctrl.passwordsMismatch ? 'true' : 'false'}
+            >
+              {ctrl.passwordsMatch ? 'Coinciden' : ctrl.passwordsMismatch ? 'No coinciden' : ''}
+            </span>
+          }
+        />
+        <Notice>{ctrl.regError}</Notice>
+        <Submit pending={ctrl.submitting} label="Crear cuenta" busy="Creando cuenta…" />
+      </form>
+    </>
+  );
+}
 
-          <button
-            type="submit"
-            disabled={ctrl.submitting}
-            className="group w-full inline-flex items-center justify-center gap-2 min-h-[48px] rounded-full bg-ink px-6 py-3 text-sm font-semibold text-on-primary shadow-[0_14px_28px_-14px_rgba(14,16,20,0.5)] transition-[background-color,transform] duration-150 ease-[var(--ease-out)] hover:bg-primary active:scale-[0.97] disabled:opacity-60 disabled:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink cursor-pointer"
-          >
-            {ctrl.submitting ? (
-              <>
-                <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-                <span>Creando cuenta…</span>
-              </>
-            ) : (
-              <>
-                <span>Crear mi cuenta gratis</span>
-                <ArrowRight
-                  className="w-4 h-4 shrink-0 transition-transform duration-180 ease-[var(--ease-out)] [@media(hover:hover)_and_(pointer:fine)]:group-hover:translate-x-0.5"
-                  aria-hidden="true"
-                />
-              </>
-            )}
+function Recovery({ ctrl }: { ctrl: Controller }) {
+  return (
+    <>
+      <button
+        className="access-back-inline"
+        type="button"
+        onClick={ctrl.closeRecovery}
+        disabled={ctrl.submitting}
+      >
+        <ArrowLeft size={15} aria-hidden="true" />
+        <span>Volver a iniciar sesión</span>
+      </button>
+      {ctrl.recoverySent ? (
+        <div className="access-sent-box">
+          <div className="access-icon-badge" aria-hidden="true">
+            <MailCheck size={22} strokeWidth={1.75} />
+          </div>
+          <Heading title="Revisá tu correo">{ctrl.recoveryMessage}</Heading>
+          <DeliveryNotice delivery={ctrl.recoveryDelivery} />
+          <p className="access-note" role="status">
+            Si no encontrás el enlace en unos minutos, revisá spam o promociones.
+          </p>
+          <button type="button" className="access-link" onClick={ctrl.openRecovery}>
+            Intentar con otro correo
           </button>
-        </form>
+        </div>
+      ) : (
+        <>
+          <Heading title="Recuperá tu clave">
+            Te enviamos un enlace para elegir una contraseña nueva.
+          </Heading>
+          <form onSubmit={ctrl.handleRecoverySubmit} noValidate>
+            <TextField
+              id="rec-email"
+              label="Correo electrónico"
+              type="email"
+              value={ctrl.recoveryEmail}
+              onChange={ctrl.setRecoveryEmail}
+              placeholder="vos@ejemplo.com…"
+            />
+            <Notice>{ctrl.recoveryError}</Notice>
+            <Submit pending={ctrl.submitting} label="Enviar enlace" busy="Enviando enlace…" />
+          </form>
+        </>
+      )}
+    </>
+  );
+}
 
-        <p className="text-center text-[13px] text-ink-muted">
-          ¿Ya tenés cuenta?{' '}
-          <button
-            type="button"
-            onClick={() => ctrl.switchMode('login')}
-            className="font-semibold text-ink hover:text-primary underline decoration-ink/25 underline-offset-4 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
-          >
-            Iniciar sesión
-          </button>
-        </p>
+function Verification({ ctrl }: { ctrl: Controller }) {
+  const [checking, setChecking] = useState(false);
+  const email = ctrl.regSuccessEmail || ctrl.loginEmail;
+  return (
+    <div className="access-verify">
+      <div className="access-icon-badge" aria-hidden="true">
+        <MailCheck size={22} strokeWidth={1.75} />
       </div>
-    );
+      <Heading title="Confirmá tu correo">
+        Ingresá el código de 6 dígitos enviado a <strong>{email}</strong>.
+      </Heading>
+      <div className="access-otp-wrap">
+        <Otp
+          length={6}
+          corner={11}
+          verifiedLabel="Verificado"
+          lockOnVerified
+          onVerify={async (code) => {
+            if (ctrl.submitting) return false;
+            setChecking(true);
+            const result = await verifyEmailOtpAccount(email, code);
+            if (!result.ok) {
+              setChecking(false);
+              notifyError('No pudimos verificar el código', result.error);
+              return false;
+            }
+            notifySuccess('Correo verificado', 'Ingresando a tu cuenta…');
+            ctrl.completeVerificationLogin(result.user);
+            return true;
+          }}
+        />
+      </div>
+      <DeliveryNotice delivery={ctrl.regSuccessEmail ? ctrl.regDelivery : ctrl.resendDelivery} />
+      <div className="access-options">
+        <button
+          type="button"
+          className="access-link"
+          disabled={ctrl.submitting || checking}
+          onClick={() => ctrl.handleResendVerification(email)}
+        >
+          <RefreshCw size={14} aria-hidden="true" />
+          <span>Reenviar código</span>
+        </button>
+        <button
+          type="button"
+          className="access-link"
+          disabled={ctrl.submitting || checking}
+          onClick={ctrl.resetRegistrationSuccess}
+        >
+          Volver al acceso
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export default function AuthSlideView() {
+  const ctrl = useAuthFormController();
+  const register = ctrl.mode === 'register';
+  const verifying = !!ctrl.regSuccessEmail || ctrl.needsEmailVerification;
+  const special = verifying || ctrl.isRecoveryOpen;
+  const [animated, setAnimated] = useState(false);
+  const workspaceRef = useRef<HTMLElement>(null);
+  const step = verifying
+    ? 'verify'
+    : ctrl.recoverySent
+      ? 'sent'
+      : ctrl.isRecoveryOpen
+        ? 'recovery'
+        : ctrl.mode;
+
+  const previousStep = useRef(step);
+  useEffect(() => {
+    if (previousStep.current === step) return;
+    previousStep.current = step;
+    const title = workspaceRef.current?.querySelector<HTMLElement>('.access-pane:not([inert]) h1');
+    title?.focus({ preventScroll: true });
+    if (workspaceRef.current && workspaceRef.current.getBoundingClientRect().top < 0) {
+      workspaceRef.current.scrollIntoView({ block: 'start' });
+    }
+  }, [step]);
+
+  if (ctrl.hydrated && ctrl.verifiedWithServer && ctrl.user && !ctrl.transition) return null;
+
+  function switchTo(target: 'login' | 'register') {
+    setAnimated(true);
+    if (ctrl.isRecoveryOpen) ctrl.closeRecovery();
+    ctrl.switchMode(target);
   }
 
   return (
-    <div className="min-h-screen bg-surface-lowest text-ink grid grid-cols-1 lg:grid-cols-12">
-      {/* Left Press-Ink Editorial Visual Column (lg+) */}
-      <div className="hidden lg:block lg:col-span-5 xl:col-span-5 min-h-screen sticky top-0 h-screen">
-        <AuthVisualPanel visualKey={visualKey} onAction={handleVisualAction} />
-      </div>
+    <div className="min-h-screen studio-access" data-register={register} data-animated={animated}>
+      <div className="access-card">
+      <div className="access-workspace">
+        <header className="access-bar">
+          <a href="/" className="access-brand" translate="no">
+            <span className="logo-test" aria-hidden="true">
+              <EyeTracker
+                size={30}
+                shape="Cube"
+                eyes="Slant"
+                eyeScale={1.55}
+                follow={38}
+                bounce={35}
+                within="body"
+              />
+            </span>
+            <span>{SITE_CONFIG.brandName}</span>
+          </a>
 
-      {/* Right Pure-Paper Studio Form Surface */}
-      <div className="lg:col-span-7 xl:col-span-7 flex flex-col min-h-screen bg-surface-lowest">
-        {/* Compact Mobile Top Bar (< lg only) */}
-        <header className="lg:hidden sticky top-0 z-20 w-full bg-surface-lowest/94 backdrop-blur-md border-b border-outline-variant pt-[env(safe-area-inset-top)]">
-          <div className="h-16 px-4 sm:px-6 flex items-center justify-between gap-3">
-            <a
-              href="/"
-              translate="no"
-              className="inline-flex items-center gap-2 shrink-0 py-1 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ink"
-            >
-              <span className="logo-test inline-flex items-center shrink-0">
-                <EyeTracker
-                  size={26}
-                  shape="Cube"
-                  eyes="Slant"
-                  eyeScale={1.35}
-                  follow={75}
-                  bounce={35}
-                  within="body"
-                />
-              </span>
-              <span className="font-display text-lg font-bold tracking-[-0.03em] text-ink">
-                {SITE_CONFIG.brandName}
-              </span>
-            </a>
-
-            <a
-              href="/"
-              className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full border border-outline-variant bg-surface text-xs font-semibold text-ink hover:border-ink active:scale-[0.97] transition-[border-color,transform] duration-150 ease-[var(--ease-out)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
-            >
-              <ArrowLeft className="w-3.5 h-3.5 text-ink-muted" aria-hidden="true" />
-              <span>Tienda</span>
-            </a>
-          </div>
-          <div className="h-[2.5px] w-full cmyk-bar" aria-hidden="true" />
+          <a className="access-home" href="/">
+            <ArrowLeft size={15} aria-hidden="true" />
+            <span>Volver a la tienda</span>
+          </a>
         </header>
 
-        {/* Centered Ergonomic Form Canvas */}
-        <main
-          id="contenido-principal"
-          className="flex-1 flex flex-col items-center justify-center px-5 py-10 sm:px-8 lg:px-12 pb-[max(2.5rem,env(safe-area-inset-bottom))]"
-        >
-          <div className="w-full max-w-[430px] flex flex-col gap-7">
-            {showModeTabs && (
+        <main ref={workspaceRef} id="contenido-principal" className="access-main">
+          <div className="access-sheet">
+            {!special && (
               <div
-                role="tablist"
+                className="access-toggle"
+                role="group"
                 aria-label="Modo de acceso"
-                className="grid grid-cols-2 p-1 rounded-full bg-surface-low border border-outline-variant/85"
+                data-active={register ? 'register' : 'login'}
               >
+                <span className="access-toggle-thumb" aria-hidden="true" />
                 <button
                   type="button"
-                  role="tab"
-                  aria-selected={!isRegister}
-                  onClick={() => ctrl.switchMode('login')}
-                  className={`py-2.5 rounded-full text-xs sm:text-[13px] font-semibold active:scale-[0.98] transition-[background-color,color,box-shadow,transform] duration-150 ease-[var(--ease-out)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink ${
-                    !isRegister
-                      ? 'bg-surface-lowest text-ink shadow-[0_2px_8px_-2px_rgba(14,16,20,0.12)]'
-                      : 'text-ink-muted hover:text-ink'
-                  }`}
+                  aria-pressed={!register}
+                  disabled={ctrl.submitting}
+                  onClick={() => register && switchTo('login')}
                 >
                   Iniciar sesión
                 </button>
                 <button
                   type="button"
-                  role="tab"
-                  aria-selected={isRegister}
-                  onClick={() => ctrl.switchMode('register')}
-                  className={`py-2.5 rounded-full text-xs sm:text-[13px] font-semibold active:scale-[0.98] transition-[background-color,color,box-shadow,transform] duration-150 ease-[var(--ease-out)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink ${
-                    isRegister
-                      ? 'bg-surface-lowest text-ink shadow-[0_2px_8px_-2px_rgba(14,16,20,0.12)]'
-                      : 'text-ink-muted hover:text-ink'
-                  }`}
+                  aria-pressed={register}
+                  disabled={ctrl.submitting}
+                  onClick={() => !register && switchTo('register')}
                 >
                   Crear cuenta
                 </button>
               </div>
             )}
 
-            <div key={visualKey} className="pf-item-enter">
-              {ctrl.isRecoveryOpen
-                ? renderRecoveryForm()
-                : isRegister
-                  ? renderRegisterForm()
-                  : renderLoginForm()}
+            <div className="access-slides">
+              <section className="access-pane access-login" inert={register} aria-label="Iniciar sesión">
+                <div className="access-content" key={register ? 'login' : step}>
+                  {!register && verifying ? (
+                    <Verification ctrl={ctrl} />
+                  ) : ctrl.isRecoveryOpen ? (
+                    <Recovery ctrl={ctrl} />
+                  ) : (
+                    <Login ctrl={ctrl} />
+                  )}
+                </div>
+              </section>
+
+              <section className="access-pane access-register" inert={!register} aria-label="Crear cuenta">
+                <div className="access-content" key={register ? step : 'register'}>
+                  {register && verifying ? (
+                    <Verification ctrl={ctrl} />
+                  ) : (
+                    <Register ctrl={ctrl} />
+                  )}
+                </div>
+              </section>
             </div>
           </div>
         </main>
+
+        <footer className="access-help">
+          <span>¿Necesitás ayuda?</span>
+          <a
+            href={buildDirectWhatsAppUrl('Hola PFstudio, necesito ayuda para acceder a mi cuenta.')}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Contactanos
+          </a>
+        </footer>
+      </div>
+
+      <div className="access-stage">
+        <div
+          className="access-stage-frame"
+          onPointerMove={(event) => {
+            if (event.pointerType !== 'mouse' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+            const frame = event.currentTarget;
+            const bounds = frame.getBoundingClientRect();
+            if (!bounds.width || !bounds.height) return;
+            const x = Math.max(-1, Math.min(1, (event.clientX - bounds.left) / bounds.width * 2 - 1));
+            const y = Math.max(-1, Math.min(1, (event.clientY - bounds.top) / bounds.height * 2 - 1));
+            frame.style.setProperty('--parallax-x', `${x * -12}px`);
+            frame.style.setProperty('--parallax-y', `${y * -9}px`);
+          }}
+          onPointerLeave={(event) => {
+            event.currentTarget.style.removeProperty('--parallax-x');
+            event.currentTarget.style.removeProperty('--parallax-y');
+          }}
+        >
+          <AuthVisualPanel
+            visualKey={ctrl.isRecoveryOpen ? 'recovery' : ctrl.mode}
+            verifying={verifying}
+            compactAccess
+            disabled={ctrl.submitting}
+            onAction={!special ? () => switchTo(register ? 'login' : 'register') : undefined}
+          />
+        </div>
+      </div>
       </div>
     </div>
   );

@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { getDefaultAuthorizedRoute, useAuthSession, userHasModule } from '@features/auth';
 import { SITE_CONFIG } from '@shared/config/site';
+import './PanelStudio.css';
 
 interface PanelShellProps {
   requiredModule: string;
@@ -198,11 +199,11 @@ export default function PanelShell({
   }
 
   return (
-    <div className="min-h-screen bg-surface-low text-ink flex">
+    <div className="pf-admin min-h-screen bg-surface-low text-ink flex">
       {/* Persistent Desktop Press-Ink Sidebar (lg+) */}
       <aside
         aria-label="Navegación lateral del panel"
-        className="hidden lg:flex lg:flex-col lg:w-[256px] lg:shrink-0 sticky top-0 h-screen bg-ink text-on-primary border-r border-white/[0.08]"
+        className="pf-admin-sidebar hidden lg:flex lg:flex-col lg:w-[256px] lg:shrink-0 sticky top-0 h-screen bg-ink text-on-primary border-r border-white/[0.08]"
       >
         <div className="h-[3px] w-full cmyk-bar shrink-0" aria-hidden="true" />
 
@@ -226,7 +227,7 @@ export default function PanelShell({
                 {SITE_CONFIG.brandName}
               </span>
               <span className="text-[11px] font-medium text-white/55 truncate">
-                Estudio · Admin
+                Consola / Admin
               </span>
             </div>
           </a>
@@ -236,6 +237,7 @@ export default function PanelShell({
         <div className="flex-1 overflow-y-auto px-3.5 py-5 flex flex-col gap-3 drawer-scroll">
           <span className="px-3 text-[11px] font-medium text-white/45">Gestión del taller</span>
           {renderNavLinks()}
+          <div className="pf-admin-sidebar-edition" aria-hidden="true"><span>PF.</span><small>ESTUDIO DE IMPRESIÓN<br/>FORMOSA, AR</small></div>
         </div>
 
         {/* Bottom Dock: Public Store + Active Operator */}
@@ -292,7 +294,7 @@ export default function PanelShell({
         aria-label="Secciones del panel"
         aria-hidden={!drawerOpen}
         inert={!drawerOpen || undefined}
-        className={`lg:hidden fixed top-0 left-0 bottom-0 z-50 w-[280px] max-w-[85vw] bg-ink text-on-primary border-r border-white/[0.1] shadow-[20px_0_48px_-24px_rgba(14,16,20,0.45)] flex flex-col overscroll-contain transition-transform ease-[var(--ease-drawer)] motion-reduce:transition-none ${
+        className={`pf-admin-drawer lg:hidden fixed top-0 left-0 bottom-0 z-50 w-[280px] max-w-[85vw] bg-ink text-on-primary border-r border-white/[0.1] shadow-[20px_0_48px_-24px_rgba(14,16,20,0.45)] flex flex-col overscroll-contain transition-transform ease-[var(--ease-drawer)] motion-reduce:transition-none ${
           drawerOpen ? 'translate-x-0 duration-300' : '-translate-x-full duration-200'
         }`}
       >
@@ -350,7 +352,7 @@ export default function PanelShell({
       {/* Main Content Shell */}
       <div className="flex-1 min-w-0 flex flex-col min-h-screen">
         {/* Top Utility Bar */}
-        <header className="sticky top-0 z-30 h-16 bg-surface-lowest/94 backdrop-blur-md border-b border-outline-variant/85 px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3 pt-[env(safe-area-inset-top)]">
+        <header className="pf-admin-top sticky top-0 z-30 h-16 bg-surface-lowest/94 backdrop-blur-md border-b border-outline-variant/85 px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3 pt-[env(safe-area-inset-top)]">
           <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
             <button
               type="button"
@@ -432,10 +434,11 @@ export default function PanelShell({
         {/* Main Workspace Stage */}
         <main
           id="contenido-principal"
-          className="flex-1 min-w-0 px-4 py-6 sm:px-6 sm:py-7 lg:px-8 lg:py-8 max-w-[1280px] w-full mx-auto"
+          className="pf-admin-main flex-1 min-w-0 px-4 py-6 sm:px-6 sm:py-7 lg:px-8 lg:py-8 max-w-[1280px] w-full mx-auto"
         >
-          <header className="mb-6 sm:mb-7 pb-5 border-b border-outline-variant/80 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+          <header className="pf-admin-heading mb-6 sm:mb-7 pb-5 border-b border-outline-variant/80 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
             <div className="flex flex-col gap-1 min-w-0">
+              <span className="pf-admin-kicker"><span aria-hidden="true" /> PFSTUDIO / ESPACIO DE GESTIÓN</span>
               <h1 className="font-display text-2xl sm:text-[26px] leading-tight font-bold text-ink tracking-[-0.025em]">
                 {title}
               </h1>

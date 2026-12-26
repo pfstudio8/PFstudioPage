@@ -4,7 +4,7 @@ import {
   findVariantById,
   getVariantUnitPrice,
 } from '@features/catalog/model/product.model';
-import { notifySuccess } from '@shared/ui/notifications';
+import { notifyInfo, notifySuccess } from '@shared/ui/notifications';
 import {
   buildCartWhatsAppUrl,
   calculateCartSummary,
@@ -32,6 +32,14 @@ function hydrateCart() {
     ...restored,
     hydrated: true,
   };
+  if (typeof window.location?.search === 'string' && new URLSearchParams(window.location.search).get('carrito') === '1') {
+    state = { ...state, isDrawerOpen: true };
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('carrito');
+      window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+    } catch { /* optional URL cleanup */ }
+  }
   emit();
 }
 
@@ -92,7 +100,9 @@ export function addToCart(
   saveCartToStorage(state);
   emit();
 
-  notifySuccess('Agregado al carrito', `${resolvedNombre} (${resolvedVariantLabel}) · x${nextQty}`, {
+  notifySuccess('Agregado al carrito', `${resolvedNombre} · ${resolvedVariantLabel} ×${nextQty}`, {
+    thumbnail: resolvedImagen,
+    groupKey: 'cart-add',
     actionLabel: 'Ver carrito',
     onAction: openCartDrawer,
   });
@@ -151,13 +161,8 @@ function updateItemQty(key: string, delta: number) {
   const existing = state.items[key];
   if (!existing) return;
   const nextQty = existing.qty + delta;
-  const nextItems = { ...state.items };
-
-  if (nextQty <= 0) {
-    delete nextItems[key];
-  } else {
-    nextItems[key] = { ...existing, qty: Math.min(999, nextQty) };
-  }
+  if (nextQty <= 0) return removeFromCart(key);
+  const nextItems = { ...state.items, [key]: { ...existing, qty: Math.min(999, nextQty) } };
 
   state = { ...state, items: nextItems };
   saveCartToStorage(state);
@@ -172,6 +177,11 @@ function removeFromCart(key: string) {
   state = { ...state, items: nextItems };
   saveCartToStorage(state);
   emit();
+  notifyInfo('Producto eliminado', `${existing.nombre} · ${existing.variantLabel} ×${existing.qty}`, {
+    thumbnail: existing.imagen,
+    actionLabel: 'Deshacer',
+    onAction: () => addOrderItemsToCart([existing], false),
+  });
 }
 
 function clearCart() {
@@ -202,7 +212,21 @@ function closeCartDrawer() {
   emit();
 }
 
+function clearSubmittedCart(entries: { key: string; qty: number }[]) {
+  const nextItems = { ...state.items };
+  for (const entry of entries) {
+    const current = nextItems[entry.key];
+    if (!current) continue;
+    if (current.qty <= entry.qty) delete nextItems[entry.key];
+    else nextItems[entry.key] = { ...current, qty: current.qty - entry.qty };
+  }
+  state = { ...state, items: nextItems };
+  saveCartToStorage(state);
+  emit();
+}
+
 const CART_ACTIONS = Object.freeze({
+  clearSubmittedCart,
   updateItemQty,
   removeFromCart,
   clearCart,

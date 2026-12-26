@@ -173,6 +173,7 @@ CREATE TABLE IF NOT EXISTS pedidos (
   descuento_pago_pct REAL NOT NULL DEFAULT 0,
   descuento_pago_monto REAL NOT NULL DEFAULT 0,
   total REAL NOT NULL DEFAULT 0,
+  stock_confirmado INTEGER NOT NULL DEFAULT 1 CHECK (stock_confirmado IN (0, 1)),
   revertido INTEGER NOT NULL DEFAULT 0 CHECK (revertido IN (0, 1)),
   revertido_at TEXT,
   revertido_motivo TEXT,
@@ -379,6 +380,7 @@ CREATE TABLE IF NOT EXISTS pedidos (
   descuento_pago_pct NUMERIC(5, 2) NOT NULL DEFAULT 0,
   descuento_pago_monto NUMERIC(12, 2) NOT NULL DEFAULT 0,
   total NUMERIC(12, 2) NOT NULL DEFAULT 0,
+  stock_confirmado BOOLEAN NOT NULL DEFAULT TRUE,
   revertido BOOLEAN NOT NULL DEFAULT FALSE,
   revertido_at TIMESTAMPTZ,
   revertido_motivo TEXT,
@@ -668,6 +670,7 @@ const SEED_PAYMENT_METHODS = [
     descripcion: 'Pago presencial en el taller al retirar el pedido.',
     descuento_pct: 0,
   },
+  { codigo: 'a_coordinar', nombre: 'A coordinar por WhatsApp', descripcion: 'Pago a convenir con el taller.', descuento_pct: 0 },
 ];
 
 const SEED_ORDER_STATUSES = [
@@ -1112,6 +1115,9 @@ export async function createDatabase(databasePath, envOverrides = {}) {
     );
   }
 
+  if (!rawDb.prepare('PRAGMA table_info(pedidos)').all().some(c => c.name === 'stock_confirmado')) {
+    rawDb.exec('ALTER TABLE pedidos ADD COLUMN stock_confirmado INTEGER NOT NULL DEFAULT 1 CHECK (stock_confirmado IN (0, 1));');
+  }
   const db = wrapSqliteDb(rawDb);
   await seedDatabase(db, config);
   return db;
@@ -1152,6 +1158,7 @@ async function createPostgresDatabase(databaseUrl, envOverrides = {}) {
     await db.exec(
       'ALTER TABLE productos ADD COLUMN IF NOT EXISTS descuento_pct NUMERIC(5, 2) NOT NULL DEFAULT 0 CHECK (descuento_pct >= 0 AND descuento_pct <= 99);',
     );
+    await db.exec('ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS stock_confirmado BOOLEAN NOT NULL DEFAULT TRUE;');
     await seedDatabase(db, config);
     return db;
   } catch (err) {

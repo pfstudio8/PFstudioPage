@@ -1,11 +1,47 @@
-import { useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { ApiError, apiFetch } from '@shared/lib/api';
+import { buildDirectWhatsAppUrl } from '@shared/lib/whatsapp';
 import { CheckCircle2, MessageCircle, Minus, Plus, ShoppingBag, Tag, Trash2, X } from 'lucide-react';
 import { formatARS } from '@shared/lib/format';
 import { requestConfirm } from '@shared/ui/notifications';
+import { activateDrawer } from './drawer';
 import { useCartController } from '../controller/cart.controller';
 
+interface SavedOrder {
+  numeroPedido: string;
+  total: number;
+  subtotal: number;
+  descuentoMayoristaPct: number;
+  descuentoMayoristaMonto: number;
+  items: { cantidad: number; productoNombre: string; varianteLabel: string; subtotal: number }[];
+}
+const CHECKOUT_KEY = 'pfstudio_checkout_attempt_v1';
+let attempt: { fingerprint: string; key: string } | null = null;
+function checkoutKey(fingerprint: string) {
+  try {
+    const saved = JSON.parse(localStorage.getItem(CHECKOUT_KEY) || 'null');
+    if (saved?.fingerprint === fingerprint && typeof saved.key === 'string') return saved.key;
+  } catch { /* storage may be blocked */ }
+  if (attempt?.fingerprint === fingerprint) return attempt.key;
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  const hex = Array.from(bytes, n => n.toString(16).padStart(2, '0')).join('');
+  const key = [hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join('-');
+  attempt = { fingerprint, key };
+  try { localStorage.setItem(CHECKOUT_KEY, JSON.stringify(attempt)); } catch { /* optional persistence */ }
+  return key;
+}
+function savedOrderWhatsApp(order: SavedOrder) {
+  const lines = [
+    'Hola PFstudio! Quiero coordinar mi pedido ' + order.numeroPedido + ':', '',
+    ...order.items.map(item => '• ' + item.cantidad + 'x ' + item.productoNombre + ' (' + item.varianteLabel + ') — ' + formatARS(item.subtotal)),
+    '',
+  ];
+  if (order.descuentoMayoristaPct > 0) lines.push('Subtotal: ' + formatARS(order.subtotal), 'Descuento mayorista (' + order.descuentoMayoristaPct + '%): -' + formatARS(order.descuentoMayoristaMonto));
+  lines.push('Total estimado: ' + formatARS(order.total));
+  return buildDirectWhatsAppUrl(lines.join('\n'));
+}
 const EMPTY_QUICK_CATEGORIES = [
-  { label: 'Vasos & Tazas', href: '/catalogo?categoria=vasos-tazas' },
+  { label: 'Vasos y tazas', href: '/catalogo?categoria=vasos-tazas' },
   { label: 'Textil', href: '/catalogo?categoria=textil' },
   { label: 'Aluminio', href: '/catalogo?categoria=aluminio' },
 ];
@@ -13,19 +49,60 @@ const EMPTY_QUICK_CATEGORIES = [
 export default function CartDrawerView() {
   const { isDrawerOpen, summary, whatsappUrl, actions } = useCartController();
 
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const busy = useRef(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [saved, setSaved] = useState<SavedOrder | null>(null);
+  const [checkoutError, setCheckoutError] = useState('');
+  async function handleCheckout() {
+    if (busy.current || !summary.entries.length) return;
+    busy.current = true;
+    setSubmitting(true);
+    setCheckoutError('');
+    setSaved(null);
+    const entries = summary.entries.map(entry => ({ ...entry }));
+    const items = entries.map(entry => ({ productCode: entry.productId, variantCode: entry.variantId, cantidad: entry.qty }));
+    const fingerprint = JSON.stringify([...items].sort((a,b) => (a.productCode + ':' + a.variantCode).localeCompare(b.productCode + ':' + b.variantCode)));
+    let tab: Window | null = null;
+    try {
+      // Keep a user-initiated tab available for WhatsApp; send only after persistence.
+      try { tab = window.open('about:blank', '_blank'); if (tab) tab.opener = null; } catch { /* fallback link */ }
+      const requestKey = checkoutKey(fingerprint);
+      const { transaction } = await apiFetch<{ transaction: SavedOrder }>('/api/transactions/whatsapp', { method: 'POST', json: { requestKey, items } });
+      setSaved(transaction);
+      actions.clearSubmittedCart(entries);
+      if (attempt?.key === requestKey) attempt = null;
+      try {
+        const stored = JSON.parse(localStorage.getItem(CHECKOUT_KEY) || 'null');
+        if (stored?.key === requestKey) localStorage.removeItem(CHECKOUT_KEY);
+      } catch { /* optional persistence */ }
+      try { if (tab && !tab.closed) tab.location.replace(savedOrderWhatsApp(transaction)); } catch { /* fallback link remains */ }
+    } catch (err) {
+      try { tab?.close(); } catch { /* optional popup */ }
+      if (err instanceof ApiError && err.status === 401) {
+        window.location.assign('/acceso?next=' + encodeURIComponent('/catalogo?carrito=1'));
+        return;
+      }
+      setCheckoutError(err instanceof ApiError ? err.message : 'No pudimos verificar el registro. Reintentá sin perder tu carrito.');
+    } finally {
+      busy.current = false;
+      setSubmitting(false);
+    }
+  }
+
   useEffect(() => {
     if (!isDrawerOpen) return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    const trigger = document.querySelector<HTMLElement>('[data-cart-target]');
+    const restore = activateDrawer(closeRef.current, trigger);
 
     function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && !document.querySelector('dialog[open]')) {
         actions.closeCartDrawer();
       }
     }
     document.addEventListener('keydown', handleKeyDown);
     return () => {
-      document.body.style.overflow = prevOverflow;
+      restore();
       document.removeEventListener('keydown', handleKeyDown);
     };
   }, [isDrawerOpen, actions]);
@@ -37,7 +114,7 @@ export default function CartDrawerView() {
       confirmLabel: 'Vaciar carrito',
       tone: 'danger',
     });
-    if (confirmed) actions.clearCart();
+    if (confirmed && !busy.current) actions.clearCart();
   }
 
   const { entries, totalQty, subtotal, discountPct, discountAmount, finalTotal, nextTier } = summary;
@@ -60,8 +137,10 @@ export default function CartDrawerView() {
         aria-label="Tu carrito de pedido"
         aria-hidden={!isDrawerOpen}
         inert={!isDrawerOpen || undefined}
-        className={`fixed top-0 right-0 bottom-0 z-50 w-full max-w-[420px] bg-surface-lowest border-l border-ink/[0.08] shadow-[0_24px_64px_-24px_rgba(14,16,20,0.28)] flex flex-col overscroll-contain transition-transform ease-[var(--ease-drawer)] motion-reduce:transition-none ${
-          isDrawerOpen ? 'translate-x-0 duration-300' : 'translate-x-full duration-200'
+        className={`fixed top-0 right-0 bottom-0 z-50 w-full max-w-[420px] bg-surface-lowest border-l border-ink/[0.08] shadow-[0_24px_64px_-24px_rgba(14,16,20,0.28)] flex flex-col overscroll-contain transition-[transform,visibility] ease-[var(--ease-drawer)] motion-reduce:transition-opacity ${
+          isDrawerOpen
+            ? 'translate-x-0 visible duration-300'
+            : 'translate-x-full invisible duration-200'
         }`}
       >
         <div className="h-[2.5px] w-full cmyk-bar shrink-0" aria-hidden="true" />
@@ -69,14 +148,14 @@ export default function CartDrawerView() {
         {/* Header */}
         <header className="px-5 py-4 border-b border-ink/[0.07] flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <span className="w-8 h-8 rounded-full bg-surface-low text-ink inline-flex items-center justify-center shrink-0">
+            <span className="size-10 rounded-full bg-primary-container text-primary inline-flex items-center justify-center shrink-0">
               <ShoppingBag className="w-4 h-4" aria-hidden="true" />
             </span>
-            <h2 className="font-display text-[19px] font-bold tracking-[-0.02em] text-ink">
+            <h2 className="font-display text-[22px] font-bold tracking-[-0.02em] text-ink">
               Tu pedido
             </h2>
             {totalQty > 0 && (
-              <span className="font-mono-tech px-2.5 py-0.5 rounded-full bg-surface-low text-[11px] font-semibold text-ink-muted tabular-nums">
+              <span className="font-mono-tech px-2.5 py-0.5 rounded-full bg-surface-low text-xs font-semibold text-ink-muted tabular-nums">
                 {totalQty}&nbsp;u.
               </span>
             )}
@@ -87,7 +166,8 @@ export default function CartDrawerView() {
               <button
                 type="button"
                 onClick={() => void handleConfirmClear()}
-                className="px-2.5 py-1 rounded-full text-xs font-medium text-ink-muted hover:text-error hover:bg-rose-50 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+                      disabled={submitting}
+                className="min-h-[36px] px-3 py-1 rounded-full text-xs font-semibold text-ink-muted hover:text-error hover:bg-rose-50 active:scale-[0.96] transition-[color,background-color,transform] duration-150 ease-[var(--ease-out)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               >
                 Vaciar
               </button>
@@ -95,6 +175,7 @@ export default function CartDrawerView() {
             <button
               type="button"
               onClick={actions.closeCartDrawer}
+              ref={closeRef}
               aria-label="Cerrar carrito"
               className="inline-flex items-center justify-center w-9 h-9 rounded-full border border-ink/[0.09] bg-surface-lowest text-ink hover:border-ink hover:bg-surface-low active:scale-[0.95] transition-[border-color,background-color,transform] duration-150 ease-[var(--ease-out)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
             >
@@ -107,7 +188,7 @@ export default function CartDrawerView() {
         {entries.length > 0 && (
           <div
             aria-live="polite"
-            className="px-5 py-3 bg-surface border-b border-ink/[0.07] flex flex-col gap-2 shrink-0"
+            className="px-5 py-3 bg-primary-container/60 border-b border-ink/[0.07] flex flex-col gap-2 shrink-0"
           >
             {nextTier ? (
               <>
@@ -145,7 +226,7 @@ export default function CartDrawerView() {
         <div className="flex-1 overflow-y-auto overscroll-contain drawer-scroll px-5 py-4 flex flex-col gap-3">
           {entries.length === 0 ? (
             <div className="my-auto py-10 text-center flex flex-col items-center gap-4">
-              <div className="w-14 h-14 rounded-full bg-surface-low flex items-center justify-center text-ink-muted">
+              <div className="size-16 rounded-full bg-primary-container flex items-center justify-center text-primary">
                 <ShoppingBag className="w-6 h-6" aria-hidden="true" />
               </div>
               <div className="flex flex-col gap-1">
@@ -192,20 +273,21 @@ export default function CartDrawerView() {
                 <div className="flex-1 min-w-0 flex flex-col gap-2">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <h3 className="font-display text-[14.5px] font-bold text-ink leading-snug truncate">
+                      <h3 className="font-display text-base font-bold text-ink leading-snug truncate">
                         {item.nombre}
                       </h3>
-                      <span className="inline-block mt-1 px-2 py-0.5 rounded-full bg-surface-lowest border border-ink/[0.08] text-[11px] font-medium text-ink-muted">
+                      <span className="inline-block mt-1 px-2 py-0.5 rounded-full bg-surface-lowest border border-ink/[0.08] text-xs font-medium text-ink-muted">
                         {item.variantLabel}
                       </span>
                     </div>
                     <button
                       type="button"
                       onClick={() => actions.removeFromCart(item.key)}
+                      disabled={submitting}
                       aria-label={`Eliminar ${item.nombre}`}
-                      className="w-8 h-8 rounded-full inline-flex items-center justify-center text-ink-muted/75 hover:text-error hover:bg-rose-50 active:scale-[0.94] cursor-pointer transition-[color,background-color,transform] duration-150 ease-[var(--ease-out)] shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+                      className="w-9 h-9 rounded-full inline-flex items-center justify-center text-ink-muted/80 hover:text-error hover:bg-rose-50 active:scale-[0.94] cursor-pointer transition-[color,background-color,transform] duration-150 ease-[var(--ease-out)] shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                     >
-                      <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      <Trash2 className="w-4 h-4" aria-hidden="true" />
                     </button>
                   </div>
 
@@ -214,8 +296,9 @@ export default function CartDrawerView() {
                       <button
                         type="button"
                         onClick={() => actions.updateItemQty(item.key, -1)}
+                      disabled={submitting}
                         aria-label={`Quitar uno de ${item.nombre}`}
-                        className="w-8 h-8 rounded-full inline-flex items-center justify-center text-ink hover:bg-surface-low active:scale-[0.94] cursor-pointer transition-[background-color,transform] duration-150 ease-[var(--ease-out)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+                        className="w-9 h-9 rounded-full inline-flex items-center justify-center text-ink hover:bg-surface-low active:scale-[0.94] cursor-pointer transition-[background-color,transform] duration-150 ease-[var(--ease-out)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                       >
                         <Minus className="w-3.5 h-3.5" aria-hidden="true" />
                       </button>
@@ -225,15 +308,16 @@ export default function CartDrawerView() {
                       <button
                         type="button"
                         onClick={() => actions.updateItemQty(item.key, 1)}
+                      disabled={submitting}
                         aria-label={`Sumar uno de ${item.nombre}`}
-                        className="w-8 h-8 rounded-full inline-flex items-center justify-center text-ink hover:bg-surface-low active:scale-[0.94] cursor-pointer transition-[background-color,transform] duration-150 ease-[var(--ease-out)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+                        className="w-9 h-9 rounded-full inline-flex items-center justify-center text-ink hover:bg-surface-low active:scale-[0.94] cursor-pointer transition-[background-color,transform] duration-150 ease-[var(--ease-out)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                       >
                         <Plus className="w-3.5 h-3.5" aria-hidden="true" />
                       </button>
                     </div>
 
                     <div className="text-right">
-                      <div className="font-mono-tech text-[14.5px] font-semibold text-ink tabular-nums leading-tight">
+                      <div className="font-mono-tech text-base font-semibold text-ink tabular-nums leading-tight">
                         {formatARS(item.unitPrice * item.qty)}
                       </div>
                       <div className="font-mono-tech text-[10.5px] text-ink-muted tabular-nums">
@@ -278,15 +362,29 @@ export default function CartDrawerView() {
             </div>
           )}
 
-          <a
-            href={whatsappUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="w-full inline-flex items-center justify-center gap-2 min-h-[48px] px-5 rounded-full bg-primary text-on-primary font-semibold text-sm shadow-[0_10px_24px_-12px_rgba(200,14,104,0.55)] hover:bg-primary-hover active:scale-[0.97] transition-[background-color,transform] duration-150 ease-[var(--ease-out)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
-          >
-            <MessageCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
-            <span>Pedir por WhatsApp</span>
-          </a>
+          {checkoutError && <p role="alert" className="text-xs text-error">{checkoutError}</p>}
+          {saved && (
+            <div role="status" className="rounded-2xl bg-success-container p-3 flex flex-col gap-2 text-sm">
+              <strong className="text-success">Pedido registrado: {saved.numeroPedido}</strong>
+              <p className="text-xs text-ink">Pendiente de confirmación. Enviá el mensaje por WhatsApp para coordinarlo.</p>
+              <a href={savedOrderWhatsApp(saved)} target="_blank" rel="noopener noreferrer" className="font-semibold text-primary underline">Abrir WhatsApp nuevamente</a>
+              <a href="/mis-pedidos" className="font-semibold text-primary underline">Ver mis pedidos</a>
+            </div>
+          )}
+          {entries.length > 0 ? (
+            <>
+              <p className="text-xs text-ink-muted">Guardamos tu pedido antes de abrir WhatsApp. Si todavía no ingresaste, te pediremos iniciar sesión.</p>
+              <button type="button" onClick={() => void handleCheckout()} disabled={submitting}
+                className="w-full inline-flex items-center justify-center gap-2 min-h-[48px] px-5 rounded-full bg-primary text-on-primary font-semibold text-sm hover:bg-primary-hover disabled:opacity-60 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink">
+                <MessageCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>{submitting ? 'Registrando pedido…' : 'Pedir por WhatsApp'}</span>
+              </button>
+            </>
+          ) : !saved && (
+            <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" className="w-full inline-flex items-center justify-center gap-2 min-h-[48px] px-5 rounded-full border border-outline-variant text-ink font-semibold text-sm">
+              <MessageCircle className="w-4 h-4" aria-hidden="true" /> Consultar por WhatsApp
+            </a>
+          )}
         </footer>
       </aside>
     </>

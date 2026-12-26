@@ -15,6 +15,9 @@
   },
   "dependencies": {
     "@astrojs/react": "^4.2.1",
+    "@fontsource-variable/dm-sans": "^6.0.0",
+    "@fontsource-variable/outfit": "^6.0.0",
+    "@fontsource/shrikhand": "^6.0.0",
     "@tailwindcss/vite": "^4.0.0",
     "astro": "^5.5.0",
     "lucide-react": "^0.483.0",

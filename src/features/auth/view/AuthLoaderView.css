@@ -1,0 +1,65 @@
+
+/* PFstudio orbital wordmark: all eight glyphs follow a circular path. */
+.pf-orbit-loader {
+  background:radial-gradient(ellipse at 50% 42%,#e6eeff 0%,#f8fafe 54%,#fff 100%);
+  color:var(--color-ink);
+  display:grid;
+  place-items:center;
+  padding:24px;
+  overflow:hidden;
+  transition:opacity 260ms ease;
+}
+.pf-orbit-loader.pf-orbit-enter { animation:pf-orbit-fade 200ms ease-out both; }
+.pf-orbit-content { display:flex; flex-direction:column; align-items:center; text-align:center; max-width:420px; width:100%; }
+.pf-orbit-emblem {
+  position:relative;
+  isolation:isolate;
+  width:clamp(154px,28vw,208px);
+  aspect-ratio:1;
+  display:grid;
+  place-items:center;
+  margin-bottom:24px;
+}
+.pf-orbit-track {
+  position:absolute;
+  inset:11%;
+  border:1px solid #204bf514;
+  border-radius:50%;
+}
+.pf-orbit-ring { position:absolute; inset:0; border-radius:50%; }
+.pf-orbit-forward { animation:pf-orbit-spin 3.6s linear infinite; }
+.pf-orbit-reverse { animation:pf-orbit-spin 3.6s linear infinite reverse; }
+.pf-orbit-slot {
+  position:absolute;
+  inset:0;
+  display:flex;
+  justify-content:center;
+  align-items:flex-start;
+  transform:rotate(var(--angle));
+}
+.pf-orbit-letter {
+  display:block;
+  width:1.4em;
+  text-align:center;
+  font:750 clamp(18px,3.3vw,24px)/1.2 var(--font-display);
+  color:var(--color-primary);
+  animation:pf-orbit-letter-in 400ms cubic-bezier(.2,.85,.25,1) both;
+  animation-delay:var(--letter-delay);
+}
+.pf-orbit-core {
+  display:grid;
+  place-items:center;
+  color:var(--color-primary);
+  width:72px;
+  height:72px;
+  animation:pf-orbit-core-in 550ms cubic-bezier(.2,.85,.25,1) both;
+}
+.pf-orbit-message { font:650 clamp(1.25rem,4vw,1.65rem)/1.2 var(--font-display); letter-spacing:-.035em; }
+.pf-orbit-status { margin-top:.5rem; color:var(--color-ink-muted); font-size:.9rem; }
+@keyframes pf-orbit-spin { to { transform:rotate(360deg); } }
+@keyframes pf-orbit-fade { from {opacity:0} to {opacity:1} }
+@keyframes pf-orbit-letter-in { from {opacity:0;transform:translateY(28px) scale(.7)} to {opacity:1;transform:translateY(0) scale(1)} }
+@keyframes pf-orbit-core-in { from {opacity:0;transform:scale(.75) rotate(-12deg)} to {opacity:1;transform:scale(1) rotate(0)} }
+@media (prefers-reduced-motion:reduce) {
+  .pf-orbit-loader,.pf-orbit-loader * { animation:none!important; transition:none!important; }
+}

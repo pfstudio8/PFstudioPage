@@ -12,10 +12,11 @@ import {
 import { getDefaultAuthorizedRoute, useAuthSession } from '@features/auth';
 import { SITE_CONFIG } from '@shared/config/site';
 import { buildDirectWhatsAppUrl } from '@shared/lib/whatsapp';
+import { activateDrawer } from './drawer';
 import { useCartController } from '../controller/cart.controller';
 
 const MOBILE_SECTION_LINKS = [
-  { href: '/catalogo', label: 'Categorías' },
+  { href: '/catalogo', label: 'Catálogo' },
   { href: '/#pasos', label: 'Cómo trabajamos tu pedido' },
   { href: '/#empresas', label: 'Pedidos mayoristas' },
   { href: '/#trabajos', label: 'Trabajos entregados' },
@@ -30,6 +31,8 @@ export default function CartTriggerView() {
   const { user, hydrated } = useAuthSession();
   const [pop, setPop] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const closeButton = useRef<HTMLButtonElement>(null);
   const prevQtyRef = useRef(0);
 
   const isAdminPanelUser = Boolean(
@@ -51,8 +54,11 @@ export default function CartTriggerView() {
 
   useEffect(() => {
     if (!mobileMenuOpen) return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    const trigger = menuButton.current;
+    const restore = activateDrawer(closeButton.current, trigger);
+    const desktop = window.matchMedia('(min-width: 64rem)');
+    const close = () => setMobileMenuOpen(false);
+    desktop.addEventListener('change', close);
 
     function onKeyDown(event: KeyboardEvent) {
       if (event.key === 'Escape') {
@@ -61,7 +67,8 @@ export default function CartTriggerView() {
     }
     document.addEventListener('keydown', onKeyDown);
     return () => {
-      document.body.style.overflow = prevOverflow;
+      desktop.removeEventListener('change', close);
+      restore();
       document.removeEventListener('keydown', onKeyDown);
     };
   }, [mobileMenuOpen]);
@@ -73,43 +80,45 @@ export default function CartTriggerView() {
   }, []);
 
   return (
-    <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+    <div className="flex items-center gap-0 sm:gap-2 shrink-0">
       <button
         type="button"
         onClick={openCartDrawer}
         data-cart-target
-        aria-label={`Abrir carrito (${totalQty} productos)`}
-        className="inline-flex items-center justify-center gap-1.5 sm:gap-2 min-h-[40px] px-3 sm:px-4 rounded-full bg-ink text-on-primary font-semibold text-xs sm:text-[13px] whitespace-nowrap hover:bg-primary active:scale-[0.97] transition-[background-color,transform] duration-150 ease-[var(--ease-out)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+        aria-label={`Abrir carrito (${totalQty} ${totalQty === 1 ? 'producto' : 'productos'})`}
+        className="relative grid size-10 place-items-center rounded-full text-ink hover:text-primary hover:bg-surface-low active:scale-95 transition-[background-color,color,transform] duration-150 ease-[var(--ease-out)]"
       >
-        <ShoppingBag className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-        <span className="hidden sm:inline">Carrito</span>
-        <span
-          className={`inline-flex items-center justify-center min-w-[19px] h-[19px] px-1 rounded-full bg-primary text-on-primary text-[11px] font-bold tabular-nums ${
-            pop ? 'animate-badge-pop' : ''
-          }`}
-        >
-          {totalQty}
-        </span>
+        <ShoppingBag size={22} strokeWidth={1.85} aria-hidden="true" />
+        {totalQty > 0 && (
+          <span
+            className={`absolute -right-0.5 top-0 inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-primary text-white text-[11px] font-bold tabular-nums shadow-xs ${
+              pop ? 'animate-badge-pop' : ''
+            }`}
+          >
+            {totalQty}
+          </span>
+        )}
       </button>
 
       <button
         type="button"
         onClick={() => setMobileMenuOpen((prev) => !prev)}
+        ref={menuButton}
         aria-label={mobileMenuOpen ? 'Cerrar menú' : 'Abrir menú'}
         aria-expanded={mobileMenuOpen}
-        className="md:hidden inline-flex items-center justify-center w-10 h-10 shrink-0 rounded-full border border-outline-variant bg-surface-lowest text-ink hover:border-ink active:scale-[0.96] transition-[border-color,transform] duration-150 ease-[var(--ease-out)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+        className="lg:hidden inline-flex items-center justify-center w-10 h-10 shrink-0 rounded-full text-ink hover:bg-surface-low active:scale-[0.96] transition-[border-color,transform] duration-150 ease-[var(--ease-out)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
       >
         {mobileMenuOpen ? (
           <X className="w-4 h-4" aria-hidden="true" />
         ) : (
-          <Menu className="w-4 h-4" aria-hidden="true" />
+          <Menu className="size-6" aria-hidden="true" />
         )}
       </button>
 
       {mounted &&
         createPortal(
           <div
-            className={`md:hidden fixed inset-0 z-50 flex justify-end ${
+            className={`lg:hidden fixed inset-0 z-50 flex justify-end ${
               mobileMenuOpen ? 'pointer-events-auto' : 'pointer-events-none'
             }`}
             role="dialog"
@@ -130,8 +139,10 @@ export default function CartTriggerView() {
             {/* Tactile Mobile App Drawer */}
             <nav
               aria-label="Navegación móvil"
-              className={`relative z-10 w-[min(88vw,340px)] h-dvh bg-surface-lowest border-l border-outline-variant shadow-[0_24px_64px_-24px_rgba(14,16,20,0.3)] flex flex-col overscroll-contain pt-[env(safe-area-inset-top)] transition-transform ease-[var(--ease-drawer)] motion-reduce:transition-none ${
-                mobileMenuOpen ? 'translate-x-0 duration-300' : 'translate-x-full duration-200'
+              className={`relative z-10 w-[min(88vw,340px)] h-dvh bg-surface-lowest border-l border-outline-variant shadow-[0_24px_64px_-24px_rgba(14,16,20,0.3)] flex flex-col overscroll-contain pt-[env(safe-area-inset-top)] transition-[transform,visibility] ease-[var(--ease-drawer)] motion-reduce:transition-opacity ${
+                mobileMenuOpen
+                  ? 'translate-x-0 visible duration-300'
+                  : 'translate-x-full invisible duration-200'
               }`}
             >
               {/* Drawer Header */}
@@ -148,6 +159,7 @@ export default function CartTriggerView() {
                 <button
                   type="button"
                   onClick={() => setMobileMenuOpen(false)}
+                  ref={closeButton}
                   aria-label="Cerrar menú"
                   className="inline-flex items-center justify-center w-10 h-10 rounded-full border border-outline-variant bg-surface text-ink hover:border-ink active:scale-[0.95] transition-[border-color,transform] duration-150 ease-[var(--ease-out)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
                 >
@@ -172,8 +184,8 @@ export default function CartTriggerView() {
                   ))}
                 </div>
 
-                <p className="font-medium text-[13.5px] text-ink-muted leading-relaxed">
-                  Muestra digital sin cargo antes de estampar · Producción en{' '}
+                <p className="font-medium text-[13.5px] text-ink-muted leading-relaxed text-pretty">
+                  Muestra digital sin cargo antes de estampar. Producción en{' '}
                   {SITE_CONFIG.productionTime}.
                 </p>
               </div>
