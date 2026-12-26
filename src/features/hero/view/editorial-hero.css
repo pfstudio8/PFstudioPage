@@ -2,7 +2,7 @@
 .pf-editorial-hero {
   position:relative; isolation:isolate; overflow:hidden;
   display:flex; flex-direction:column; justify-content:space-between;
-  min-height:clamp(440px, 65svh, 660px);
+  min-height:clamp(600px, calc(100svh - 24px), 900px);
   width:100%; margin:0; max-width:none;
   padding:clamp(34px,5vh,65px) clamp(24px,7vw,128px) clamp(20px,3vw,32px);
   color:white; background:#14213c;
@@ -34,7 +34,7 @@
 .pf-hero-down:hover .pf-scroll-orb { background:#ffffff25; }
 .pf-editorial-hero a:focus-visible { outline:2px solid white; outline-offset:4px; }
 @media(max-width:640px) {
-  .pf-editorial-hero { min-height:clamp(440px,72svh,580px); padding:32px 21px 20px; }
+  .pf-editorial-hero { min-height:max(620px,calc(100svh - 16px)); padding:32px 21px 20px; }
   .pf-hero-picture img { object-position:64% center; }
   .pf-hero-picture::after { background:linear-gradient(0deg,#101930ed 0%,#101930b8 40%,#10193045 75%,#10193035),linear-gradient(90deg,#10193070,transparent); }
   .pf-hero-content { margin-block:auto 0; padding-block:16px 22px; }
