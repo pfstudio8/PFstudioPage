@@ -937,6 +937,23 @@ export function createAppMiddleware({ db: customDb = null, envOverrides = {} } =
         return sendJson(res, 200, { transactions, logs });
       }
 
+      if (pathname === '/api/transactions/whatsapp' && method === 'POST') {
+        enforceRateLimit(req, 'transactions:write', { max: 40, windowMs: 15 * 60 * 1000 });
+        const auth = requireAuth(session);
+        const body = await readJsonBody(req);
+        const transaction = await createOrderTransaction(db, auth.user, body, { whatsappRequest: true });
+        return sendJson(res, 201, { transaction });
+      }
+
+      match = pathname.match(/^\/api\/transactions\/(\d+)\/confirm$/);
+      if (match && method === 'POST') {
+        const auth = requireModule(session, 'transacciones');
+        const pending = await db.get("SELECT id FROM estados_pedido WHERE codigo = 'pendiente' AND activo = TRUE AND deleted_at IS NULL");
+        if (!pending) throw new ValidationError('Estado pendiente no disponible.', 503);
+        const transaction = await updateOrderStatusTransaction(db, auth.user, Number(match[1]), pending.id, { confirmRequest: true });
+        return sendJson(res, 200, { transaction });
+      }
+
       if (pathname === '/api/transactions' && method === 'POST') {
         enforceRateLimit(req, 'transactions:write', { max: 40, windowMs: 15 * 60 * 1000 });
         const auth = requireAuth(session);

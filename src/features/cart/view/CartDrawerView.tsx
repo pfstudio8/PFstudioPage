@@ -1,10 +1,45 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { ApiError, apiFetch } from '@shared/lib/api';
+import { buildDirectWhatsAppUrl } from '@shared/lib/whatsapp';
 import { CheckCircle2, MessageCircle, Minus, Plus, ShoppingBag, Tag, Trash2, X } from 'lucide-react';
 import { formatARS } from '@shared/lib/format';
 import { requestConfirm } from '@shared/ui/notifications';
 import { activateDrawer } from './drawer';
 import { useCartController } from '../controller/cart.controller';
 
+interface SavedOrder {
+  numeroPedido: string;
+  total: number;
+  subtotal: number;
+  descuentoMayoristaPct: number;
+  descuentoMayoristaMonto: number;
+  items: { cantidad: number; productoNombre: string; varianteLabel: string; subtotal: number }[];
+}
+const CHECKOUT_KEY = 'pfstudio_checkout_attempt_v1';
+let attempt: { fingerprint: string; key: string } | null = null;
+function checkoutKey(fingerprint: string) {
+  try {
+    const saved = JSON.parse(localStorage.getItem(CHECKOUT_KEY) || 'null');
+    if (saved?.fingerprint === fingerprint && typeof saved.key === 'string') return saved.key;
+  } catch { /* storage may be blocked */ }
+  if (attempt?.fingerprint === fingerprint) return attempt.key;
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  const hex = Array.from(bytes, n => n.toString(16).padStart(2, '0')).join('');
+  const key = [hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join('-');
+  attempt = { fingerprint, key };
+  try { localStorage.setItem(CHECKOUT_KEY, JSON.stringify(attempt)); } catch { /* optional persistence */ }
+  return key;
+}
+function savedOrderWhatsApp(order: SavedOrder) {
+  const lines = [
+    'Hola PFstudio! Quiero coordinar mi pedido ' + order.numeroPedido + ':', '',
+    ...order.items.map(item => '• ' + item.cantidad + 'x ' + item.productoNombre + ' (' + item.varianteLabel + ') — ' + formatARS(item.subtotal)),
+    '',
+  ];
+  if (order.descuentoMayoristaPct > 0) lines.push('Subtotal: ' + formatARS(order.subtotal), 'Descuento mayorista (' + order.descuentoMayoristaPct + '%): -' + formatARS(order.descuentoMayoristaMonto));
+  lines.push('Total estimado: ' + formatARS(order.total));
+  return buildDirectWhatsAppUrl(lines.join('\n'));
+}
 const EMPTY_QUICK_CATEGORIES = [
   { label: 'Vasos y tazas', href: '/catalogo?categoria=vasos-tazas' },
   { label: 'Textil', href: '/catalogo?categoria=textil' },
@@ -15,6 +50,45 @@ export default function CartDrawerView() {
   const { isDrawerOpen, summary, whatsappUrl, actions } = useCartController();
 
   const closeRef = useRef<HTMLButtonElement>(null);
+  const busy = useRef(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [saved, setSaved] = useState<SavedOrder | null>(null);
+  const [checkoutError, setCheckoutError] = useState('');
+  async function handleCheckout() {
+    if (busy.current || !summary.entries.length) return;
+    busy.current = true;
+    setSubmitting(true);
+    setCheckoutError('');
+    setSaved(null);
+    const entries = summary.entries.map(entry => ({ ...entry }));
+    const items = entries.map(entry => ({ productCode: entry.productId, variantCode: entry.variantId, cantidad: entry.qty }));
+    const fingerprint = JSON.stringify([...items].sort((a,b) => (a.productCode + ':' + a.variantCode).localeCompare(b.productCode + ':' + b.variantCode)));
+    let tab: Window | null = null;
+    try {
+      // Keep a user-initiated tab available for WhatsApp; send only after persistence.
+      try { tab = window.open('about:blank', '_blank'); if (tab) tab.opener = null; } catch { /* fallback link */ }
+      const requestKey = checkoutKey(fingerprint);
+      const { transaction } = await apiFetch<{ transaction: SavedOrder }>('/api/transactions/whatsapp', { method: 'POST', json: { requestKey, items } });
+      setSaved(transaction);
+      actions.clearSubmittedCart(entries);
+      if (attempt?.key === requestKey) attempt = null;
+      try {
+        const stored = JSON.parse(localStorage.getItem(CHECKOUT_KEY) || 'null');
+        if (stored?.key === requestKey) localStorage.removeItem(CHECKOUT_KEY);
+      } catch { /* optional persistence */ }
+      try { if (tab && !tab.closed) tab.location.replace(savedOrderWhatsApp(transaction)); } catch { /* fallback link remains */ }
+    } catch (err) {
+      try { tab?.close(); } catch { /* optional popup */ }
+      if (err instanceof ApiError && err.status === 401) {
+        window.location.assign('/acceso?next=' + encodeURIComponent('/catalogo?carrito=1'));
+        return;
+      }
+      setCheckoutError(err instanceof ApiError ? err.message : 'No pudimos verificar el registro. Reintentá sin perder tu carrito.');
+    } finally {
+      busy.current = false;
+      setSubmitting(false);
+    }
+  }
 
   useEffect(() => {
     if (!isDrawerOpen) return;
@@ -40,7 +114,7 @@ export default function CartDrawerView() {
       confirmLabel: 'Vaciar carrito',
       tone: 'danger',
     });
-    if (confirmed) actions.clearCart();
+    if (confirmed && !busy.current) actions.clearCart();
   }
 
   const { entries, totalQty, subtotal, discountPct, discountAmount, finalTotal, nextTier } = summary;
@@ -92,6 +166,7 @@ export default function CartDrawerView() {
               <button
                 type="button"
                 onClick={() => void handleConfirmClear()}
+                      disabled={submitting}
                 className="min-h-[36px] px-3 py-1 rounded-full text-xs font-semibold text-ink-muted hover:text-error hover:bg-rose-50 active:scale-[0.96] transition-[color,background-color,transform] duration-150 ease-[var(--ease-out)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               >
                 Vaciar
@@ -208,6 +283,7 @@ export default function CartDrawerView() {
                     <button
                       type="button"
                       onClick={() => actions.removeFromCart(item.key)}
+                      disabled={submitting}
                       aria-label={`Eliminar ${item.nombre}`}
                       className="w-9 h-9 rounded-full inline-flex items-center justify-center text-ink-muted/80 hover:text-error hover:bg-rose-50 active:scale-[0.94] cursor-pointer transition-[color,background-color,transform] duration-150 ease-[var(--ease-out)] shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                     >
@@ -220,6 +296,7 @@ export default function CartDrawerView() {
                       <button
                         type="button"
                         onClick={() => actions.updateItemQty(item.key, -1)}
+                      disabled={submitting}
                         aria-label={`Quitar uno de ${item.nombre}`}
                         className="w-9 h-9 rounded-full inline-flex items-center justify-center text-ink hover:bg-surface-low active:scale-[0.94] cursor-pointer transition-[background-color,transform] duration-150 ease-[var(--ease-out)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                       >
@@ -231,6 +308,7 @@ export default function CartDrawerView() {
                       <button
                         type="button"
                         onClick={() => actions.updateItemQty(item.key, 1)}
+                      disabled={submitting}
                         aria-label={`Sumar uno de ${item.nombre}`}
                         className="w-9 h-9 rounded-full inline-flex items-center justify-center text-ink hover:bg-surface-low active:scale-[0.94] cursor-pointer transition-[background-color,transform] duration-150 ease-[var(--ease-out)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                       >
@@ -284,15 +362,29 @@ export default function CartDrawerView() {
             </div>
           )}
 
-          <a
-            href={whatsappUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="w-full inline-flex items-center justify-center gap-2 min-h-[48px] px-5 rounded-full bg-primary text-on-primary font-semibold text-sm shadow-[0_10px_24px_-12px_rgba(31,76,245,0.55)] hover:bg-primary-hover active:scale-[0.97] transition-[background-color,transform] duration-150 ease-[var(--ease-out)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
-          >
-            <MessageCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
-            <span>Pedir por WhatsApp</span>
-          </a>
+          {checkoutError && <p role="alert" className="text-xs text-error">{checkoutError}</p>}
+          {saved && (
+            <div role="status" className="rounded-2xl bg-success-container p-3 flex flex-col gap-2 text-sm">
+              <strong className="text-success">Pedido registrado: {saved.numeroPedido}</strong>
+              <p className="text-xs text-ink">Pendiente de confirmación. Enviá el mensaje por WhatsApp para coordinarlo.</p>
+              <a href={savedOrderWhatsApp(saved)} target="_blank" rel="noopener noreferrer" className="font-semibold text-primary underline">Abrir WhatsApp nuevamente</a>
+              <a href="/mis-pedidos" className="font-semibold text-primary underline">Ver mis pedidos</a>
+            </div>
+          )}
+          {entries.length > 0 ? (
+            <>
+              <p className="text-xs text-ink-muted">Guardamos tu pedido antes de abrir WhatsApp. Si todavía no ingresaste, te pediremos iniciar sesión.</p>
+              <button type="button" onClick={() => void handleCheckout()} disabled={submitting}
+                className="w-full inline-flex items-center justify-center gap-2 min-h-[48px] px-5 rounded-full bg-primary text-on-primary font-semibold text-sm hover:bg-primary-hover disabled:opacity-60 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink">
+                <MessageCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>{submitting ? 'Registrando pedido…' : 'Pedir por WhatsApp'}</span>
+              </button>
+            </>
+          ) : !saved && (
+            <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" className="w-full inline-flex items-center justify-center gap-2 min-h-[48px] px-5 rounded-full border border-outline-variant text-ink font-semibold text-sm">
+              <MessageCircle className="w-4 h-4" aria-hidden="true" /> Consultar por WhatsApp
+            </a>
+          )}
         </footer>
       </aside>
     </>

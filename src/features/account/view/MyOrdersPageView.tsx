@@ -62,6 +62,7 @@ interface CustomerOrderRow {
   descuentoPagoMonto?: number;
   nota: string;
   total: number;
+  stockConfirmado?: boolean;
   revertido: boolean;
   revertidoAt?: string | null;
   revertidoMotivo?: string | null;
@@ -188,6 +189,12 @@ interface ActionCallout {
 
 function getOrderActionCallout(order: CustomerOrderRow): ActionCallout | null {
   if (order.revertido || order.estadoCodigo === 'entregado') return null;
+  if (order.stockConfirmado === false) return {
+    tone: 'amber', pulse: false, title: 'Pedido pendiente de confirmación',
+    description: 'Registramos tu solicitud. Enviá el mensaje por WhatsApp para coordinar el diseño, el pago y la disponibilidad con el taller.',
+    ctaLabel: 'Coordinar por WhatsApp',
+    ctaHref: buildDirectWhatsAppUrl('Hola PFstudio! Quiero coordinar mi pedido ' + order.numeroPedido + '.'),
+  };
 
   if (order.estadoCodigo === 'listo_retiro') {
     return {
@@ -753,7 +760,7 @@ export default function MyOrdersPageView() {
                   const stageIndex = getStageIndex(order.estadoCodigo);
                   const callout = getOrderActionCallout(order);
                   const estimatedDate =
-                    order.estadoCodigo === 'pendiente' || order.estadoCodigo === 'en_produccion'
+                    order.stockConfirmado !== false && (order.estadoCodigo === 'pendiente' || order.estadoCodigo === 'en_produccion')
                       ? estimateReadyDateLabel(order.createdAt)
                       : null;
                   const canCancel = order.estadoCodigo === 'pendiente';
@@ -824,7 +831,7 @@ export default function MyOrdersPageView() {
 
                           <div className="text-left sm:text-right shrink-0">
                             <span className="block text-[11px] font-medium text-ink-muted">
-                              Total del pedido
+                              {order.stockConfirmado === false ? 'Total estimado' : 'Total del pedido'}
                             </span>
                             <span className="font-mono-tech text-xl font-bold text-ink tabular-nums tracking-[-0.02em]">
                               {formatARS(order.total)}

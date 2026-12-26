@@ -13,6 +13,7 @@ import { ApiError, apiFetch } from '@shared/lib/api';
 import { formatARS, formatShortDateAR } from '@shared/lib/format';
 import { notifyError, notifyInfo } from '@shared/ui/notifications';
 import PanelShell from './PanelShell';
+import { useAuthSession, userHasModule } from '@features/auth';
 
 interface OrderItemRow {
   id: number;
@@ -37,6 +38,7 @@ interface OrderHistoryRow {
   descuentoMayoristaMonto?: number;
   nota: string;
   total: number;
+  stockConfirmado?: boolean;
   revertido: boolean;
   createdAt: string;
   items: OrderItemRow[];
@@ -64,6 +66,8 @@ function toWhatsAppLink(phone: string, orderNumber: string): string | null {
 }
 
 export default function OrdersHistoryModuleView() {
+  const { user } = useAuthSession();
+  const [confirming, setConfirming] = useState<number | null>(null);
   const [orders, setOrders] = useState<OrderHistoryRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -101,6 +105,17 @@ export default function OrdersHistoryModuleView() {
     void loadOrders(false);
   }, [loadOrders]);
 
+  async function confirmOrder(order: OrderHistoryRow) {
+    if (confirming !== null) return;
+    setConfirming(order.id);
+    try {
+      const { transaction } = await apiFetch<{ transaction: OrderHistoryRow }>('/api/transactions/' + order.id + '/confirm', { method: 'POST', json: {} });
+      setOrders(prev => prev.map(row => row.id === order.id ? transaction : row));
+      notifyInfo('Pedido confirmado', order.numeroPedido + ' · Stock actualizado.');
+    } catch (err) {
+      notifyError('No se pudo confirmar', err instanceof ApiError ? err.message : 'Error de conexión.');
+    } finally { setConfirming(null); }
+  }
   function handleCopyOrderNumber(order: OrderHistoryRow) {
     if (typeof navigator === 'undefined' || !navigator.clipboard) return;
     navigator.clipboard
@@ -118,7 +133,7 @@ export default function OrdersHistoryModuleView() {
 
   const stats = useMemo(() => {
     const active = orders.filter((o) => !o.revertido);
-    const totalAmount = active.reduce((acc, o) => acc + Number(o.total || 0), 0);
+    const totalAmount = active.filter(o => o.stockConfirmado !== false).reduce((acc, o) => acc + Number(o.total || 0), 0);
     return {
       total: orders.length,
       activeCount: active.length,
@@ -145,6 +160,8 @@ export default function OrdersHistoryModuleView() {
   const hasActiveFilters = filter !== 'all' || search.trim().length > 0;
 
   const headerActions = (
+    <>
+    {user && userHasModule(user, 'transacciones') && <a href="/panel/transacciones" className="inline-flex items-center h-10 px-4 rounded-full border border-outline-variant bg-surface-lowest text-xs font-semibold text-ink">Gestionar estados y cancelaciones</a>}
     <button
       type="button"
       onClick={() => void loadOrders(true)}
@@ -157,6 +174,7 @@ export default function OrdersHistoryModuleView() {
       />
       <span>{refreshing ? 'Actualizando…' : 'Actualizar'}</span>
     </button>
+    </>
   );
 
   return (
@@ -177,7 +195,7 @@ export default function OrdersHistoryModuleView() {
               </span>
             </div>
             <div className="p-4 sm:p-5 flex flex-col gap-1">
-              <span className="text-xs font-medium text-ink-muted">Monto acumulado</span>
+              <span className="text-xs font-medium text-ink-muted">Monto confirmado</span>
               <span className="font-mono-tech text-2xl font-bold text-emerald-700 tabular-nums">
                 {formatARS(stats.totalAmount)}
               </span>
@@ -356,7 +374,7 @@ export default function OrdersHistoryModuleView() {
                               style={{ backgroundColor: order.estadoColor || '#15803D' }}
                               aria-hidden="true"
                             />
-                            <span>{order.estadoNombre}</span>
+                            <span>{order.stockConfirmado === false ? 'Por confirmar · WhatsApp' : order.estadoNombre}</span>
                           </span>
                         )}
                       </div>
@@ -390,8 +408,14 @@ export default function OrdersHistoryModuleView() {
                     </div>
                   </div>
 
+                  {!order.revertido && order.stockConfirmado === false && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-amber-50 p-3 text-xs text-amber-900">
+                      <span>Solicitud registrada. Confirmá después de coordinar con el cliente; se descontará el stock.</span>
+                      {user && userHasModule(user, 'transacciones') && <button type="button" disabled={confirming !== null} onClick={() => void confirmOrder(order)} className="rounded-full bg-primary text-on-primary px-4 py-2 font-semibold disabled:opacity-60">{confirming === order.id ? 'Confirmando…' : 'Confirmar pedido'}</button>}
+                    </div>
+                  )}
                   {/* Compact Order Progress Bar (for active orders) */}
-                  {!order.revertido && (
+                  {!order.revertido && order.stockConfirmado !== false && (
                     <ol
                       aria-label="Progreso del pedido"
                       className="grid grid-cols-4 gap-1.5"

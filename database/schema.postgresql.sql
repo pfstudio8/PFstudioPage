@@ -166,6 +166,7 @@ CREATE TABLE IF NOT EXISTS pedidos (
   descuento_pago_pct NUMERIC(5, 2) NOT NULL DEFAULT 0,
   descuento_pago_monto NUMERIC(12, 2) NOT NULL DEFAULT 0,
   total NUMERIC(12, 2) NOT NULL DEFAULT 0,
+  stock_confirmado BOOLEAN NOT NULL DEFAULT TRUE,
   revertido BOOLEAN NOT NULL DEFAULT FALSE,
   revertido_at TIMESTAMPTZ,
   revertido_motivo TEXT,

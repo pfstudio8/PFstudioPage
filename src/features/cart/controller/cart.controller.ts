@@ -32,6 +32,14 @@ function hydrateCart() {
     ...restored,
     hydrated: true,
   };
+  if (typeof window.location?.search === 'string' && new URLSearchParams(window.location.search).get('carrito') === '1') {
+    state = { ...state, isDrawerOpen: true };
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('carrito');
+      window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+    } catch { /* optional URL cleanup */ }
+  }
   emit();
 }
 
@@ -204,7 +212,21 @@ function closeCartDrawer() {
   emit();
 }
 
+function clearSubmittedCart(entries: { key: string; qty: number }[]) {
+  const nextItems = { ...state.items };
+  for (const entry of entries) {
+    const current = nextItems[entry.key];
+    if (!current) continue;
+    if (current.qty <= entry.qty) delete nextItems[entry.key];
+    else nextItems[entry.key] = { ...current, qty: current.qty - entry.qty };
+  }
+  state = { ...state, items: nextItems };
+  saveCartToStorage(state);
+  emit();
+}
+
 const CART_ACTIONS = Object.freeze({
+  clearSubmittedCart,
   updateItemQty,
   removeFromCart,
   clearCart,

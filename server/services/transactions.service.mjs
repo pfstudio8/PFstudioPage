@@ -66,6 +66,7 @@ function mapTransactionRow(row, rawItems = []) {
     descuentoPagoPct: Number(row.descuento_pago_pct),
     descuentoPagoMonto: Number(row.descuento_pago_monto),
     total: Number(row.total),
+    stockConfirmado: Boolean(row.stock_confirmado),
     revertido: Boolean(row.revertido),
     revertidoAt: row.revertido_at,
     revertidoMotivo: row.revertido_motivo,
@@ -202,8 +203,17 @@ export async function createOrderTransaction(
   db,
   actorUser,
   payload,
-  { allowSimulatedFailure = false } = {},
+  { allowSimulatedFailure = false, whatsappRequest = false } = {},
 ) {
+  let requestNumber = null;
+  if (whatsappRequest) {
+    const key = payload?.requestKey;
+    if (typeof key !== 'string' || !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(key)) throw new ValidationError('Identificador de solicitud inválido.', 400);
+    requestNumber = 'PF-WA-' + crypto.createHash('sha256').update(String(actorUser.id) + ':' + key.toLowerCase()).digest('hex').slice(0,24).toUpperCase();
+    const payment = await db.get("SELECT id FROM metodos_pago WHERE codigo = 'a_coordinar' AND activo = TRUE AND deleted_at IS NULL");
+    if (!payment) throw new ValidationError('Pedidos por WhatsApp temporalmente no disponibles.', 503);
+    payload = { items: payload.items, metodoPagoId: payment.id, clienteNombre: actorUser.nombre, clienteEmail: actorUser.email, clienteTelefono: actorUser.whatsapp, designStatus: 'need-help' };
+  }
   const clienteNombre = requireString(
     payload?.clienteNombre ?? actorUser?.nombre,
     'Nombre del cliente',
@@ -286,11 +296,15 @@ export async function createOrderTransaction(
     throw new ValidationError('No existe el estado inicial "pendiente" en la tabla maestra.', 500);
   }
 
-  const numeroPedido = generateOrderNumber();
+  const numeroPedido = requestNumber || generateOrderNumber();
   const lockClause = db.engine === 'postgresql' ? ' FOR UPDATE OF pv' : '';
 
   try {
     const orderId = await runInTransaction(db, async (tx) => {
+      if (requestNumber) {
+        const existing = await tx.get('SELECT id FROM pedidos WHERE numero_pedido = ? AND usuario_id = ?', [requestNumber, actorUser.id]);
+        if (existing) return existing.id;
+      }
       const paymentMethod = await tx.get(
         'SELECT id, nombre, descuento_pct, activo, deleted_at FROM metodos_pago WHERE id = ?',
         [metodoPagoId],
@@ -302,8 +316,8 @@ export async function createOrderTransaction(
       const headerInfo = await tx.run(
         `INSERT INTO pedidos (
            numero_pedido, usuario_id, cliente_nombre, cliente_email, cliente_telefono,
-           metodo_pago_id, estado_id, design_status, nota
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           metodo_pago_id, estado_id, design_status, nota, stock_confirmado
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           numeroPedido,
           actorUser?.id ?? null,
@@ -314,6 +328,7 @@ export async function createOrderTransaction(
           initialStatus.id,
           designStatus,
           nota,
+          db.engine === 'postgresql' ? !whatsappRequest : Number(!whatsappRequest),
         ],
       );
 
@@ -374,10 +389,7 @@ export async function createOrderTransaction(
           );
         }
 
-        await tx.run('UPDATE producto_variantes SET stock = stock - ? WHERE id = ?', [
-          item.cantidad,
-          variant.id,
-        ]);
+        if (!whatsappRequest) await tx.run('UPDATE producto_variantes SET stock = stock - ? WHERE id = ?', [item.cantidad, variant.id]);
 
         await tx.run(
           `INSERT INTO pedido_items (
@@ -417,7 +429,7 @@ export async function createOrderTransaction(
       const wholesalePct = computeWholesaleDiscountPct(totalQty);
       const wholesaleMonto = Math.round((subtotal * wholesalePct) / 100);
       const afterWholesale = subtotal - wholesaleMonto;
-      const payPct = Number(paymentMethod.descuento_pct || 0);
+      const payPct = whatsappRequest ? 0 : Number(paymentMethod.descuento_pct || 0);
       const payMonto = Math.round((afterWholesale * payPct) / 100);
       const finalTotal = Math.max(0, afterWholesale - payMonto);
 
@@ -431,11 +443,12 @@ export async function createOrderTransaction(
 
       await tx.run(
         `INSERT INTO transaccion_logs (pedido_id, usuario_id, accion, detalle, metadata_json)
-         VALUES (?, ?, 'CREACION_COMMIT', ?, ?)`,
+         VALUES (?, ?, ?, ?, ?)`,
         [
           newOrderId,
           actorUser?.id ?? null,
-          `Pedido ${numeroPedido} confirmado con ${totalQty} u. (Total $${finalTotal}). Stock descontado atómicamente.`,
+          whatsappRequest ? 'CAMBIO_ESTADO' : 'CREACION_COMMIT',
+          whatsappRequest ? `Solicitud ${numeroPedido} registrada desde WhatsApp. Pendiente de confirmación; sin descuento de stock.` : `Pedido ${numeroPedido} confirmado con ${totalQty} u. (Total $${finalTotal}). Stock descontado atómicamente.`,
           JSON.stringify({ numeroPedido, totalQty, finalTotal, items: deductedSummary }),
         ],
       );
@@ -445,6 +458,10 @@ export async function createOrderTransaction(
 
     return getTransactionById(db, orderId);
   } catch (err) {
+    if (requestNumber) {
+      const existing = await db.get('SELECT id FROM pedidos WHERE numero_pedido = ? AND usuario_id = ?', [requestNumber, actorUser.id]);
+      if (existing) return getTransactionById(db, existing.id);
+    }
     try {
       const safeDetail =
         err instanceof ValidationError
@@ -475,7 +492,7 @@ export async function createOrderTransaction(
   }
 }
 
-export async function updateOrderStatusTransaction(db, actorUser, orderIdRaw, estadoIdRaw) {
+export async function updateOrderStatusTransaction(db, actorUser, orderIdRaw, estadoIdRaw, { confirmRequest = false } = {}) {
   const orderId = validateNumberRange(orderIdRaw, 'ID de pedido', { min: 1, integer: true });
   const estadoId = validateNumberRange(estadoIdRaw, 'Estado de pedido', { min: 1, integer: true, field: 'estadoId' });
 
@@ -497,7 +514,7 @@ export async function updateOrderStatusTransaction(db, actorUser, orderIdRaw, es
 
   await runInTransaction(db, async (tx) => {
     const order = await tx.get(
-      `SELECT p.id, p.numero_pedido, p.estado_id, p.revertido FROM pedidos p WHERE p.id = ?${lockClause}`,
+      `SELECT p.id, p.numero_pedido, p.estado_id, p.revertido, p.stock_confirmado FROM pedidos p WHERE p.id = ?${lockClause}`,
       [orderId],
     );
     if (!order) throw new ValidationError('Pedido no encontrado.', 404);
@@ -505,6 +522,20 @@ export async function updateOrderStatusTransaction(db, actorUser, orderIdRaw, es
       throw new ValidationError('No se puede cambiar el estado de una transacción que ya fue revertida.', 409);
     }
 
+    if (confirmRequest && order.stock_confirmado) return;
+    const shouldConfirm = !order.stock_confirmado && (confirmRequest || nextStatus.codigo !== 'pendiente');
+    if (shouldConfirm) {
+      const items = await tx.all('SELECT variante_id, cantidad FROM pedido_items WHERE pedido_id = ? ORDER BY variante_id ASC', [orderId]);
+      for (const item of items) {
+        const reserved = await tx.run(
+          `UPDATE producto_variantes SET stock = stock - ? WHERE id = ? AND stock >= ? AND activo = TRUE
+           AND producto_id IN (SELECT p.id FROM productos p INNER JOIN categorias c ON c.id = p.categoria_id WHERE p.activo = TRUE AND p.deleted_at IS NULL AND c.activo = TRUE AND c.deleted_at IS NULL)`,
+          [item.cantidad, item.variante_id, item.cantidad],
+        );
+        if (reserved.changes !== 1) throw new ValidationError('Stock insuficiente o producto no disponible. El pedido sigue pendiente.', 409);
+      }
+      await tx.run('UPDATE pedidos SET stock_confirmado = TRUE WHERE id = ?', [orderId]);
+    }
     const upd = await tx.run(
       "UPDATE pedidos SET estado_id = ?, updated_at = datetime('now') WHERE id = ? AND revertido = FALSE",
       [nextStatus.id, orderId],
@@ -514,11 +545,12 @@ export async function updateOrderStatusTransaction(db, actorUser, orderIdRaw, es
     }
     await tx.run(
       `INSERT INTO transaccion_logs (pedido_id, usuario_id, accion, detalle, metadata_json)
-       VALUES (?, ?, 'CAMBIO_ESTADO', ?, ?)`,
+       VALUES (?, ?, ?, ?, ?)`,
       [
         orderId,
         actorUser?.id ?? null,
-        `Pedido ${order.numero_pedido} actualizado a estado "${nextStatus.nombre}".`,
+        shouldConfirm ? 'CREACION_COMMIT' : 'CAMBIO_ESTADO',
+        shouldConfirm ? `Pedido ${order.numero_pedido} confirmado por el taller. Stock descontado.` : `Pedido ${order.numero_pedido} actualizado a estado "${nextStatus.nombre}".`,
         JSON.stringify({ anteriorEstadoId: order.estado_id, nuevoEstadoId: nextStatus.id }),
       ],
     );
@@ -550,7 +582,7 @@ export async function rollbackOrderTransaction(
 
   await runInTransaction(db, async (tx) => {
     const order = await tx.get(
-      `SELECT p.id, p.numero_pedido, p.usuario_id, p.revertido, ep.codigo AS estado_codigo
+      `SELECT p.id, p.numero_pedido, p.usuario_id, p.revertido, p.stock_confirmado, ep.codigo AS estado_codigo
        FROM pedidos p
        INNER JOIN estados_pedido ep ON ep.id = p.estado_id
        WHERE p.id = ?${lockClause}`,
@@ -592,7 +624,7 @@ export async function rollbackOrderTransaction(
       [orderId],
     );
 
-    for (const item of items) {
+    for (const item of order.stock_confirmado ? items : []) {
       await tx.run('UPDATE producto_variantes SET stock = stock + ? WHERE id = ?', [
         item.cantidad,
         item.variante_id,
@@ -605,8 +637,8 @@ export async function rollbackOrderTransaction(
       [
         orderId,
         actorUser?.id ?? null,
-        `Transacción ${order.numero_pedido} revertida (Rollback). Stock restaurado en ${items.length} ítem(s). Motivo: ${motivo}`,
-        JSON.stringify({ motivo, restoredItems: items }),
+        `Transacción ${order.numero_pedido} revertida (Rollback). Stock restaurado en ${order.stock_confirmado ? items.length : 0} ítem(s). Motivo: ${motivo}`,
+        JSON.stringify({ motivo, restoredItems: order.stock_confirmado ? items : [] }),
       ],
     );
   });
@@ -626,6 +658,7 @@ export async function getDashboardStats(
     productosActivosRow,
     stockTotalRow,
     pedidosConfirmados,
+    pedidosPendientesRow,
     pedidosRevertidosRow,
     misPedidosCountRow,
     tablasCountRow,
@@ -651,11 +684,14 @@ export async function getDashboardStats(
         )
       : Promise.resolve(null),
     canSeeAllTransactions
-      ? db.get('SELECT COUNT(*) AS c, COALESCE(SUM(total), 0) AS monto FROM pedidos WHERE revertido = FALSE')
+      ? db.get('SELECT COUNT(*) AS c, COALESCE(SUM(total), 0) AS monto FROM pedidos WHERE revertido = FALSE AND stock_confirmado = TRUE')
       : db.get(
-          'SELECT COUNT(*) AS c, COALESCE(SUM(total), 0) AS monto FROM pedidos WHERE revertido = FALSE AND usuario_id = ?',
+          'SELECT COUNT(*) AS c, COALESCE(SUM(total), 0) AS monto FROM pedidos WHERE revertido = FALSE AND stock_confirmado = TRUE AND usuario_id = ?',
           [actorUser.id],
         ),
+    canSeeAllTransactions
+      ? db.get('SELECT COUNT(*) AS c FROM pedidos WHERE revertido = FALSE AND stock_confirmado = FALSE')
+      : db.get('SELECT COUNT(*) AS c FROM pedidos WHERE revertido = FALSE AND stock_confirmado = FALSE AND usuario_id = ?', [actorUser.id]),
     canSeeAllTransactions
       ? db.get('SELECT COUNT(*) AS c FROM pedidos WHERE revertido = TRUE')
       : db.get('SELECT COUNT(*) AS c FROM pedidos WHERE revertido = TRUE AND usuario_id = ?', [actorUser.id]),
@@ -685,6 +721,7 @@ export async function getDashboardStats(
     productosActivos: Number(productosActivosRow?.c || 0),
     stockTotal: canSeeUsers || canSeeAllTransactions ? Number(stockTotalRow?.s || 0) : null,
     pedidosConfirmados: Number(pedidosConfirmados?.c || 0),
+    pedidosPendientes: Number(pedidosPendientesRow?.c || 0),
     facturacionConfirmada: Number(pedidosConfirmados?.monto || 0),
     pedidosRevertidos: Number(pedidosRevertidosRow?.c || 0),
     misPedidosCount: Number(misPedidosCountRow?.c || 0),

@@ -544,6 +544,47 @@ describe('PFstudio E-commerce — Suite completa de requisitos y casos borde', (
     assert.equal(okStatus.status, 201);
   });
 
+  it('Carrito WhatsApp: registro, propiedad, reintento idempotente y stock al confirmar', async () => {
+    const product = db.prepare("SELECT p.codigo AS productCode, pv.codigo AS variantCode, pv.id, pv.stock FROM productos p JOIN producto_variantes pv ON pv.producto_id=p.id JOIN categorias c ON c.id=p.categoria_id WHERE p.activo=1 AND p.deleted_at IS NULL AND c.activo=1 AND c.deleted_at IS NULL AND pv.activo=1 AND pv.stock>=2 LIMIT 1").get();
+    assert.ok(product);
+    const body = { requestKey: '12345678-1234-1234-1234-123456789abc', items: [{ productCode: product.productCode, variantCode: product.variantCode, cantidad: 1 }], clienteEmail: 'falso@example.com' };
+    const stock = () => db.prepare('SELECT stock FROM producto_variantes WHERE id=?').get(product.id).stock;
+    const anonymous = await httpReq('/api/transactions/whatsapp', { method:'POST', json:body });
+    assert.equal(anonymous.status,401);
+    const result = await httpReq('/api/transactions/whatsapp', { method:'POST', cookie:clientCookie, json:body });
+    assert.equal(result.status,201, JSON.stringify(result.data));
+    const order = result.data.transaction;
+    assert.equal(order.stockConfirmado,false);
+    assert.notEqual(order.clienteEmail,'falso@example.com');
+    const replay = await httpReq('/api/transactions/whatsapp', { method:'POST', cookie:clientCookie, json:body });
+    assert.equal(replay.data.transaction.id,order.id);
+    assert.equal(stock(),product.stock);
+    const own = await httpReq('/api/transactions?scope=mine',{cookie:clientCookie});
+    const all = await httpReq('/api/transactions?scope=all',{cookie:adminCookie});
+    assert.ok(own.data.transactions.some(t=>t.id===order.id));
+    assert.ok(all.data.transactions.some(t=>t.id===order.id));
+    const denied = await httpReq('/api/transactions/'+order.id+'/confirm', {method:'POST',cookie:clientCookie,json:{}});
+    assert.equal(denied.status,403);
+    const confirm = await httpReq('/api/transactions/'+order.id+'/confirm', {method:'POST',cookie:adminCookie,json:{}});
+    assert.equal(confirm.status,200, JSON.stringify(confirm.data));
+    assert.equal(confirm.data.transaction.stockConfirmado,true);
+    assert.equal(stock(),product.stock-1);
+    const again = await httpReq('/api/transactions/'+order.id+'/confirm', {method:'POST',cookie:adminCookie,json:{}});
+    assert.equal(again.status,200);
+    assert.equal(stock(),product.stock-1);
+    const cancel = await httpReq('/api/transactions/'+order.id+'/rollback', {method:'POST',cookie:adminCookie,json:{motivo:'Prueba de reversión'}});
+    assert.equal(cancel.status,200);
+    assert.equal(stock(),product.stock);
+    const pending = await httpReq('/api/transactions/whatsapp',{method:'POST',cookie:clientCookie,json:{...body,requestKey:'12345678-1234-1234-1234-123456789abd'}});
+    assert.equal(pending.status,201);
+    const cancelled = await httpReq('/api/transactions/'+pending.data.transaction.id+'/rollback',{method:'POST',cookie:clientCookie,json:{motivo:'Prueba de cancelación'}});
+    assert.equal(cancelled.status,200);
+    assert.equal(stock(),product.stock);
+    // Clean test orders and their audit logs to preserve existing suite assertions.
+    db.prepare('DELETE FROM transaccion_logs WHERE pedido_id IN (?, ?)').run(order.id, pending.data.transaction.id);
+    db.prepare('DELETE FROM pedidos WHERE id IN (?, ?)').run(order.id, pending.data.transaction.id);
+  });
+
   it('8. Transacciones funcionales: commit atómico, ROLLBACK automático ante error/stock insuficiente y reversión manual con reposición de stock', async () => {
     const prodsRes = await httpReq('/api/masters/products', { cookie: adminCookie });
     const payRes = await httpReq('/api/masters/payment-methods', { cookie: adminCookie });

@@ -41,6 +41,7 @@ interface DashboardStats {
   productosActivos: number;
   stockTotal: number | null;
   pedidosConfirmados: number;
+  pedidosPendientes?: number;
   facturacionConfirmada: number;
   pedidosRevertidos: number;
   misPedidosCount: number;
@@ -216,6 +217,12 @@ export default function DashboardModuleView() {
         <div className="pf-dashboard flex flex-col gap-6">
           {loadError && <p className="pf-admin-refresh-warning" role="status">No se pudo actualizar. Se muestran los últimos datos disponibles.</p>}
           <div className="pf-dashboard-label"><h2>El taller en números</h2><span>{stats.scope === "global" ? "Vista general" : "Vista personal"}</span></div>
+          {(stats.pedidosPendientes ?? 0) > 0 && (
+            <a href="/panel/mis-pedidos" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-amber-950">
+              <span><strong>{stats.pedidosPendientes}</strong> {stats.pedidosPendientes === 1 ? 'pedido pendiente de confirmación' : 'pedidos pendientes de confirmación'}</span>
+              <span className="inline-flex items-center gap-1 text-sm font-semibold">Revisar pedidos <ArrowUpRight size={15} aria-hidden="true" /></span>
+            </a>
+          )}
           {/* Unified 4-Cell Executive Workshop Ledger */}
           <section
             aria-label="Indicadores principales del taller"
