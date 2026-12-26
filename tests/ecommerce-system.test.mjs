@@ -545,6 +545,14 @@ describe('PFstudio E-commerce — Suite completa de requisitos y casos borde', (
   });
 
   it('Carrito WhatsApp: registro, propiedad, reintento idempotente y stock al confirmar', async () => {
+    // Re-authenticate customer session after PUT /api/profiles/:id/modules in test 6 revoked cliente sessions
+    const clientLogin = await httpReq('/api/auth/login', {
+      method: 'POST',
+      json: { email: 'lucia@pfstudio.test', password: 'NuevaClave2026#' },
+    });
+    assert.equal(clientLogin.status, 200);
+    clientCookie = clientLogin.cookiePair;
+
     const product = db.prepare("SELECT p.codigo AS productCode, pv.codigo AS variantCode, pv.id, pv.stock FROM productos p JOIN producto_variantes pv ON pv.producto_id=p.id JOIN categorias c ON c.id=p.categoria_id WHERE p.activo=1 AND p.deleted_at IS NULL AND c.activo=1 AND c.deleted_at IS NULL AND pv.activo=1 AND pv.stock>=2 LIMIT 1").get();
     assert.ok(product);
     const body = { requestKey: '12345678-1234-1234-1234-123456789abc', items: [{ productCode: product.productCode, variantCode: product.variantCode, cantidad: 1 }], clienteEmail: 'falso@example.com' };

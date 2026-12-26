@@ -2,30 +2,29 @@ import { ArrowUp } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { smoothScrollToTop } from '@shared/lib/scrollToTop';
 
+const SCROLL_THRESHOLD_PX = 320;
+
 interface ScrollToTopButtonProps {
   /** Stack neatly above FloatingWhatsApp when both share the bottom-right corner. */
   aboveWhatsApp?: boolean;
-  /** Scroll offset (px) before revealing the button. */
-  thresholdPx?: number;
 }
 
 export default function ScrollToTopButton({
   aboveWhatsApp = false,
-  thresholdPx = 320,
 }: ScrollToTopButtonProps) {
   const [visible, setVisible] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     const syncVisibility = () => {
-      const nextVisible = window.scrollY > thresholdPx;
+      const nextVisible = window.scrollY > SCROLL_THRESHOLD_PX;
       setVisible((prev) => (prev === nextVisible ? prev : nextVisible));
     };
 
     syncVisibility();
     window.addEventListener('scroll', syncVisibility, { passive: true });
     return () => window.removeEventListener('scroll', syncVisibility);
-  }, [thresholdPx]);
+  }, []);
 
   useEffect(() => {
     if (!visible && buttonRef.current && document.activeElement === buttonRef.current) {

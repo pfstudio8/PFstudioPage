@@ -39,7 +39,7 @@ const NAV_LINKS = [
       >
         <span class="logo-test inline-flex items-center shrink-0">
           <EyeTracker
-            client:load
+            client:idle
             size={36}
             shape="Cube"
             eyes="Slant"
@@ -176,6 +176,11 @@ const NAV_LINKS = [
   const home = document.querySelector<HTMLAnchorElement>('.pf-nav-link[href="/"][aria-current]');
   let activeLink = home;
   let rafId = 0;
+  let scrollable = 0;
+
+  function updateScrollable() {
+    scrollable = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+  }
 
   function syncScrollChrome() {
     rafId = 0;
@@ -195,7 +200,6 @@ const NAV_LINKS = [
       headerEl.dataset.scrolled = scrollY > 12 ? 'true' : 'false';
     }
     if (progressEl) {
-      const scrollable = document.documentElement.scrollHeight - window.innerHeight;
       const ratio = scrollable > 0 ? Math.min(1, Math.max(0, scrollY / scrollable)) : 0;
       progressEl.style.transform = `scaleX(${ratio})`;
     }
@@ -206,7 +210,21 @@ const NAV_LINKS = [
     rafId = window.requestAnimationFrame(syncScrollChrome);
   }
 
+  updateScrollable();
   syncScrollChrome();
+  if (typeof ResizeObserver !== 'undefined') {
+    new ResizeObserver(() => {
+      updateScrollable();
+      scheduleSync();
+    }).observe(document.documentElement);
+  }
   window.addEventListener('scroll', scheduleSync, { passive: true });
-  window.addEventListener('resize', scheduleSync, { passive: true });
+  window.addEventListener(
+    'resize',
+    () => {
+      updateScrollable();
+      scheduleSync();
+    },
+    { passive: true },
+  );
 </script>

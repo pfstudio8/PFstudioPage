@@ -52,7 +52,6 @@
   --color-auth-surface-container: var(--color-surface-container);
   /* Motion Easing Tokens (Emil Kowalski Design Engineering) */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
-  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
@@ -176,10 +175,6 @@
     opacity: 1;
     transform: scale(1) translateY(0);
   }
-}
-
-.animate-specimen-reveal {
-  animation: specimen-reveal 480ms var(--ease-out) both;
 }
 
 .studio-search[open],
@@ -426,11 +421,6 @@
   animation: toast-enter 220ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
-/* ============================================================================
-   PFSTUDIO — Minimalist Architectural Studio Transition Loader
-   Clean masked letter choreography + single calibrated hairline sweep.
-   ============================================================================ */
-
 @keyframes pf-loader-fade-in {
   from {
     opacity: 0;
@@ -438,97 +428,6 @@
   to {
     opacity: 1;
   }
-}
-
-@keyframes pf-loader-content {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@keyframes pf-letter-imprint {
-  0% {
-    opacity: 0;
-    transform: translateY(105%);
-  }
-  100% {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@keyframes pf-letter-release {
-  0% {
-    opacity: 1;
-    transform: translateY(0);
-  }
-  100% {
-    opacity: 0.24;
-    transform: translateY(-28%);
-  }
-}
-
-@keyframes pf-heat-sweep-in {
-  0% {
-    transform: translateX(-100%);
-  }
-  100% {
-    transform: translateX(100%);
-  }
-}
-
-@keyframes pf-heat-sweep-out {
-  0% {
-    transform: translateX(100%);
-  }
-  100% {
-    transform: translateX(-100%);
-  }
-}
-
-@keyframes pf-dot-breathe {
-  0%, 100% {
-    opacity: 0.45;
-    transform: scale(0.92);
-  }
-  50% {
-    opacity: 1;
-    transform: scale(1.15);
-  }
-}
-
-.animate-pf-loader-in {
-  animation: pf-loader-fade-in 240ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.animate-pf-loader-content {
-  animation: pf-loader-content 380ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
-}
-
-.pf-letter-imprint {
-  animation: pf-letter-imprint 560ms cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-
-.pf-letter-release {
-  animation: pf-letter-release 620ms cubic-bezier(0.4, 0, 0.2, 1) both;
-}
-
-.pf-heat-sweep-in {
-  animation: pf-heat-sweep-in 1250ms cubic-bezier(0.65, 0, 0.35, 1) infinite;
-}
-
-.pf-heat-sweep-out {
-  animation: pf-heat-sweep-out 1250ms cubic-bezier(0.65, 0, 0.35, 1) infinite;
-}
-
-.animate-pf-dot {
-  transform-origin: center;
-  animation: pf-dot-breathe 1.6s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -585,14 +484,8 @@
   .pf-skeleton,
   .pf-bar-fill,
   .pf-status-pulse,
-  .animate-specimen-reveal,
   .pf-item-enter,
-  .animate-badge-pop,
-  .animate-pf-dot,
-  .pf-letter-imprint,
-  .pf-letter-release,
-  .pf-heat-sweep-in,
-  .pf-heat-sweep-out {
+  .animate-badge-pop {
     animation: none !important;
   }
 

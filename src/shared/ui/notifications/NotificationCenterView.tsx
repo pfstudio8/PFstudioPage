@@ -24,7 +24,7 @@ function StudioToastCard({ toastId, item }: { toastId: string | number; item: Ap
   return (
     <div
       role={item.tone === 'error' ? 'alert' : 'status'}
-      className="pf-toast-card flex items-start gap-3 p-3.5 w-[min(356px,calc(100vw-24px))] rounded-[20px] text-ink bg-white border border-ink/10 shadow-[0_12px_40px_-10px_#12255442,0_2px_8px_#12255408]"
+      className="flex items-start gap-3 p-3.5 w-[min(356px,calc(100vw-24px))] rounded-[20px] text-ink bg-white border border-ink/10 shadow-[0_12px_40px_-10px_#12255442,0_2px_8px_#12255408]"
     >
       <div className="relative shrink-0">
         {item.thumbnail && (

@@ -52,8 +52,7 @@ export function hmacSha256(value, secret) {
 }
 
 export function signValue(rawToken, secret) {
-  const sig = crypto.createHmac('sha256', secret).update(rawToken).digest('hex');
-  return `${rawToken}.${sig}`;
+  return `${rawToken}.${hmacSha256(rawToken, secret)}`;
 }
 
 export function verifySignedValue(signedCookie, secret) {
@@ -65,7 +64,7 @@ export function verifySignedValue(signedCookie, secret) {
   const providedSig = signedCookie.slice(dotIdx + 1);
   if (!rawToken || !providedSig) return null;
 
-  const expectedSig = crypto.createHmac('sha256', secret).update(rawToken).digest('hex');
+  const expectedSig = hmacSha256(rawToken, secret);
   try {
     const a = Buffer.from(providedSig, 'hex');
     const b = Buffer.from(expectedSig, 'hex');

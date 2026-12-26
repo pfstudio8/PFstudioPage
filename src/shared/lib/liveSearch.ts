@@ -33,10 +33,26 @@ export function initLiveSearch(dialog: HTMLDialogElement) {
 
   function render(query: string, data: SearchCatalog) {
     const categories = new Map((data.categories ?? []).map(c => [c.codigo, c.nombre]));
-    const matches = data.products.filter(p => matchesCatalogQuery([
-      p.nombre, p.detalle ?? '', p.spec ?? '', p.badge ?? '', categories.get(p.categoriaCodigo) ?? p.categoriaCodigo,
-      ...(p.variantes ?? []).map(v => v.label),
-    ], query)).sort((a,b) => Number(normalizeCatalogText(b.nombre).startsWith(normalizeCatalogText(query))) - Number(normalizeCatalogText(a.nombre).startsWith(normalizeCatalogText(query))));
+    const normalizedQuery = normalizeCatalogText(query);
+    const matches = data.products
+      .filter(p =>
+        matchesCatalogQuery(
+          [
+            p.nombre,
+            p.detalle ?? '',
+            p.spec ?? '',
+            p.badge ?? '',
+            categories.get(p.categoriaCodigo) ?? p.categoriaCodigo,
+            ...(p.variantes ?? []).map(v => v.label),
+          ],
+          query,
+        ),
+      )
+      .sort(
+        (a, b) =>
+          Number(normalizeCatalogText(b.nombre).startsWith(normalizedQuery)) -
+          Number(normalizeCatalogText(a.nombre).startsWith(normalizedQuery)),
+      );
     list!.replaceChildren();
     status!.textContent = matches.length ? matches.length + (matches.length === 1 ? ' producto encontrado' : ' productos encontrados') : 'No encontramos coincidencias. Probá con otra palabra.';
     for (const product of matches.slice(0, 6)) {

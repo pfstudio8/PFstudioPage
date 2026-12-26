@@ -3,9 +3,12 @@ import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { getEnvConfig } from './env.mjs';
-import { buildSecurityHeaders, createAppMiddleware } from './middleware.mjs';
-
-const MAX_REQUEST_URL_LENGTH = 2048;
+import {
+  buildSecurityHeaders,
+  createAppMiddleware,
+  getResponseSecurityHeaders,
+  matchProtectedPage,
+} from './middleware.mjs';
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -23,22 +26,6 @@ const MIME_TYPES = {
   '.txt': 'text/plain; charset=utf-8',
 };
 
-function parseRequestUrlSafe(req) {
-  try {
-    const host =
-      typeof req.headers?.host === 'string' && req.headers.host.trim()
-        ? req.headers.host.trim()
-        : 'localhost';
-    const rawUrl = typeof req.url === 'string' && req.url.length > 0 ? req.url : '/';
-    if (rawUrl.startsWith('//')) {
-      return null;
-    }
-    return new URL(rawUrl, `http://${host}`);
-  } catch {
-    return null;
-  }
-}
-
 export function createProductionServer({
   distDir = path.resolve(process.cwd(), 'dist'),
   db = null,
@@ -49,10 +36,9 @@ export function createProductionServer({
   const rootDir = fs.existsSync(distDir) ? fs.realpathSync(distDir) : path.resolve(distDir);
 
   const server = http.createServer((req, res) => {
-    const secHeaders = buildSecurityHeaders(req, config);
-
     Promise.resolve(
       middleware(req, res, async () => {
+        const secHeaders = getResponseSecurityHeaders(res) || buildSecurityHeaders(req, config);
         const method = (req.method || 'GET').toUpperCase();
         if (method !== 'GET' && method !== 'HEAD') {
           res.writeHead(405, {
@@ -64,45 +50,10 @@ export function createProductionServer({
           return;
         }
 
-        if (typeof req.url === 'string' && req.url.length > MAX_REQUEST_URL_LENGTH) {
-          res.writeHead(414, {
-            ...secHeaders,
-            'Content-Type': 'text/plain; charset=utf-8',
-          });
-          res.end('URL demasiado extensa');
-          return;
-        }
-
-        const urlObj = parseRequestUrlSafe(req);
-        if (!urlObj) {
-          res.writeHead(400, {
-            ...secHeaders,
-            'Content-Type': 'text/plain; charset=utf-8',
-          });
-          res.end('Solicitud inválida');
-          return;
-        }
-
-        let decodedPathname;
-        try {
-          decodedPathname = decodeURIComponent(urlObj.pathname);
-        } catch {
-          res.writeHead(400, {
-            ...secHeaders,
-            'Content-Type': 'text/plain; charset=utf-8',
-          });
-          res.end('Ruta inválida');
-          return;
-        }
-
-        if (/[\u0000-\u001f\u007f\\]/.test(decodedPathname)) {
-          res.writeHead(400, {
-            ...secHeaders,
-            'Content-Type': 'text/plain; charset=utf-8',
-          });
-          res.end('Ruta inválida');
-          return;
-        }
+        const rawUrl = typeof req.url === 'string' && req.url.length > 0 ? req.url : '/';
+        const decodedPathname = decodeURIComponent(
+          new URL(rawUrl, 'http://localhost').pathname,
+        );
 
         let relPath = decodedPathname.replace(/^\/+/, '');
         if (!relPath) relPath = 'index.html';
@@ -117,14 +68,7 @@ export function createProductionServer({
           return;
         }
 
-        const lowerPath = decodedPathname.toLowerCase();
-        const isPrivatePagePath =
-          lowerPath === '/panel' ||
-          lowerPath.startsWith('/panel/') ||
-          lowerPath === '/mi-perfil' ||
-          lowerPath.startsWith('/mi-perfil/') ||
-          lowerPath === '/mis-pedidos' ||
-          lowerPath.startsWith('/mis-pedidos/');
+        const isPrivatePagePath = Boolean(matchProtectedPage(decodedPathname));
 
         const candidates = [
           path.join(rootDir, relPath),
@@ -195,6 +139,7 @@ export function createProductionServer({
       }),
     ).catch((err) => {
       console.error('[Server Unhandled Error]', err);
+      const secHeaders = getResponseSecurityHeaders(res) || buildSecurityHeaders(req, config);
       if (!res.headersSent) {
         res.writeHead(500, {
           ...secHeaders,

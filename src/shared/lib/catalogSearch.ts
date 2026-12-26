@@ -4,7 +4,9 @@ export function normalizeCatalogText(value: string): string {
 }
 
 export function matchesCatalogQuery(fields: readonly string[], query: string): boolean {
-  const terms = normalizeCatalogText(query).split(/\s+/).filter(Boolean);
+  const normalizedQuery = normalizeCatalogText(query);
+  if (!normalizedQuery) return true;
+  const terms = normalizedQuery.split(/\s+/);
   const searchable = normalizeCatalogText(fields.join(' '));
-  return terms.every(term => searchable.includes(term));
+  return terms.every((term) => searchable.includes(term));
 }

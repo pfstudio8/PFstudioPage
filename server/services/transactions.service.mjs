@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { sha256 } from '../crypto.mjs';
 import { runInTransaction } from '../db.mjs';
 import {
   optionalString,
@@ -77,31 +78,30 @@ function mapTransactionRow(row, rawItems = []) {
   };
 }
 
+const ORDER_HEADER_SELECT_SQL = `
+  SELECT p.*, mp.nombre AS metodo_pago_nombre, mp.codigo AS metodo_pago_codigo,
+         ep.nombre AS estado_nombre, ep.codigo AS estado_codigo, ep.color AS estado_color,
+         u.nombre AS usuario_nombre, rev.nombre AS revertido_por_nombre
+  FROM pedidos p
+  INNER JOIN metodos_pago mp ON mp.id = p.metodo_pago_id
+  INNER JOIN estados_pedido ep ON ep.id = p.estado_id
+  LEFT JOIN usuarios u ON u.id = p.usuario_id
+  LEFT JOIN usuarios rev ON rev.id = p.revertido_por_usuario_id
+`;
+
+const ORDER_ITEMS_SELECT_SQL = `
+  SELECT pi.id, pi.pedido_id, pi.producto_id, pi.variante_id, pi.producto_nombre, pi.variante_label,
+         pi.cantidad, pi.precio_unitario, pi.subtotal, pv.stock AS stock_actual,
+         pv.codigo AS variante_codigo, pr.codigo AS producto_codigo, pr.imagen AS producto_imagen
+  FROM pedido_items pi
+  LEFT JOIN producto_variantes pv ON pv.id = pi.variante_id
+  LEFT JOIN productos pr ON pr.id = pi.producto_id
+`;
+
 async function getTransactionById(db, orderId) {
   const [row, rawItems] = await Promise.all([
-    db.get(
-      `SELECT p.*, mp.nombre AS metodo_pago_nombre, mp.codigo AS metodo_pago_codigo,
-              ep.nombre AS estado_nombre, ep.codigo AS estado_codigo, ep.color AS estado_color,
-              u.nombre AS usuario_nombre, rev.nombre AS revertido_por_nombre
-       FROM pedidos p
-       INNER JOIN metodos_pago mp ON mp.id = p.metodo_pago_id
-       INNER JOIN estados_pedido ep ON ep.id = p.estado_id
-       LEFT JOIN usuarios u ON u.id = p.usuario_id
-       LEFT JOIN usuarios rev ON rev.id = p.revertido_por_usuario_id
-       WHERE p.id = ?`,
-      [orderId],
-    ),
-    db.all(
-      `SELECT pi.id, pi.pedido_id, pi.producto_id, pi.variante_id, pi.producto_nombre, pi.variante_label,
-              pi.cantidad, pi.precio_unitario, pi.subtotal, pv.stock AS stock_actual,
-              pv.codigo AS variante_codigo, pr.codigo AS producto_codigo, pr.imagen AS producto_imagen
-       FROM pedido_items pi
-       LEFT JOIN producto_variantes pv ON pv.id = pi.variante_id
-       LEFT JOIN productos pr ON pr.id = pi.producto_id
-       WHERE pi.pedido_id = ?
-       ORDER BY pi.id ASC`,
-      [orderId],
-    ),
+    db.get(`${ORDER_HEADER_SELECT_SQL} WHERE p.id = ?`, [orderId]),
+    db.all(`${ORDER_ITEMS_SELECT_SQL} WHERE pi.pedido_id = ? ORDER BY pi.id ASC`, [orderId]),
   ]);
 
   if (!row) return null;
@@ -123,14 +123,7 @@ export async function listTransactions(db, { onlyUserId = null, statusCode = '' 
 
   const clause = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
   const orders = await db.all(
-    `SELECT p.*, mp.nombre AS metodo_pago_nombre, mp.codigo AS metodo_pago_codigo,
-            ep.nombre AS estado_nombre, ep.codigo AS estado_codigo, ep.color AS estado_color,
-            u.nombre AS usuario_nombre, rev.nombre AS revertido_por_nombre
-     FROM pedidos p
-     INNER JOIN metodos_pago mp ON mp.id = p.metodo_pago_id
-     INNER JOIN estados_pedido ep ON ep.id = p.estado_id
-     LEFT JOIN usuarios u ON u.id = p.usuario_id
-     LEFT JOIN usuarios rev ON rev.id = p.revertido_por_usuario_id
+    `${ORDER_HEADER_SELECT_SQL}
      ${clause}
      ORDER BY p.id DESC
      LIMIT 100`,
@@ -143,12 +136,7 @@ export async function listTransactions(db, { onlyUserId = null, statusCode = '' 
   const orderIds = orders.map((o) => o.id);
   const placeholders = orderIds.map(() => '?').join(', ');
   const allItems = await db.all(
-    `SELECT pi.id, pi.pedido_id, pi.producto_id, pi.variante_id, pi.producto_nombre, pi.variante_label,
-            pi.cantidad, pi.precio_unitario, pi.subtotal, pv.stock AS stock_actual,
-            pv.codigo AS variante_codigo, pr.codigo AS producto_codigo, pr.imagen AS producto_imagen
-     FROM pedido_items pi
-     LEFT JOIN producto_variantes pv ON pv.id = pi.variante_id
-     LEFT JOIN productos pr ON pr.id = pi.producto_id
+    `${ORDER_ITEMS_SELECT_SQL}
      WHERE pi.pedido_id IN (${placeholders})
      ORDER BY pi.pedido_id DESC, pi.id ASC`,
     orderIds,
@@ -209,7 +197,7 @@ export async function createOrderTransaction(
   if (whatsappRequest) {
     const key = payload?.requestKey;
     if (typeof key !== 'string' || !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(key)) throw new ValidationError('Identificador de solicitud inválido.', 400);
-    requestNumber = 'PF-WA-' + crypto.createHash('sha256').update(String(actorUser.id) + ':' + key.toLowerCase()).digest('hex').slice(0,24).toUpperCase();
+    requestNumber = 'PF-WA-' + sha256(`${actorUser.id}:${key.toLowerCase()}`).slice(0, 24).toUpperCase();
     const payment = await db.get("SELECT id FROM metodos_pago WHERE codigo = 'a_coordinar' AND activo = TRUE AND deleted_at IS NULL");
     if (!payment) throw new ValidationError('Pedidos por WhatsApp temporalmente no disponibles.', 503);
     payload = { items: payload.items, metodoPagoId: payment.id, clienteNombre: actorUser.nombre, clienteEmail: actorUser.email, clienteTelefono: actorUser.whatsapp, designStatus: 'need-help' };
@@ -328,7 +316,7 @@ export async function createOrderTransaction(
           initialStatus.id,
           designStatus,
           nota,
-          db.engine === 'postgresql' ? !whatsappRequest : Number(!whatsappRequest),
+          !whatsappRequest,
         ],
       );
 
@@ -492,16 +480,35 @@ export async function createOrderTransaction(
   }
 }
 
-export async function updateOrderStatusTransaction(db, actorUser, orderIdRaw, estadoIdRaw, { confirmRequest = false } = {}) {
+export async function updateOrderStatusTransaction(
+  db,
+  actorUser,
+  orderIdRaw,
+  estadoIdRaw = null,
+  { confirmRequest = false } = {},
+) {
   const orderId = validateNumberRange(orderIdRaw, 'ID de pedido', { min: 1, integer: true });
-  const estadoId = validateNumberRange(estadoIdRaw, 'Estado de pedido', { min: 1, integer: true, field: 'estadoId' });
-
-  const nextStatus = await db.get(
-    'SELECT id, codigo, nombre, activo FROM estados_pedido WHERE id = ?',
-    [estadoId],
-  );
-  if (!nextStatus || !nextStatus.activo) {
-    throw new ValidationError('El estado seleccionado no existe o está inactivo.', 400, 'estadoId');
+  let nextStatus;
+  if (confirmRequest && estadoIdRaw === null) {
+    nextStatus = await db.get(
+      "SELECT id, codigo, nombre, activo, deleted_at FROM estados_pedido WHERE codigo = 'pendiente' AND activo = TRUE AND deleted_at IS NULL",
+    );
+    if (!nextStatus) {
+      throw new ValidationError('Estado pendiente no disponible.', 503);
+    }
+  } else {
+    const estadoId = validateNumberRange(estadoIdRaw, 'Estado de pedido', {
+      min: 1,
+      integer: true,
+      field: 'estadoId',
+    });
+    nextStatus = await db.get(
+      'SELECT id, codigo, nombre, activo, deleted_at FROM estados_pedido WHERE id = ?',
+      [estadoId],
+    );
+    if (!nextStatus || !nextStatus.activo || nextStatus.deleted_at) {
+      throw new ValidationError('El estado seleccionado no existe o está inactivo.', 400, 'estadoId');
+    }
   }
   if (nextStatus.codigo === 'revertido') {
     throw new ValidationError(
@@ -534,10 +541,11 @@ export async function updateOrderStatusTransaction(db, actorUser, orderIdRaw, es
         );
         if (reserved.changes !== 1) throw new ValidationError('Stock insuficiente o producto no disponible. El pedido sigue pendiente.', 409);
       }
-      await tx.run('UPDATE pedidos SET stock_confirmado = TRUE WHERE id = ?', [orderId]);
     }
     const upd = await tx.run(
-      "UPDATE pedidos SET estado_id = ?, updated_at = datetime('now') WHERE id = ? AND revertido = FALSE",
+      shouldConfirm
+        ? "UPDATE pedidos SET stock_confirmado = TRUE, estado_id = ?, updated_at = datetime('now') WHERE id = ? AND revertido = FALSE"
+        : "UPDATE pedidos SET estado_id = ?, updated_at = datetime('now') WHERE id = ? AND revertido = FALSE",
       [nextStatus.id, orderId],
     );
     if (upd.changes !== 1) {
@@ -653,26 +661,14 @@ export async function getDashboardStats(
 ) {
   const [
     usuariosActivosRow,
-    usuariosBajaRow,
-    perfilesActivosRow,
     productosActivosRow,
     stockTotalRow,
     pedidosConfirmados,
     pedidosPendientesRow,
-    pedidosRevertidosRow,
-    misPedidosCountRow,
-    tablasCountRow,
-    modulosCountRow,
     recentLogs,
   ] = await Promise.all([
     canSeeUsers
       ? db.get('SELECT COUNT(*) AS c FROM usuarios WHERE activo = TRUE AND deleted_at IS NULL')
-      : Promise.resolve(null),
-    canSeeUsers
-      ? db.get('SELECT COUNT(*) AS c FROM usuarios WHERE activo = FALSE OR deleted_at IS NOT NULL')
-      : Promise.resolve(null),
-    canSeeUsers
-      ? db.get('SELECT COUNT(*) AS c FROM perfiles WHERE activo = TRUE AND deleted_at IS NULL')
       : Promise.resolve(null),
     db.get('SELECT COUNT(*) AS c FROM productos WHERE activo = TRUE AND deleted_at IS NULL'),
     canSeeUsers || canSeeAllTransactions
@@ -680,7 +676,7 @@ export async function getDashboardStats(
           `SELECT COALESCE(SUM(pv.stock), 0) AS s
            FROM producto_variantes pv
            INNER JOIN productos p ON p.id = pv.producto_id
-           WHERE p.activo = TRUE AND pv.activo = TRUE`,
+           WHERE p.activo = TRUE AND p.deleted_at IS NULL AND pv.activo = TRUE`,
         )
       : Promise.resolve(null),
     canSeeAllTransactions
@@ -692,22 +688,6 @@ export async function getDashboardStats(
     canSeeAllTransactions
       ? db.get('SELECT COUNT(*) AS c FROM pedidos WHERE revertido = FALSE AND stock_confirmado = FALSE')
       : db.get('SELECT COUNT(*) AS c FROM pedidos WHERE revertido = FALSE AND stock_confirmado = FALSE AND usuario_id = ?', [actorUser.id]),
-    canSeeAllTransactions
-      ? db.get('SELECT COUNT(*) AS c FROM pedidos WHERE revertido = TRUE')
-      : db.get('SELECT COUNT(*) AS c FROM pedidos WHERE revertido = TRUE AND usuario_id = ?', [actorUser.id]),
-    db.get('SELECT COUNT(*) AS c FROM pedidos WHERE usuario_id = ?', [actorUser.id]),
-    canSeeUsers
-      ? db.engine === 'postgresql'
-        ? db.get(
-            "SELECT COUNT(*) AS c FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE'",
-          )
-        : db.get(
-            "SELECT COUNT(*) AS c FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
-          )
-      : Promise.resolve(null),
-    canSeeUsers
-      ? db.get('SELECT COUNT(*) AS c FROM modulos WHERE activo = TRUE')
-      : Promise.resolve(null),
     listTransactionLogs(db, 8, {
       onlyUserId: canSeeAllTransactions ? null : actorUser.id,
     }),
@@ -716,17 +696,11 @@ export async function getDashboardStats(
   return {
     scope: canSeeAllTransactions ? 'global' : 'personal',
     usuariosActivos: canSeeUsers ? Number(usuariosActivosRow?.c || 0) : null,
-    usuariosBaja: canSeeUsers ? Number(usuariosBajaRow?.c || 0) : null,
-    perfilesActivos: canSeeUsers ? Number(perfilesActivosRow?.c || 0) : null,
     productosActivos: Number(productosActivosRow?.c || 0),
     stockTotal: canSeeUsers || canSeeAllTransactions ? Number(stockTotalRow?.s || 0) : null,
     pedidosConfirmados: Number(pedidosConfirmados?.c || 0),
     pedidosPendientes: Number(pedidosPendientesRow?.c || 0),
     facturacionConfirmada: Number(pedidosConfirmados?.monto || 0),
-    pedidosRevertidos: Number(pedidosRevertidosRow?.c || 0),
-    misPedidosCount: Number(misPedidosCountRow?.c || 0),
-    tablasCount: canSeeUsers ? Number(tablasCountRow?.c || 0) : null,
-    modulosCount: canSeeUsers ? Number(modulosCountRow?.c || 0) : null,
     recentLogs,
   };
 }

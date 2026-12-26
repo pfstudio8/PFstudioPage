@@ -32,6 +32,13 @@ const MAX_OTP_FAILED_ATTEMPTS = 5;
 const DUMMY_PASSWORD_HASH =
   'scrypt$000102030405060708090a0b0c0d0e0f$000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f';
 
+const USER_WITH_PROFILE_SELECT = `
+  SELECT u.id, u.nombre, u.email, u.whatsapp, u.password_hash, u.perfil_id, u.email_verificado,
+         u.activo, u.deleted_at, p.codigo AS perfil_codigo, p.nombre AS perfil_nombre, p.activo AS perfil_activo
+  FROM usuarios u
+  INNER JOIN perfiles p ON p.id = u.perfil_id
+`;
+
 async function buildUserSessionDTO(db, userRow) {
   // Defense-in-depth at the last decision point: only the sole admin holds panel modules;
   // regular customers are not a panel role and always receive zero panel modules.
@@ -112,6 +119,51 @@ async function pruneExpiredAuthRecords(db) {
   }
 }
 
+function prepareVerificationCredentials(db, config, email) {
+  const rawToken = generateSecureToken(32);
+  const tokenHash = sha256(rawToken);
+  const otpCode = generateSixDigitOtp();
+  const otpHash = hashVerificationOtp(email, otpCode, config);
+  const expiresAt = futureUtcTimestamp(db, config.emailVerifyTtlHours * 60);
+  return { rawToken, tokenHash, otpCode, otpHash, expiresAt };
+}
+
+async function insertVerificationTokens(tx, userId, { tokenHash, otpHash, expiresAt }) {
+  await tx.run(
+    `INSERT INTO email_tokens (usuario_id, tipo, token_hash, expires_at)
+     VALUES (?, 'verificacion', ?, ?)`,
+    [userId, tokenHash, expiresAt],
+  );
+  await tx.run(
+    `INSERT INTO email_tokens (usuario_id, tipo, token_hash, expires_at)
+     VALUES (?, 'verificacion', ?, ?)`,
+    [userId, otpHash, expiresAt],
+  );
+}
+
+async function sendVerificationEmailWithPreview(db, config, { nombre, email, rawToken, otpCode, isResend }) {
+  const verifyUrl = `${config.appUrl}/verificar-email?token=${encodeURIComponent(rawToken)}`;
+  const emailPayload = buildVerificationOtpEmail({
+    nombre,
+    otpCode,
+    ttlHours: config.emailVerifyTtlHours,
+    isResend,
+  });
+  const emailDeliveryRaw = await dispatchEmail(db, config, {
+    to: email,
+    ...emailPayload,
+    actionUrl: verifyUrl,
+    tipo: 'verificacion',
+  });
+  const canExposePreview =
+    Boolean(config.allowDevEmailPreview) && !config.isProduction && !config.smtp.enabled;
+
+  return {
+    ...emailDeliveryRaw,
+    previewCode: canExposePreview ? otpCode : null,
+  };
+}
+
 export async function registerUser(db, config, payload) {
   const nombre = requireString(payload?.name ?? payload?.nombre, 'Nombre', {
     min: 2,
@@ -139,11 +191,7 @@ export async function registerUser(db, config, payload) {
     throw new ValidationError('No está disponible el perfil por defecto para nuevos registros.', 500);
   }
 
-  const rawToken = generateSecureToken(32);
-  const tokenHash = sha256(rawToken);
-  const otpCode = generateSixDigitOtp();
-  const otpHash = hashVerificationOtp(email, otpCode, config);
-  const expiresAt = futureUtcTimestamp(db, config.emailVerifyTtlHours * 60);
+  const creds = prepareVerificationCredentials(db, config, email);
   const passwordHash = await hashPassword(password);
 
   const userId = await runInTransaction(db, async (tx) => {
@@ -154,41 +202,17 @@ export async function registerUser(db, config, payload) {
     );
 
     const newId = Number(info.lastInsertRowid);
-    await tx.run(
-      `INSERT INTO email_tokens (usuario_id, tipo, token_hash, expires_at)
-       VALUES (?, 'verificacion', ?, ?)`,
-      [newId, tokenHash, expiresAt],
-    );
-    await tx.run(
-      `INSERT INTO email_tokens (usuario_id, tipo, token_hash, expires_at)
-       VALUES (?, 'verificacion', ?, ?)`,
-      [newId, otpHash, expiresAt],
-    );
-
+    await insertVerificationTokens(tx, newId, creds);
     return newId;
   });
 
-  const verifyUrl = `${config.appUrl}/verificar-email?token=${encodeURIComponent(rawToken)}`;
-  const verifyEmail = buildVerificationOtpEmail({
+  const emailDelivery = await sendVerificationEmailWithPreview(db, config, {
     nombre,
-    otpCode,
-    ttlHours: config.emailVerifyTtlHours,
+    email,
+    rawToken: creds.rawToken,
+    otpCode: creds.otpCode,
     isResend: false,
   });
-  const emailDeliveryRaw = await dispatchEmail(db, config, {
-    to: email,
-    ...verifyEmail,
-    actionUrl: verifyUrl,
-    tipo: 'verificacion',
-  });
-
-  const canExposePreview =
-    Boolean(config.allowDevEmailPreview) && !config.isProduction && !config.smtp.enabled;
-
-  const emailDelivery = {
-    ...emailDeliveryRaw,
-    previewCode: canExposePreview ? otpCode : null,
-  };
 
   return {
     userId,
@@ -238,14 +262,7 @@ async function createSessionForUserRow(db, config, userRow, meta = {}) {
 
 async function createSessionByUserId(db, config, userId, meta = {}) {
   if (!config?.sessionSecret) return null;
-  const userRow = await db.get(
-    `SELECT u.id, u.nombre, u.email, u.whatsapp, u.perfil_id, u.email_verificado,
-            u.activo, u.deleted_at, p.codigo AS perfil_codigo, p.nombre AS perfil_nombre, p.activo AS perfil_activo
-     FROM usuarios u
-     INNER JOIN perfiles p ON p.id = u.perfil_id
-     WHERE u.id = ?`,
-    [userId],
-  );
+  const userRow = await db.get(`${USER_WITH_PROFILE_SELECT} WHERE u.id = ?`, [userId]);
   return createSessionForUserRow(db, config, userRow, meta);
 }
 
@@ -443,61 +460,34 @@ export async function verifyEmailOtp(db, rawEmail, rawCode, config = null, meta 
 export async function resendVerificationEmail(db, config, rawEmail) {
   const email = validateEmailAddress(rawEmail, 'email');
   const user = await db.get(
-    'SELECT id, nombre, email, email_verificado, activo FROM usuarios WHERE lower(email) = ?',
+    'SELECT id, nombre, email, email_verificado, activo, deleted_at FROM usuarios WHERE lower(email) = ?',
     [email],
   );
 
-  if (!user || !user.activo) {
+  if (!user || !user.activo || user.deleted_at) {
     throw new ValidationError('No encontramos una cuenta activa con ese email.', 404, 'email');
   }
   if (user.email_verificado) {
     throw new ValidationError('Ese email ya se encuentra verificado. Podés iniciar sesión.', 400, 'email');
   }
 
-  const rawToken = generateSecureToken(32);
-  const tokenHash = sha256(rawToken);
-  const otpCode = generateSixDigitOtp();
-  const otpHash = hashVerificationOtp(user.email, otpCode, config);
-  const expiresAt = futureUtcTimestamp(db, config.emailVerifyTtlHours * 60);
+  const creds = prepareVerificationCredentials(db, config, user.email);
 
   await runInTransaction(db, async (tx) => {
     await tx.run(
       "UPDATE email_tokens SET used_at = datetime('now') WHERE usuario_id = ? AND tipo = 'verificacion' AND used_at IS NULL",
       [user.id],
     );
-    await tx.run(
-      `INSERT INTO email_tokens (usuario_id, tipo, token_hash, expires_at)
-       VALUES (?, 'verificacion', ?, ?)`,
-      [user.id, tokenHash, expiresAt],
-    );
-    await tx.run(
-      `INSERT INTO email_tokens (usuario_id, tipo, token_hash, expires_at)
-       VALUES (?, 'verificacion', ?, ?)`,
-      [user.id, otpHash, expiresAt],
-    );
+    await insertVerificationTokens(tx, user.id, creds);
   });
 
-  const verifyUrl = `${config.appUrl}/verificar-email?token=${encodeURIComponent(rawToken)}`;
-  const resendEmail = buildVerificationOtpEmail({
+  const emailDelivery = await sendVerificationEmailWithPreview(db, config, {
     nombre: user.nombre,
-    otpCode,
-    ttlHours: config.emailVerifyTtlHours,
+    email: user.email,
+    rawToken: creds.rawToken,
+    otpCode: creds.otpCode,
     isResend: true,
   });
-  const emailDeliveryRaw = await dispatchEmail(db, config, {
-    to: user.email,
-    ...resendEmail,
-    actionUrl: verifyUrl,
-    tipo: 'verificacion',
-  });
-
-  const canExposePreview =
-    Boolean(config.allowDevEmailPreview) && !config.isProduction && !config.smtp.enabled;
-
-  const emailDelivery = {
-    ...emailDeliveryRaw,
-    previewCode: canExposePreview ? otpCode : null,
-  };
 
   return { sent: true, emailDelivery };
 }
@@ -511,14 +501,7 @@ export async function loginUser(db, config, payload, meta = {}) {
   });
   const rememberMe = payload?.rememberMe !== false;
 
-  const userRow = await db.get(
-    `SELECT u.id, u.nombre, u.email, u.whatsapp, u.password_hash, u.perfil_id, u.email_verificado,
-            u.activo, u.deleted_at, p.codigo AS perfil_codigo, p.nombre AS perfil_nombre, p.activo AS perfil_activo
-     FROM usuarios u
-     INNER JOIN perfiles p ON p.id = u.perfil_id
-     WHERE lower(u.email) = ?`,
-    [email],
-  );
+  const userRow = await db.get(`${USER_WITH_PROFILE_SELECT} WHERE lower(u.email) = ?`, [email]);
 
   if (!userRow) {
     // Run a dummy scrypt verification to prevent timing-based email enumeration
@@ -676,11 +659,9 @@ export async function requestPasswordRecovery(db, config, rawEmail) {
   };
 }
 
-export async function checkResetToken(db, rawToken) {
-  const token = requireString(rawToken, 'Token', { min: 16, max: 200, field: 'token' });
-  const tokenHash = sha256(token);
-  const row = await db.get(
-    `SELECT et.id, et.expires_at, et.used_at, u.email, u.nombre, u.activo, u.deleted_at
+async function loadValidRecoveryTokenRow(executor, tokenHash) {
+  const row = await executor.get(
+    `SELECT et.id, et.usuario_id, et.expires_at, et.used_at, u.email, u.nombre, u.activo, u.deleted_at
      FROM email_tokens et
      INNER JOIN usuarios u ON u.id = et.usuario_id
      WHERE et.token_hash = ? AND et.tipo = 'recuperacion'`,
@@ -693,7 +674,12 @@ export async function checkResetToken(db, rawToken) {
   if (isTimestampExpired(row.expires_at)) {
     throw new ValidationError('El enlace de recuperación venció. Solicitá uno nuevo.', 400, 'token');
   }
+  return row;
+}
 
+export async function checkResetToken(db, rawToken) {
+  const token = requireString(rawToken, 'Token', { min: 16, max: 200, field: 'token' });
+  const row = await loadValidRecoveryTokenRow(db, sha256(token));
   return { valid: true, email: row.email, nombre: row.nombre };
 }
 
@@ -704,21 +690,8 @@ export async function resetPasswordWithToken(db, payload) {
   const tokenHash = sha256(token);
   const newHash = await hashPassword(password);
 
-  const outcome = await runInTransaction(db, async (tx) => {
-    const row = await tx.get(
-      `SELECT et.id, et.usuario_id, et.expires_at, et.used_at, u.email, u.nombre, u.activo, u.deleted_at
-       FROM email_tokens et
-       INNER JOIN usuarios u ON u.id = et.usuario_id
-       WHERE et.token_hash = ? AND et.tipo = 'recuperacion'`,
-      [tokenHash],
-    );
-
-    if (!row || row.used_at || !row.activo || row.deleted_at) {
-      throw new ValidationError('El enlace de recuperación es inválido o ya fue utilizado.', 400, 'token');
-    }
-    if (isTimestampExpired(row.expires_at)) {
-      throw new ValidationError('El enlace de recuperación venció. Solicitá uno nuevo.', 400, 'token');
-    }
+  const email = await runInTransaction(db, async (tx) => {
+    const row = await loadValidRecoveryTokenRow(tx, tokenHash);
 
     const consumed = await tx.run(
       "UPDATE email_tokens SET used_at = datetime('now') WHERE id = ? AND used_at IS NULL",
@@ -742,10 +715,10 @@ export async function resetPasswordWithToken(db, payload) {
       [row.usuario_id],
     );
 
-    return { reset: true, email: row.email, nombre: row.nombre, userId: row.usuario_id };
+    return row.email;
   });
 
-  return { reset: true, email: outcome.email };
+  return { reset: true, email };
 }
 
 export async function updateOwnProfile(db, session, payload) {
@@ -817,11 +790,7 @@ export async function updateOwnProfile(db, session, payload) {
   });
 
   const updatedRow = await db.get(
-    `SELECT u.id, u.nombre, u.email, u.whatsapp, u.perfil_id, u.email_verificado,
-            p.codigo AS perfil_codigo, p.nombre AS perfil_nombre
-     FROM usuarios u
-     INNER JOIN perfiles p ON p.id = u.perfil_id
-     WHERE u.id = ? AND u.activo = TRUE AND u.deleted_at IS NULL`,
+    `${USER_WITH_PROFILE_SELECT} WHERE u.id = ? AND u.activo = TRUE AND u.deleted_at IS NULL`,
     [session.user.id],
   );
   if (!updatedRow) {

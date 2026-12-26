@@ -42,12 +42,10 @@ import {
   listModules,
   listProfiles,
   listUsers,
-  restoreProfile,
   restoreUser,
   setProfileModules,
   softDeleteProfile,
   softDeleteUser,
-  updateProfile,
   updateUser,
 } from './services/rbac.service.mjs';
 import {
@@ -61,9 +59,9 @@ import {
 import { ValidationError } from './validation.mjs';
 
 const BASE_CSP =
-  "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https: data:; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
+  "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' https: data:; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
 
-export const SECURITY_HEADERS = Object.freeze({
+const SECURITY_HEADERS = Object.freeze({
   'X-Content-Type-Options': 'nosniff',
   'X-Frame-Options': 'DENY',
   'Referrer-Policy': 'no-referrer',
@@ -143,6 +141,10 @@ export function buildSecurityHeaders(req, config) {
 }
 
 const responseSecHeaders = new WeakMap();
+
+export function getResponseSecurityHeaders(res) {
+  return responseSecHeaders.get(res);
+}
 
 function sendJson(res, status, data, extraHeaders = {}) {
   const baseHeaders = responseSecHeaders.get(res) || SECURITY_HEADERS;
@@ -330,7 +332,7 @@ function isHtmlPageRequest(pathname) {
   return lower.endsWith('.html') || lower.endsWith('.htm');
 }
 
-function matchProtectedPage(pathname) {
+export function matchProtectedPage(pathname) {
   const cleanLower = stripHtmlSuffix(pathname).toLowerCase();
   for (const rule of PROTECTED_PAGE_ROUTES) {
     if (
@@ -415,7 +417,7 @@ export function createAppMiddleware({ db: customDb = null, envOverrides = {} } =
 
     const urlObj = parseRequestUrlSafe(req);
     if (!urlObj) {
-      return sendJson(res, 400, { error: 'Solicitud HTTP inválida.' }, {}, secHeaders);
+      return sendJson(res, 400, { error: 'Solicitud HTTP inválida.' });
     }
 
     let decodedPathname;
@@ -463,7 +465,7 @@ export function createAppMiddleware({ db: customDb = null, envOverrides = {} } =
           if (!session) {
             const safeNext = stripHtmlSuffix(pathname) + urlObj.search;
             const nextParam = encodeURIComponent(safeNext);
-            return sendRedirect(res, `/acceso?next=${nextParam}&motivo=sesion_requerida`, secHeaders);
+            return sendRedirect(res, `/acceso?next=${nextParam}&motivo=sesion_requerida`);
           }
 
           if (
@@ -477,12 +479,11 @@ export function createAppMiddleware({ db: customDb = null, envOverrides = {} } =
             return sendRedirect(
               res,
               `${fallback}?acceso_denegado=${encodeURIComponent(rule.module)}`,
-              secHeaders,
             );
           }
         } catch (err) {
           console.error('[Page Guard Error]', err);
-          return sendRedirect(res, '/acceso?motivo=sesion_requerida', secHeaders);
+          return sendRedirect(res, '/acceso?motivo=sesion_requerida');
         }
       }
       return next();
@@ -513,15 +514,12 @@ export function createAppMiddleware({ db: customDb = null, envOverrides = {} } =
 
       // Health (lightweight, no DB/session hit needed)
       if (pathname === '/api/health' && method === 'GET') {
-        return sendJson(res, 200, { ok: true }, {}, secHeaders);
+        return sendJson(res, 200, { ok: true });
       }
 
       const db = await getDb();
-      const cookies = parseCookies(req.headers.cookie);
-      const sessionCookie = cookies[SESSION_COOKIE_NAME] || null;
-      const session = await getSessionByCookie(db, config, sessionCookie);
 
-      // Public catalog (live from master tables)
+      // Public catalog (live from master tables — no session lookup needed)
       if (pathname === '/api/catalog' && method === 'GET') {
         const [categories, products, paymentMethods] = await Promise.all([
           listCategories(db, { onlyActive: true }),
@@ -530,6 +528,16 @@ export function createAppMiddleware({ db: customDb = null, envOverrides = {} } =
         ]);
         return sendJson(res, 200, { categories, products, paymentMethods });
       }
+
+      const cookies = parseCookies(req.headers.cookie);
+      const sessionCookie = cookies[SESSION_COOKIE_NAME] || null;
+      let cachedSession;
+      const getSession = async () => {
+        if (cachedSession === undefined) {
+          cachedSession = await getSessionByCookie(db, config, sessionCookie);
+        }
+        return cachedSession;
+      };
 
       // ----------------------------------------------------------------------
       // Auth routes
@@ -582,7 +590,7 @@ export function createAppMiddleware({ db: customDb = null, envOverrides = {} } =
         const body = await readJsonBody(req, { maxBytes: 16 * 1024 });
         enforceAccountRateLimit('auth:resend', body?.email, { max: 5, windowMs: 15 * 60 * 1000 });
         const result = await resendVerificationEmail(db, config, body?.email);
-        return sendJson(res, 200, result, {}, secHeaders);
+        return sendJson(res, 200, result);
       }
 
       if (pathname === '/api/auth/login' && method === 'POST') {
@@ -607,7 +615,6 @@ export function createAppMiddleware({ db: customDb = null, envOverrides = {} } =
               isHttps,
             ),
           },
-          secHeaders,
         );
       }
 
@@ -629,6 +636,7 @@ export function createAppMiddleware({ db: customDb = null, envOverrides = {} } =
       }
 
       if (pathname === '/api/auth/me' && method === 'GET') {
+        const session = await getSession();
         if (!session) {
           return sendJson(res, 200, { authenticated: false, user: null });
         }
@@ -641,7 +649,7 @@ export function createAppMiddleware({ db: customDb = null, envOverrides = {} } =
 
       if (pathname === '/api/auth/me' && method === 'PATCH') {
         enforceRateLimit(req, 'auth:profile', { max: 20, windowMs: 15 * 60 * 1000 });
-        const auth = requireAuth(session);
+        const auth = requireAuth(await getSession());
         const body = await readJsonBody(req, { maxBytes: 16 * 1024 });
         const result = await updateOwnProfile(db, auth, body);
         return sendJson(res, 200, result);
@@ -652,7 +660,7 @@ export function createAppMiddleware({ db: customDb = null, envOverrides = {} } =
         const body = await readJsonBody(req, { maxBytes: 16 * 1024 });
         enforceAccountRateLimit('auth:forgot', body?.email, { max: 5, windowMs: 15 * 60 * 1000 });
         const result = await requestPasswordRecovery(db, config, body?.email);
-        return sendJson(res, 200, result, {}, secHeaders);
+        return sendJson(res, 200, result);
       }
 
       if (pathname === '/api/auth/reset-password/verify' && method === 'POST') {
@@ -668,6 +676,8 @@ export function createAppMiddleware({ db: customDb = null, envOverrides = {} } =
         const result = await resetPasswordWithToken(db, body);
         return sendJson(res, 200, result);
       }
+
+      const session = await getSession();
 
       // ----------------------------------------------------------------------
       // Dashboard & Redacted Outbox Metadata
@@ -759,23 +769,9 @@ export function createAppMiddleware({ db: customDb = null, envOverrides = {} } =
       }
 
       match = pathname.match(/^\/api\/profiles\/(\d+)$/);
-      if (match && method === 'PUT') {
-        const auth = requireModule(session, 'perfiles');
-        const body = await readJsonBody(req);
-        const profile = await updateProfile(db, Number(match[1]), body, auth.user);
-        return sendJson(res, 200, { profile });
-      }
-
       if (match && method === 'DELETE') {
         const auth = requireModule(session, 'perfiles');
         const profile = await softDeleteProfile(db, Number(match[1]), auth.user);
-        return sendJson(res, 200, { profile });
-      }
-
-      match = pathname.match(/^\/api\/profiles\/(\d+)\/restore$/);
-      if (match && method === 'POST') {
-        const auth = requireModule(session, 'perfiles');
-        const profile = await restoreProfile(db, Number(match[1]), auth.user);
         return sendJson(res, 200, { profile });
       }
 
@@ -948,9 +944,9 @@ export function createAppMiddleware({ db: customDb = null, envOverrides = {} } =
       match = pathname.match(/^\/api\/transactions\/(\d+)\/confirm$/);
       if (match && method === 'POST') {
         const auth = requireModule(session, 'transacciones');
-        const pending = await db.get("SELECT id FROM estados_pedido WHERE codigo = 'pendiente' AND activo = TRUE AND deleted_at IS NULL");
-        if (!pending) throw new ValidationError('Estado pendiente no disponible.', 503);
-        const transaction = await updateOrderStatusTransaction(db, auth.user, Number(match[1]), pending.id, { confirmRequest: true });
+        const transaction = await updateOrderStatusTransaction(db, auth.user, Number(match[1]), null, {
+          confirmRequest: true,
+        });
         return sendJson(res, 200, { transaction });
       }
 
@@ -1006,28 +1002,21 @@ export function createAppMiddleware({ db: customDb = null, envOverrides = {} } =
             code: err.code || undefined,
           },
           extraHeaders,
-          secHeaders,
         );
       }
       const pgCode = err && typeof err === 'object' ? err.code : null;
       const msg = err instanceof Error ? err.message : String(err);
       if (pgCode === '23505' || msg.includes('UNIQUE constraint failed')) {
-        return sendJson(res, 409, { error: 'Ya existe un registro con ese valor único.' }, {}, secHeaders);
+        return sendJson(res, 409, { error: 'Ya existe un registro con ese valor único.' });
       }
       if (pgCode === 'ECONNREFUSED') {
         console.error('[DB Connection Refused]', err);
-        return sendJson(
-          res,
-          503,
-          {
-            error: 'Servicio temporalmente no disponible. Intentá nuevamente en unos momentos.',
-          },
-          {},
-          secHeaders,
-        );
+        return sendJson(res, 503, {
+          error: 'Servicio temporalmente no disponible. Intentá nuevamente en unos momentos.',
+        });
       }
       console.error('[API Error]', err);
-      return sendJson(res, 500, { error: 'Error interno del servidor.' }, {}, secHeaders);
+      return sendJson(res, 500, { error: 'Error interno del servidor.' });
     }
   };
 }
