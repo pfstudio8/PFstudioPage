@@ -2,7 +2,7 @@ name: CI — Check, Build & Tests
 
 on:
   push:
-    branches: [main, develop]
+    branches: [main, develop, 'codex/rediseno-pfstudio']
     tags: ['v*']
   pull_request:
     branches: [main, develop]

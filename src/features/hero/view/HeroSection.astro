@@ -39,12 +39,14 @@ import './hero.css';
               data-theme={image}
               data-active={i === 0 ? 'true' : 'false'}
               aria-hidden={i === 0 ? undefined : 'true'}
-              src={`${photoBase}-1536.webp`}
-              srcset={`${photoBase}-828.webp 828w, ${photoBase}-1536.webp 1536w`}
+              src={i === 0 ? `${photoBase}-1536.webp` : undefined}
+              srcset={i === 0 ? `${photoBase}-828.webp 828w, ${photoBase}-1536.webp 1536w` : undefined}
+              data-src={i > 0 ? `${photoBase}-1536.webp` : undefined}
+              data-srcset={i > 0 ? `${photoBase}-828.webp 828w, ${photoBase}-1536.webp 1536w` : undefined}
               sizes="(max-width: 759px) 100vw, (max-width: 1360px) 51vw, 690px"
               width="1536"
               height="1024"
-              fetchpriority={i === 0 ? 'high' : 'low'}
+              fetchpriority={i === 0 ? 'high' : undefined}
               decoding="async"
               alt={alt}
             />

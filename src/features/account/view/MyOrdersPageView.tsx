@@ -23,7 +23,7 @@ import { addOrderItemsToCart, addToCart } from '@features/cart';
 import { findProductById, PRODUCTS, type Product } from '@features/catalog/model/product.model';
 import { SITE_CONFIG } from '@shared/config/site';
 import { ApiError, apiFetch } from '@shared/lib/api';
-import { formatARS, formatShortDateAR } from '@shared/lib/format';
+import { formatARS, formatShortDateAR, parseServerDate } from '@shared/lib/format';
 import { buildDirectWhatsAppUrl } from '@shared/lib/whatsapp';
 import {
   notifyError,
@@ -125,14 +125,6 @@ function getStageIndex(estadoCodigo?: string): number {
 
 function isOrderInProgress(order: CustomerOrderRow): boolean {
   return !order.revertido && order.estadoCodigo !== 'entregado';
-}
-
-function parseServerDate(raw: string | null | undefined): Date | null {
-  if (!raw) return null;
-  const str = String(raw).trim();
-  const iso = str.includes('T') ? str : `${str.replace(' ', 'T')}Z`;
-  const parsed = new Date(iso);
-  return Number.isNaN(parsed.getTime()) ? null : parsed;
 }
 
 function estimateReadyDateLabel(createdAt: string): string | null {

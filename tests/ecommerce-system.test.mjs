@@ -1643,9 +1643,32 @@ describe('PFstudio E-commerce — Suite completa de requisitos y casos borde', (
     assert.equal(panelHtml.status, 200);
     assert.match(panelHtml.headers.get('cache-control') || '', /no-store/i);
     assert.match(panelHtml.headers.get('cache-control') || '', /private/i);
+    assert.equal(panelHtml.headers.get('etag'), null, 'Las páginas privadas no publican validadores de caché');
+    assert.equal((await httpReq('/panel/usuarios', { cookie: adminLogin.cookiePair, headers: { 'If-None-Match': '*' } })).status, 200);
     assert.equal(panelHtml.headers.get('cross-origin-opener-policy'), 'same-origin');
     assert.equal(panelHtml.headers.get('cross-origin-resource-policy'), 'same-origin');
     assert.match(panelHtml.headers.get('content-security-policy') || '', /object-src 'none'/);
+  });
+
+  it('Recursos públicos: validadores HTTP, 304 sin cuerpo y HEAD', async () => {
+    const asset = await httpReq('/favicon.svg');
+    assert.equal(asset.status, 200);
+    const etag = asset.headers.get('etag');
+    const lastModified = asset.headers.get('last-modified');
+    assert.ok(etag && lastModified);
+    assert.ok(Number(asset.headers.get('content-length')) > 0);
+    const cached = await httpReq('/favicon.svg', { headers: { 'If-None-Match': etag } });
+    assert.equal(cached.status, 304);
+    assert.equal(cached.data, null);
+    assert.equal(cached.headers.get('etag'), etag);
+    const since = await httpReq('/favicon.svg', { headers: { 'If-Modified-Since': lastModified } });
+    assert.equal(since.status, 304);
+    const stale = await httpReq('/favicon.svg', { headers: { 'If-None-Match': '"other-version"', 'If-Modified-Since': lastModified } });
+    assert.equal(stale.status, 200, 'If-None-Match tiene precedencia');
+    const head = await httpReq('/favicon.svg', { method: 'HEAD' });
+    assert.equal(head.status, 200);
+    assert.equal(head.data, null);
+    assert.equal(head.headers.get('content-length'), asset.headers.get('content-length'));
   });
 
   it('26. Restablecer contraseña invalida tokens y OTPs de verificación pendientes (evita secuestro de sesión post-reset)', async () => {

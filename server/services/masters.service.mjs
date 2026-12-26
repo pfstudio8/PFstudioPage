@@ -152,7 +152,14 @@ export async function listProducts(db, { onlyActive = false, id = null } = {}) {
 
   const varWhere = [];
   const varParams = [];
-  if (onlyActive) varWhere.push('activo = TRUE');
+  if (onlyActive) {
+    // Exclude variants whose parent product or category is disabled in SQL,
+    // rather than fetching and grouping records that cannot be returned.
+    varWhere.push(`activo = TRUE AND producto_id IN (
+      SELECT p.id FROM productos p INNER JOIN categorias c ON c.id = p.categoria_id
+      WHERE p.activo = TRUE AND p.deleted_at IS NULL AND c.activo = TRUE AND c.deleted_at IS NULL
+    )`);
+  }
   if (id !== null) {
     varWhere.push('producto_id = ?');
     varParams.push(id);
@@ -168,7 +175,6 @@ export async function listProducts(db, { onlyActive = false, id = null } = {}) {
 
   const byProd = new Map();
   for (const v of variants) {
-    if (onlyActive && !v.activo) continue;
     if (!byProd.has(v.producto_id)) byProd.set(v.producto_id, []);
     byProd.get(v.producto_id).push({
       id: v.id,

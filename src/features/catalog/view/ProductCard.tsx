@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import {
   Check,
   ChevronLeft,
@@ -41,6 +41,10 @@ function ProductCard({
   const [flipped, setFlipped] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const imgRef = useRef<HTMLImageElement | null>(null);
+  const attachImage = useCallback((el: HTMLImageElement | null) => {
+    imgRef.current = el;
+    if (el?.complete && el.naturalWidth > 0) setLoaded(true);
+  }, []);
 
   function handleAdd() {
     if (isOutOfStock) return;
@@ -112,11 +116,7 @@ function ProductCard({
             >
               <img
                 key={mainImage}
-                ref={(el) => {
-                  imgRef.current = el;
-                  // Cached images may finish before hydration attaches onLoad.
-                  if (el?.complete && el.naturalWidth > 0) setLoaded(true);
-                }}
+                ref={attachImage}
                 onLoad={() => setLoaded(true)}
                 onError={() => setLoaded(true)}
                 src={mainImage}

@@ -41,8 +41,6 @@ const NAV_LINKS = [
           <EyeTracker
             client:idle
             size={36}
-            shape="Cube"
-            eyes="Slant"
             eyeScale={1.55}
             follow={38}
             bounce={35}
@@ -197,7 +195,8 @@ const NAV_LINKS = [
       }
     }
     if (headerEl) {
-      headerEl.dataset.scrolled = scrollY > 12 ? 'true' : 'false';
+      const scrolled = scrollY > 12 ? 'true' : 'false';
+      if (headerEl.dataset.scrolled !== scrolled) headerEl.dataset.scrolled = scrolled;
     }
     if (progressEl) {
       const ratio = scrollable > 0 ? Math.min(1, Math.max(0, scrollY / scrollable)) : 0;

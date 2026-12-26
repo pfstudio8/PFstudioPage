@@ -26,6 +26,30 @@ const MIME_TYPES = {
   '.txt': 'text/plain; charset=utf-8',
 };
 
+// Weak validators describe the file version, not a cryptographic content hash.
+// Private pages always bypass conditional caching.
+function publicFileHeaders(stat) {
+  return {
+    ETag: `W/"${stat.size.toString(16)}-${Math.trunc(stat.mtimeMs).toString(16)}"`,
+    'Last-Modified': stat.mtime.toUTCString(),
+  };
+}
+
+function isNotModified(headers, validators) {
+  const tags = headers['if-none-match'];
+  if (typeof tags === 'string') {
+    const tag = validators.ETag.replace(/^W\//, '');
+    return tags.split(',').some(value => {
+      const candidate = value.trim();
+      return candidate === '*' || candidate.replace(/^W\//, '') === tag;
+    });
+  }
+  const modifiedSince = headers['if-modified-since'];
+  if (typeof modifiedSince !== 'string') return false;
+  const since = Date.parse(modifiedSince);
+  return Number.isFinite(since) && Date.parse(validators['Last-Modified']) <= since;
+}
+
 export function createProductionServer({
   distDir = path.resolve(process.cwd(), 'dist'),
   db = null,
@@ -104,10 +128,19 @@ export function createProductionServer({
                 ? { 'Cache-Control': 'no-cache' }
                 : { 'Cache-Control': 'public, max-age=3600' };
 
+          const validators = isPrivatePagePath ? {} : publicFileHeaders(stat);
+          if (!isPrivatePagePath && isNotModified(req.headers, validators)) {
+            res.writeHead(304, { ...secHeaders, ...cacheHeaders, ...validators });
+            res.end();
+            return;
+          }
+
           res.writeHead(200, {
             ...secHeaders,
             ...cacheHeaders,
+            ...validators,
             'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
+            'Content-Length': stat.size,
           });
           if (method === 'HEAD') {
             res.end();

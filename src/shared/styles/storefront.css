@@ -110,7 +110,6 @@
   white-space:nowrap;
 }
 .pf-footer-signature img { width:clamp(28px,8.2vw,112px); height:auto; flex:none; }
-body:not(.pf-storefront) .pf-footer-signature { display:none; }
 @media (hover:hover) and (pointer:fine) {
   .pf-work-card:hover { box-shadow:0 16px 42px -24px #10193055; }
   .pf-storefront .pf-product-card .pf-zoom { transition:transform 500ms cubic-bezier(.2,.75,.25,1),opacity 250ms ease; }
@@ -146,6 +145,7 @@ body:not(.pf-storefront) .pf-footer-signature { display:none; }
   .pf-storefront .hero-scene { translate:none!important; transition:none; }
   .pf-storefront .pf-drag-rail { scroll-behavior:auto; }
   .pf-storefront .pf-rail-tools button,.pf-storefront .pf-product-gallery button { transition:none; }
+  .pf-storefront .pf-product-card:hover .pf-zoom { transform:none; }
 }
 /* Native same-origin multi-page transitions. No client router or interception of auth links. */
 @view-transition { navigation:auto; }

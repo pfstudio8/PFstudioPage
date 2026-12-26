@@ -1,9 +1,5 @@
 import { useEffect, useId, useRef, type CSSProperties } from 'react';
 
-const stillness = () =>
-  typeof window !== 'undefined' &&
-  !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-
 const R = 50;
 const BASE_EYE = { w: 9, h: 15, r: 4.5 };
 const GAP = 0.19;
@@ -17,8 +13,6 @@ interface EyeTrackerProps {
   follow?: number;
   bounce?: number;
   size?: number;
-  shape?: 'Cube';
-  eyes?: 'Slant';
   eyeScale?: number;
   within?: string;
 }
@@ -30,7 +24,6 @@ function EyeTracker({
   eyeScale = 1,
   within,
 }: EyeTrackerProps = {}) {
-  const still = stillness();
   const box = useRef<HTMLSpanElement>(null);
   const eyes = useRef<(SVGGElement | null)[]>([]);
   const knobs = useRef({ follow, bounce, eyeScale });
@@ -46,10 +39,11 @@ function EyeTracker({
   useEffect(() => {
     const el = box.current;
     if (!el) return;
+    const preference = window.matchMedia('(prefers-reduced-motion: reduce)');
     const t = { x: 0, y: 0, vx: 0, vy: 0, tx: 0, ty: 0 };
     let raf = 0;
     let prev = 0;
-    let blink = 0;
+    let blink = -1000;
     let nextBlink = performance.now() + 2200;
 
     const draw = (now: number) => {
@@ -106,7 +100,7 @@ function EyeTracker({
 
     const scheduleBlinkWake = (now: number) => {
       window.clearTimeout(blinkTimer);
-      if (!seen || document.hidden) return;
+      if (!seen || document.hidden || preference.matches) return;
       const delay = Math.max(16, nextBlink - now);
       blinkTimer = window.setTimeout(() => {
         if (seen && !document.hidden) resume();
@@ -114,19 +108,14 @@ function EyeTracker({
     };
 
     const tick = (now: number) => {
-      if (!seen || document.hidden) {
+      if (!seen || document.hidden || preference.matches) {
         raf = 0;
         prev = 0;
         return;
       }
       const dt = prev ? Math.min(2.5, (now - prev) / 16.67) : 1;
       prev = now;
-      if (still) {
-        t.x = t.tx;
-        t.y = t.ty;
-        t.vx = 0;
-        t.vy = 0;
-      } else {
+      {
         const k = 0.06;
         const d = 0.34 - (clamp(knobs.current.bounce, 0, 100) / 100) * 0.22;
         t.vx += ((t.tx - t.x) * k - t.vx * d) * dt;
@@ -157,29 +146,53 @@ function EyeTracker({
       }
     };
     const resume = () => {
-      if (!raf && seen && !document.hidden) {
+      if (!raf && seen && !document.hidden && !preference.matches) {
         prev = 0;
         raf = requestAnimationFrame(tick);
       }
     };
-    raf = requestAnimationFrame(tick);
-    const io = new IntersectionObserver(([e]) => {
+    function pause() {
+      cancelAnimationFrame(raf);
+      raf = 0;
+      prev = 0;
+      window.clearTimeout(blinkTimer);
+    }
+    function visibility() {
+      if (document.hidden) pause();
+      else resume();
+    }
+    function motionPreference() {
+      if (preference.matches) {
+        pause();
+        t.x = t.y = t.tx = t.ty = t.vx = t.vy = 0;
+        blink = -1000;
+        nextBlink = Infinity;
+        draw(performance.now());
+      } else {
+        nextBlink = performance.now() + 2200;
+        resume();
+      }
+    }
+    const io = typeof IntersectionObserver !== 'undefined' ? new IntersectionObserver(([e]) => {
       seen = e.isIntersecting;
       if (seen) resume();
-      else window.clearTimeout(blinkTimer);
-    });
-    io.observe(el);
-    document.addEventListener('visibilitychange', resume);
+      else pause();
+    }) : null;
+    io?.observe(el);
+    preference.addEventListener('change', motionPreference);
+    document.addEventListener('visibilitychange', visibility);
+    motionPreference();
     const unwatch = () => {
-      window.clearTimeout(blinkTimer);
-      io.disconnect();
-      document.removeEventListener('visibilitychange', resume);
+      pause();
+      io?.disconnect();
+      preference.removeEventListener('change', motionPreference);
+      document.removeEventListener('visibilitychange', visibility);
     };
 
     const frame = (within ? el.closest<HTMLElement>(within) : null) ?? document.body;
     const frameIsBody = frame === document.body;
     const aim = (e: PointerEvent) => {
-      if (!seen || document.hidden) return;
+      if (!seen || document.hidden || preference.matches || e.pointerType === 'touch') return;
       let reachBase: number;
       if (frameIsBody) {
         reachBase = Math.min(window.innerWidth, window.innerHeight);
@@ -217,12 +230,11 @@ function EyeTracker({
     window.addEventListener('pointermove', aim, { passive: true });
     document.documentElement.addEventListener('pointerleave', rest);
     return () => {
-      cancelAnimationFrame(raf);
       unwatch();
       window.removeEventListener('pointermove', aim);
       document.documentElement.removeEventListener('pointerleave', rest);
     };
-  }, [still, within]);
+  }, [within]);
 
   const s = clamp(size, 16, 180);
   const clip = `eyt-clip-${useId().replace(/:/g, '')}`;
@@ -245,6 +257,7 @@ function EyeTracker({
           {[0, 1].map((i) => (
             <g
               key={i}
+              transform={`translate(${50 + (i === 0 ? -1 : 1) * GAP * Math.max(1, eyeScale * 0.8) * R} 50)`}
               ref={(n) => {
                 eyes.current[i] = n;
               }}

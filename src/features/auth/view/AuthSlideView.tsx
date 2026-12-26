@@ -460,8 +460,6 @@ export default function AuthSlideView() {
             <span className="logo-test" aria-hidden="true">
               <EyeTracker
                 size={30}
-                shape="Cube"
-                eyes="Slant"
                 eyeScale={1.55}
                 follow={38}
                 bounce={35}

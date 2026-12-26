@@ -21,6 +21,8 @@ export function initPrintPreview(root: HTMLElement) {
   if (!ctx || !preview) return;
 
   let active = choices[0];
+  let selection = 0;
+  let frame = 0;
   const star = new Path2D('M0 -48Q4 -4 42 0Q4 4 0 48Q-4 4 -42 0Q-4 -4 0 -48Z');
 
   function syncSceneTheme() {
@@ -35,10 +37,9 @@ export function initPrintPreview(root: HTMLElement) {
     }
   }
 
-  function draw(c: CanvasRenderingContext2D) {
-    const art = active.querySelector('img')!;
-    const ink = active.dataset.ink!;
-    const text = name.value.trim() || 'Sofía';
+  function draw(c: CanvasRenderingContext2D, choice = active, text = name.value.trim() || 'Sofía') {
+    const art = choice.querySelector('img')!;
+    const ink = choice.dataset.ink!;
     c.clearRect(0, 0, original.width, original.height);
     c.save();
     c.translate(380, 152);
@@ -71,7 +72,7 @@ export function initPrintPreview(root: HTMLElement) {
 
   tools.hidden = false;
   const render = () => {
-    const w = Math.max(1, Math.round(canvas.clientWidth * window.devicePixelRatio));
+    const w = Math.max(1, Math.round(canvas.clientWidth * Math.min(window.devicePixelRatio || 1, 2)));
     if (w !== canvas.width) {
       canvas.width = w;
       canvas.height = Math.round(w * original.height / original.width);
@@ -84,18 +85,44 @@ export function initPrintPreview(root: HTMLElement) {
     draw(ctx);
     render();
   };
-  new ResizeObserver(render).observe(canvas);
-  name.addEventListener('input', update);
+  function scheduleUpdate() {
+    if (frame) return;
+    frame = requestAnimationFrame(() => { frame = 0; update(); });
+  }
+  if ('ResizeObserver' in window) new ResizeObserver(render).observe(canvas);
+  else window.addEventListener('resize', render, { passive: true });
+  name.addEventListener('input', scheduleUpdate);
   for (const choice of choices) {
-    choice.querySelector('img')!.addEventListener('load', update);
-    choice.addEventListener('click', () => {
+    choice.querySelector('img')!.addEventListener('load', () => {
+      if (choice === active) scheduleUpdate();
+    });
+    choice.addEventListener('click', async () => {
+      const request = ++selection;
       if (choice === active) return;
+      const photo = photos.find(img => img.dataset.theme === choice.dataset.theme);
+      if (!photo) return;
+      // Request alternate photos only on selection; keep the current preview until decoded.
+      try {
+        if (!photo.hasAttribute('src')) {
+          if (photo.dataset.srcset) photo.srcset = photo.dataset.srcset;
+          if (photo.dataset.src) photo.src = photo.dataset.src;
+        }
+        await photo.decode();
+      } catch {
+        if (request === selection) {
+          photo.removeAttribute('srcset');
+          photo.removeAttribute('src');
+          notifyError('No se pudo cargar el diseño', 'Probá seleccionarlo de nuevo.');
+        }
+        return;
+      }
+      if (request !== selection) return;
       active.setAttribute('aria-pressed', 'false');
       active = choice;
       active.setAttribute('aria-pressed', 'true');
       syncSceneTheme();
       update();
-      if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      if (!matchMedia('(prefers-reduced-motion: reduce)').matches && typeof canvas.animate === 'function') {
         canvas.animate(
           [
             { transform: 'scale(.91) rotate(-4deg)', opacity: .5 },
@@ -114,10 +141,18 @@ export function initPrintPreview(root: HTMLElement) {
   save.addEventListener('click', async () => {
     save.disabled = true;
     try {
-      const photoBase = active.dataset.photoBase || '/images/taller';
+      const chosen = active;
+      const chosenText = name.value.trim() || 'Sofía';
+      const photoBase = chosen.dataset.photoBase || '/images/taller';
       const photo = new Image();
       photo.src = `${photoBase}-1536.webp`;
-      await Promise.all([ready, photo.decode(), active.querySelector('img')!.decode()]);
+      await Promise.all([ready, photo.decode(), chosen.querySelector('img')!.decode()]);
+      const print = document.createElement('canvas');
+      print.width = original.width;
+      print.height = original.height;
+      const printCtx = print.getContext('2d');
+      if (!printCtx) throw new Error('Canvas');
+      draw(printCtx, chosen, chosenText);
       const png = document.createElement('canvas');
       png.width = photo.naturalWidth;
       png.height = photo.naturalHeight;
@@ -126,12 +161,12 @@ export function initPrintPreview(root: HTMLElement) {
       output.fillRect(0, 0, png.width, png.height);
       output.drawImage(photo, 0, 0);
       output.globalCompositeOperation = 'multiply';
-      output.drawImage(original, printX, printY);
+      output.drawImage(print, printX, printY);
       const blob = await new Promise<Blob | null>((resolve) => png.toBlob(resolve));
       if (!blob) throw new Error('PNG');
       const link = document.createElement('a');
       link.href = URL.createObjectURL(blob);
-      const themeSlug = active.dataset.theme || 'estampa';
+      const themeSlug = chosen.dataset.theme || 'estampa';
       link.download = `PFstudio-mi-estampa-${themeSlug}.png`;
       link.click();
       setTimeout(() => URL.revokeObjectURL(link.href), 30000);

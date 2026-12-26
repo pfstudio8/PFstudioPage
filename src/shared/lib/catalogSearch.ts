@@ -3,10 +3,15 @@ export function normalizeCatalogText(value: string): string {
   return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('es').trim();
 }
 
-export function matchesCatalogQuery(fields: readonly string[], query: string): boolean {
-  const normalizedQuery = normalizeCatalogText(query);
-  if (!normalizedQuery) return true;
-  const terms = normalizedQuery.split(/\s+/);
-  const searchable = normalizeCatalogText(fields.join(' '));
-  return terms.every((term) => searchable.includes(term));
+export function catalogQueryTerms(query: string): string[] {
+  const normalized = normalizeCatalogText(query);
+  return normalized ? [...new Set(normalized.split(/\s+/))] : [];
+}
+
+export function indexCatalogFields(fields: readonly string[]): string {
+  return normalizeCatalogText(fields.join(' '));
+}
+
+export function matchesIndexedCatalog(searchable: string, terms: readonly string[]): boolean {
+  return terms.every(term => searchable.includes(term));
 }

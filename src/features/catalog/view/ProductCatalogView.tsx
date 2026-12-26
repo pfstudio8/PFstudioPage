@@ -18,7 +18,11 @@ export default function ProductCatalogView() {
     const el = rail.current;
     if (!el) return;
     const cleanupDrag = initDragRail(el);
-    const update = () => setEdges({ start: el.scrollLeft <= 2, end: el.scrollLeft + el.clientWidth >= el.scrollWidth - 2 });
+    const update = () => {
+      const start = el.scrollLeft <= 2;
+      const end = el.scrollLeft + el.clientWidth >= el.scrollWidth - 2;
+      setEdges(prev => prev.start === start && prev.end === end ? prev : { start, end });
+    };
     const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(update) : null;
     observer?.observe(el);
     Array.from(el.children).forEach(child => observer?.observe(child));

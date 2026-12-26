@@ -25,6 +25,9 @@ export function initDragRail(rail: HTMLElement): () => void {
     origin = rail.scrollLeft;
     dragging = false;
     suppressUntil = 0;
+    window.addEventListener('pointermove', move, { passive: false });
+    window.addEventListener('pointerup', end);
+    window.addEventListener('pointercancel', end);
   }
   function move(event: PointerEvent) {
     if (event.pointerId !== pointer) return;
@@ -43,6 +46,9 @@ export function initDragRail(rail: HTMLElement): () => void {
     pointer = null;
     dragging = false;
     delete rail.dataset.dragging;
+    window.removeEventListener('pointermove', move);
+    window.removeEventListener('pointerup', end);
+    window.removeEventListener('pointercancel', end);
   }
   function click(event: MouseEvent) {
     if (event.detail !== 0 && performance.now() < suppressUntil) {
@@ -58,9 +64,7 @@ export function initDragRail(rail: HTMLElement): () => void {
     scrollRail(rail, event.key === 'ArrowRight' ? 1 : -1);
   }
   rail.addEventListener('pointerdown', down);
-  window.addEventListener('pointermove', move, { passive: false });
-  window.addEventListener('pointerup', end);
-  window.addEventListener('pointercancel', end);
+  // Global pointer listeners are needed only during an actual drag gesture.
   rail.addEventListener('lostpointercapture', end);
   rail.addEventListener('click', click, true);
   rail.addEventListener('dragstart', preventImageDrag);
@@ -133,7 +137,12 @@ export function initStorefrontMotion() {
     schedule();
   }, { passive: true });
   hero.addEventListener('pointerleave', () => { x = y = 0; schedule(); });
-  window.addEventListener('scroll', schedule, { passive: true });
+  let visible = true;
+  if ('IntersectionObserver' in window) {
+    const visibility = new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; if (visible) schedule(); });
+    visibility.observe(hero);
+  }
+  window.addEventListener('scroll', () => { if (visible && fine.matches && !preference.matches) schedule(); }, { passive: true });
   preference.addEventListener('change', schedule);
   fine.addEventListener('change', schedule);
 }
