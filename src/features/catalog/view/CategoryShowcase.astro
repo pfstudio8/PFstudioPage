@@ -34,12 +34,20 @@ const categories = [
       {categories.map(({name, code, image, color}) => (
         <a class="category" href={`/catalogo?categoria=${code}`} style={`background-color:${color}`}>
           <img src={`/images/${image}.jpg`} width="1200" height="896" alt="" loading="lazy" decoding="async" />
-          <div class="flex justify-between items-center px-5 py-3.5 bg-white">
+          <div class="category-caption flex justify-between items-center px-5 py-3.5 bg-white">
             <h3 class="font-bold text-lg tracking-tight">{name}</h3>
-            <ArrowUpRight size={19} aria-hidden="true" />
+            <ArrowUpRight className="category-arrow shrink-0" size={19} aria-hidden="true" />
           </div>
         </a>
       ))}
+    </div>
+    <div class="mt-5 sm:hidden">
+      <a
+        href="/catalogo"
+        class="inline-flex items-center gap-1.5 min-h-[40px] text-sm font-bold text-primary hover:underline underline-offset-4"
+      >
+        Ver todo el catálogo <ArrowUpRight size={17} aria-hidden="true" />
+      </a>
     </div>
   </div>
 </section>
@@ -48,15 +56,17 @@ const categories = [
   button {
     display: grid;
     place-items: center;
-    width: clamp(2.45rem, 4vw, 2.85rem);
+    width: clamp(2.5rem, 4vw, 2.85rem);
     aspect-ratio: 1;
     border: 1px solid var(--color-outline-variant);
     border-radius: 50%;
-    transition: color .18s, background .18s, transform .18s;
+    transition: color 160ms ease, background-color 160ms ease, transform 150ms var(--ease-out);
   }
-  button:enabled:hover { background: var(--color-ink); color: white; }
-  button:disabled { opacity: .42; }
-  button:enabled:active { transform: scale(.92); }
+  @media (hover: hover) and (pointer: fine) {
+    button:enabled:hover { background: var(--color-ink); color: white; }
+  }
+  button:disabled { opacity: .4; cursor: default; }
+  button:enabled:active { transform: scale(.94); }
   #category-rail {
     --gap: clamp(.9rem, 1.5vw, 1.4rem);
     display: grid;
@@ -64,15 +74,18 @@ const categories = [
     grid-auto-columns: calc((100% - 3 * var(--gap)) / 4);
     gap: var(--gap);
     overflow-x: auto;
+    overscroll-behavior-x: contain;
     scroll-snap-type: x mandatory;
     scroll-behavior: smooth;
   }
   .category {
     isolation: isolate;
+    border: 1px solid var(--color-outline-variant);
     border-radius: 1.25rem;
     overflow: hidden;
     scroll-snap-align: start;
     outline-offset: -3px;
+    transition: border-color 180ms ease;
   }
   .category img {
     width: 100%;
@@ -80,18 +93,24 @@ const categories = [
     object-fit: cover;
     mix-blend-mode: multiply;
     filter: brightness(1.14);
-    transition: transform .45s var(--ease-out);
+    transition: transform 260ms var(--ease-out);
   }
-  .category div {
+  .category-caption {
     position: relative;
-    border: 1px solid var(--color-outline-variant);
-    border-top: 0;
-    border-radius: 0 0 1.25rem 1.25rem;
-    transition: color .2s;
+    transition: color 180ms ease;
+  }
+  .category-arrow {
+    transition: transform 200ms var(--ease-out);
   }
   @media (hover:hover) and (pointer:fine) {
-    .category:hover img { transform: scale(1.075) rotate(-3deg); }
-    .category:hover div { color: var(--color-primary); }
+    .category:hover { border-color: var(--color-outline); }
+    .category:hover img { transform: scale(1.06) rotate(-2deg); }
+    .category:hover .category-caption { color: var(--color-primary); }
+    .category:hover .category-arrow { transform: translate(2px, -2px); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .category:hover img,
+    .category:hover .category-arrow { transform: none; }
   }
   @media (max-width: 950px) { #category-rail { grid-auto-columns: calc((100% - 2 * var(--gap)) / 3); } }
   @media (max-width: 700px) { #category-rail { grid-auto-columns: min(70%, 250px); } }

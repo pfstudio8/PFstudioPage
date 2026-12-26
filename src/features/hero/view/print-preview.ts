@@ -5,6 +5,8 @@ const printX = 600;
 const printY = 320;
 
 export function initPrintPreview(root: HTMLElement) {
+  const scene = root.querySelector<HTMLElement>('.hero-scene')!;
+  const photos = [...root.querySelectorAll<HTMLImageElement>('.hero-photo')];
   const tools = root.querySelector<HTMLElement>('.print-tools')!;
   const name = tools.querySelector('input')!;
   const choices = [...tools.querySelectorAll<HTMLButtonElement>('.print-choices button')];
@@ -20,6 +22,18 @@ export function initPrintPreview(root: HTMLElement) {
 
   let active = choices[0];
   const star = new Path2D('M0 -48Q4 -4 42 0Q4 4 0 48Q-4 4 -42 0Q-4 -4 0 -48Z');
+
+  function syncSceneTheme() {
+    const theme = active.dataset.theme || 'flor';
+    const ink = active.dataset.ink || '#123ac9';
+    scene.style.setProperty('--scene-accent', ink);
+    for (const photo of photos) {
+      const isMatch = photo.dataset.theme === theme;
+      photo.dataset.active = isMatch ? 'true' : 'false';
+      if (isMatch) photo.removeAttribute('aria-hidden');
+      else photo.setAttribute('aria-hidden', 'true');
+    }
+  }
 
   function draw(c: CanvasRenderingContext2D) {
     const art = active.querySelector('img')!;
@@ -79,22 +93,30 @@ export function initPrintPreview(root: HTMLElement) {
       active.setAttribute('aria-pressed', 'false');
       active = choice;
       active.setAttribute('aria-pressed', 'true');
+      syncSceneTheme();
       update();
       if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
-        canvas.animate([{ transform: 'scale(.91) rotate(-4deg)', opacity: .5 },
-          { transform: 'scale(1.035) rotate(1deg)', offset: .65 },
-          { transform: 'none', opacity: 1 }], { duration: 320, easing: 'ease-out' });
+        canvas.animate(
+          [
+            { transform: 'scale(.91) rotate(-4deg)', opacity: .5 },
+            { transform: 'scale(1.035) rotate(1deg)', offset: .65 },
+            { transform: 'none', opacity: 1 },
+          ],
+          { duration: 320, easing: 'ease-out' },
+        );
       }
     });
   }
+  syncSceneTheme();
   update();
   const ready = document.fonts.load('188px Shrikhand').then(update, update);
 
   save.addEventListener('click', async () => {
     save.disabled = true;
     try {
+      const photoBase = active.dataset.photoBase || '/images/taller';
       const photo = new Image();
-      photo.src = '/images/taller-1536.webp';
+      photo.src = `${photoBase}-1536.webp`;
       await Promise.all([ready, photo.decode(), active.querySelector('img')!.decode()]);
       const png = document.createElement('canvas');
       png.width = photo.naturalWidth;
@@ -109,7 +131,8 @@ export function initPrintPreview(root: HTMLElement) {
       if (!blob) throw new Error('PNG');
       const link = document.createElement('a');
       link.href = URL.createObjectURL(blob);
-      link.download = 'PFstudio-mi-estampa.png';
+      const themeSlug = active.dataset.theme || 'estampa';
+      link.download = `PFstudio-mi-estampa-${themeSlug}.png`;
       link.click();
       setTimeout(() => URL.revokeObjectURL(link.href), 30000);
       notifySuccess('Tu muestra está lista', 'Podés compartir el PNG con el taller al hacer tu pedido.');

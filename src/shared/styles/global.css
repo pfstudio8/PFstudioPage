@@ -72,8 +72,9 @@
     background-color: var(--color-surface);
     color-scheme: light;
     caret-color: var(--color-primary);
+    scrollbar-width: thin;
     scrollbar-color: var(--color-outline-variant) transparent;
-    -webkit-tap-highlight-color: rgba(31, 76, 245, 0.16);
+    -webkit-tap-highlight-color: rgba(32, 75, 245, 0.14);
   }
 
   @media (pointer: fine) {
@@ -114,7 +115,6 @@
 .pf-scroll-progress {
   transform-origin: left center;
   transform: scaleX(0);
-  will-change: transform;
 }
 
 /* Subtle interactive nav link underline (pointer: fine only) */
@@ -144,9 +144,15 @@
   }
 }
 
-/* Studio color strip */
+/* Studio color strip (calibrated CMYK tokens) */
 .cmyk-bar {
-  background: linear-gradient(90deg, var(--color-primary) 72%, #79c9ff 72% 88%, #ffcf28 88%);
+  background: linear-gradient(
+    90deg,
+    var(--color-primary) 0% 68%,
+    var(--color-cmyk-cyan) 68% 82%,
+    var(--color-cmyk-magenta) 82% 91%,
+    var(--color-cmyk-yellow) 91% 100%
+  );
 }
 
 /* Single orchestrated hero frame reveal */
@@ -161,10 +167,24 @@
   }
 }
 
-.animate-specimen-reveal,
+@keyframes dialog-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.animate-specimen-reveal {
+  animation: specimen-reveal 480ms var(--ease-out) both;
+}
+
 .studio-search[open],
 .studio-gallery[open] {
-  animation: specimen-reveal 520ms var(--ease-out) both;
+  animation: dialog-enter 220ms var(--ease-out) both;
 }
 
 .pf-item-enter {
@@ -211,57 +231,62 @@
   height: 6px;
   border-radius: 9999px;
   cursor: pointer;
+  touch-action: pan-y;
 }
 
 .pf-range::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 20px;
-  height: 20px;
+  width: 22px;
+  height: 22px;
   border-radius: 9999px;
   background: var(--color-surface-lowest);
   border: 5px solid var(--color-ink);
-  box-shadow: 0 2px 8px rgba(14, 16, 20, 0.22);
+  box-shadow: 0 2px 8px rgba(16, 25, 48, 0.22);
   transition:
-    transform 160ms var(--ease-out),
-    border-color 160ms ease;
+    transform 150ms var(--ease-out),
+    border-color 150ms ease,
+    box-shadow 150ms ease;
 }
 
 @media (hover: hover) and (pointer: fine) {
   .pf-range:hover::-webkit-slider-thumb {
     border-color: var(--color-primary);
     transform: scale(1.08);
+    box-shadow: 0 3px 10px rgba(32, 75, 245, 0.28);
   }
 }
 
 .pf-range:active::-webkit-slider-thumb {
   border-color: var(--color-primary);
-  transform: scale(0.96);
+  transform: scale(0.95);
 }
 
 .pf-range::-moz-range-thumb {
-  width: 20px;
-  height: 20px;
+  width: 22px;
+  height: 22px;
   box-sizing: border-box;
   border-radius: 9999px;
   background: var(--color-surface-lowest);
   border: 5px solid var(--color-ink);
-  box-shadow: 0 2px 8px rgba(14, 16, 20, 0.22);
+  box-shadow: 0 2px 8px rgba(16, 25, 48, 0.22);
   transition:
-    transform 160ms var(--ease-out),
-    border-color 160ms ease;
+    transform 150ms var(--ease-out),
+    border-color 150ms ease,
+    box-shadow 150ms ease;
 }
 
 @media (hover: hover) and (pointer: fine) {
   .pf-range:hover::-moz-range-thumb {
     border-color: var(--color-primary);
     transform: scale(1.08);
+    box-shadow: 0 3px 10px rgba(32, 75, 245, 0.28);
   }
 }
 
 .pf-range:active::-moz-range-thumb {
   border-color: var(--color-primary);
-  transform: scale(0.96);
+  transform: scale(0.95);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -365,22 +390,6 @@
   animation: pf-status-pulse 2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
 }
 
-@media (prefers-reduced-motion: reduce) {
-
-  .pf-card-lift,
-  .pf-flip-scene:hover .pf-flip-inner[data-flipped="false"] .pf-card-lift,
-  .group:hover .pf-zoom {
-    transform: none;
-  }
-  .pf-nav-link::after {
-    transition: none;
-  }
-  .pf-skeleton,
-  .pf-bar-fill,
-  .pf-status-pulse {
-    animation: none;
-  }
-}
 .drawer-scroll::-webkit-scrollbar-track {
   background: transparent;
 }
@@ -527,10 +536,58 @@
     scroll-behavior: auto;
   }
 
+  .pf-flip-scene {
+    perspective: none;
+  }
+
+  .pf-flip-inner {
+    transform-style: flat;
+    transition: none;
+  }
+
+  .pf-flip-inner[data-flipped="true"] {
+    transform: none;
+  }
+
+  .pf-flip-face {
+    transition: opacity 160ms ease;
+  }
+
+  .pf-flip-back {
+    transform: none;
+    opacity: 0;
+  }
+
+  .pf-flip-inner[data-flipped="true"] .pf-flip-face:not(.pf-flip-back) {
+    opacity: 0;
+  }
+
+  .pf-flip-inner[data-flipped="true"] .pf-flip-back {
+    opacity: 1;
+  }
+
+  .pf-card-lift,
+  .pf-flip-scene:hover .pf-flip-inner[data-flipped="false"] .pf-card-lift,
+  .group:hover .pf-zoom {
+    transform: none;
+  }
+
+  .pf-nav-link::after {
+    transition: opacity 150ms ease;
+  }
+
+  .studio-search[open],
+  .studio-gallery[open],
+  .animate-toast-enter {
+    animation: pf-loader-fade-in 160ms ease both;
+  }
+
+  .pf-skeleton,
+  .pf-bar-fill,
+  .pf-status-pulse,
   .animate-specimen-reveal,
   .pf-item-enter,
   .animate-badge-pop,
-  .animate-toast-enter,
   .animate-pf-dot,
   .pf-letter-imprint,
   .pf-letter-release,
@@ -540,7 +597,7 @@
   }
 
   .pf-accordion-panel {
-    transition: opacity 150ms ease !important;
+    transition: opacity 160ms ease !important;
   }
 }
 
@@ -573,16 +630,6 @@
 .logo-test .eyt-body { fill: var(--color-primary); }
 
 .logo-test .eyt-eye { fill: var(--color-surface); }
-
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    animation-duration: .01ms !important;
-    animation-iteration-count: 1 !important;
-    animation-delay: 0ms !important;
-    transition-duration: .01ms !important;
-    scroll-behavior: auto !important;
-  }
-}
 
 html:has(dialog[open]) { overflow: hidden; }
 @media (max-width: 640px) {

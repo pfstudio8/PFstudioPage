@@ -85,17 +85,19 @@ export default function CartTriggerView() {
         type="button"
         onClick={openCartDrawer}
         data-cart-target
-        aria-label={`Abrir carrito (${totalQty} productos)`}
-        className="relative grid size-10 place-items-center rounded-full text-ink hover:text-primary hover:bg-surface-low active:scale-95 transition-[background-color,color,transform]"
+        aria-label={`Abrir carrito (${totalQty} ${totalQty === 1 ? 'producto' : 'productos'})`}
+        className="relative grid size-10 place-items-center rounded-full text-ink hover:text-primary hover:bg-surface-low active:scale-95 transition-[background-color,color,transform] duration-150 ease-[var(--ease-out)]"
       >
         <ShoppingBag size={22} strokeWidth={1.85} aria-hidden="true" />
-        <span
-          className={`absolute -right-0.5 top-0 inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-primary text-white text-[11px] font-bold tabular-nums ${
-            pop ? 'animate-badge-pop' : ''
-          }`}
-        >
-          {totalQty}
-        </span>
+        {totalQty > 0 && (
+          <span
+            className={`absolute -right-0.5 top-0 inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-primary text-white text-[11px] font-bold tabular-nums shadow-xs ${
+              pop ? 'animate-badge-pop' : ''
+            }`}
+          >
+            {totalQty}
+          </span>
+        )}
       </button>
 
       <button
@@ -137,8 +139,10 @@ export default function CartTriggerView() {
             {/* Tactile Mobile App Drawer */}
             <nav
               aria-label="Navegación móvil"
-              className={`relative z-10 w-[min(88vw,340px)] h-dvh bg-surface-lowest border-l border-outline-variant shadow-[0_24px_64px_-24px_rgba(14,16,20,0.3)] flex flex-col overscroll-contain pt-[env(safe-area-inset-top)] transition-transform ease-[var(--ease-drawer)] motion-reduce:transition-none ${
-                mobileMenuOpen ? 'translate-x-0 duration-300' : 'translate-x-[calc(100%+64px)] duration-200'
+              className={`relative z-10 w-[min(88vw,340px)] h-dvh bg-surface-lowest border-l border-outline-variant shadow-[0_24px_64px_-24px_rgba(14,16,20,0.3)] flex flex-col overscroll-contain pt-[env(safe-area-inset-top)] transition-[transform,visibility] ease-[var(--ease-drawer)] motion-reduce:transition-opacity ${
+                mobileMenuOpen
+                  ? 'translate-x-0 visible duration-300'
+                  : 'translate-x-full invisible duration-200'
               }`}
             >
               {/* Drawer Header */}
@@ -180,8 +184,8 @@ export default function CartTriggerView() {
                   ))}
                 </div>
 
-                <p className="font-medium text-[13.5px] text-ink-muted leading-relaxed">
-                  Muestra digital sin cargo antes de estampar · Producción en{' '}
+                <p className="font-medium text-[13.5px] text-ink-muted leading-relaxed text-pretty">
+                  Muestra digital sin cargo antes de estampar. Producción en{' '}
                   {SITE_CONFIG.productionTime}.
                 </p>
               </div>

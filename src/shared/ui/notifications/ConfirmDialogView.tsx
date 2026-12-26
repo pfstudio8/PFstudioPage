@@ -101,7 +101,7 @@ export default function ConfirmDialogView() {
                   setError('');
                 }}
                 placeholder={request.reasonPlaceholder || 'Escribí el motivo de esta acción…'}
-                className="w-full rounded-xl border border-outline-variant bg-surface px-3 py-2 text-sm text-ink placeholder:text-outline transition-colors focus-visible:bg-surface-lowest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                className="w-full rounded-xl border border-outline-variant bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-muted/80 transition-colors focus-visible:bg-surface-lowest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               />
               {error && (
                 <p role="alert" className="text-xs font-semibold text-error">

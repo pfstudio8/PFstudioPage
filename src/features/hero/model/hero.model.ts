@@ -7,9 +7,30 @@ export const HERO_PRODUCTS = [
 ] as const;
 
 export const PRINTS = [
-  { name: 'Flor', image: 'flor', ink: '#123ac9', paper: '#e0ebff' },
-  { name: 'Cerezas', image: 'cerezas', ink: '#cf1746', paper: '#ffe0e7' },
-  { name: 'Planeta', image: 'planeta', ink: '#6024b6', paper: '#ede2ff' },
+  {
+    name: 'Flor',
+    image: 'flor',
+    ink: '#123ac9',
+    paper: '#e0ebff',
+    photoBase: '/images/taller',
+    alt: 'Taza de flores, botella amarilla y bolsa de tela con tu estampa',
+  },
+  {
+    name: 'Cerezas',
+    image: 'cerezas',
+    ink: '#cf1746',
+    paper: '#ffe0e7',
+    photoBase: '/images/taller-cerezas',
+    alt: 'Taza de cerezas, botella rosa pastel y bolsa de tela con tu estampa',
+  },
+  {
+    name: 'Planeta',
+    image: 'planeta',
+    ink: '#6024b6',
+    paper: '#ede2ff',
+    photoBase: '/images/taller-planeta',
+    alt: 'Taza de planetas, botella lila pastel y bolsa de tela con tu estampa',
+  },
 ] as const;
 
 export const BENEFITS = [

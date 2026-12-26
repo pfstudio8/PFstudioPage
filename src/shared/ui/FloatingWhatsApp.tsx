@@ -21,7 +21,11 @@ export default function FloatingWhatsApp() {
       data-floating-control
       aria-label="Chatear por WhatsApp"
       title="Chatear por WhatsApp"
-      className={`fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] right-[max(1.25rem,env(safe-area-inset-right))] z-20 ${scrolled ? 'grid' : 'hidden sm:grid'} place-items-center size-12 sm:size-14 rounded-full bg-[#0ab867] text-white shadow-[0_6px_18px_#086d4233] hover:bg-[#008c50] hover:scale-105 active:scale-95 transition-[background-color,transform]`}
+      className={`fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] right-[max(1.25rem,env(safe-area-inset-right))] z-30 grid place-items-center size-12 sm:size-14 rounded-full bg-[#0A8F50] text-white shadow-[0_8px_22px_-6px_rgba(7,118,65,0.48)] hover:bg-[#077641] [@media(hover:hover)_and_(pointer:fine)]:hover:scale-105 active:scale-95 transition-[background-color,transform,opacity] duration-200 ease-[var(--ease-out)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+        scrolled
+          ? 'opacity-100 scale-100 pointer-events-auto'
+          : 'opacity-0 scale-95 pointer-events-none sm:opacity-100 sm:scale-100 sm:pointer-events-auto'
+      }`}
     >
       <svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true" fill="currentColor">
         <path fill="none" stroke="currentColor" strokeWidth="2.4" d="M5 22.3a12.9 12.9 0 1 1 4.9 4.9l-6.8 1.9Z" />

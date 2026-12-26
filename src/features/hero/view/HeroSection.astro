@@ -31,16 +31,27 @@ import './hero.css';
           <circle cx="178" cy="549" r="7" fill="white"/>
           <path d="M119 125Q120 160 153 161Q121 163 119 197Q117 163 86 161Q117 161 119 125Z" fill="#ffbd13"/>
           <path d="M779 51Q780 80 807 81Q780 82 779 112Q777 82 750 81Q777 80 779 51Z" fill="white"/>
-          <path d="M837 357Q838 379 860 381Q839 382 837 406Q836 383 815 381Q836 379 837 357Z" fill="#204bf5"/>
-          <path d="M118 104 102 78M141 99 142 62M164 105 177 86" stroke="#204bf5" stroke-width="5.5" stroke-linecap="round"/>
+          <path class="orbit-accent-fill" d="M837 357Q838 379 860 381Q839 382 837 406Q836 383 815 381Q836 379 837 357Z"/>
+          <path class="orbit-accent-stroke" d="M118 104 102 78M141 99 142 62M164 105 177 86" stroke-width="5.5" stroke-linecap="round"/>
         </svg>
-        <img
-          class="hero-photo" src="/images/taller-1536.webp"
-          srcset="/images/taller-828.webp 828w, /images/taller-1536.webp 1536w"
-          sizes="(max-width: 759px) 100vw, (max-width: 1360px) 51vw, 690px"
-          width="1536" height="1024" fetchpriority="high"
-          alt="Taza de flores, botella amarilla y bolsa de tela con tu estampa"
-        />
+        <div class="hero-photo-stack">
+          {PRINTS.map(({ image, photoBase, alt }, i) => (
+            <img
+              class="hero-photo"
+              data-theme={image}
+              data-active={i === 0 ? 'true' : 'false'}
+              aria-hidden={i === 0 ? undefined : 'true'}
+              src={`${photoBase}-1536.webp`}
+              srcset={`${photoBase}-828.webp 828w, ${photoBase}-1536.webp 1536w`}
+              sizes="(max-width: 759px) 100vw, (max-width: 1360px) 51vw, 690px"
+              width="1536"
+              height="1024"
+              fetchpriority={i === 0 ? 'high' : 'low'}
+              decoding="async"
+              alt={alt}
+            />
+          ))}
+        </div>
         <canvas class="bag-print" width="760" height="640" aria-hidden="true"></canvas>
         {HERO_PRODUCTS.map(({ x, y, label, query }) => (
           <a href={`/catalogo?q=${query}`} style={`left:${x}%; top:${y}%`}
@@ -56,12 +67,20 @@ import './hero.css';
         </svg>
         <label class="print-input">
           <PencilLine size={19} aria-hidden="true" />
-          <input type="text" placeholder="Probá tu nombre" maxlength="14" autocomplete="off" spellcheck="false" aria-label="Nombre para estampar en la bolsa" />
+          <input type="text" placeholder="Probá tu nombre…" maxlength="14" autocomplete="off" spellcheck="false" aria-label="Nombre para estampar en la bolsa" />
         </label>
-        <div class="print-choices" role="group" aria-label="Ilustración de la bolsa">
-          {PRINTS.map(({name, image, ink, paper}, i) => (
-            <button type="button" aria-pressed={i === 0 ? 'true' : 'false'} data-ink={ink} style={`background-color:${paper}`}
-              title={name} aria-label={name}>
+        <div class="print-choices" role="group" aria-label="Diseño del conjunto">
+          {PRINTS.map(({ name, image, ink, paper, photoBase }, i) => (
+            <button
+              type="button"
+              aria-pressed={i === 0 ? 'true' : 'false'}
+              data-theme={image}
+              data-ink={ink}
+              data-photo-base={photoBase}
+              style={`background-color:${paper}`}
+              title={name}
+              aria-label={name}
+            >
               <img width="32" height="32" src={`/images/estampa-${image}.svg`} alt="" />
             </button>
           ))}

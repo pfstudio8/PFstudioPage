@@ -7,6 +7,7 @@ export default function AuthNavButtonView() {
   const { user, hydrated, logoutAccount } = useAuthSession();
   const [menuOpen, setMenuOpen] = useState(false);
   const menuWrapperRef = useRef<HTMLDivElement | null>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -18,6 +19,7 @@ export default function AuthNavButtonView() {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         setMenuOpen(false);
+        triggerRef.current?.focus({ preventScroll: true });
       }
     };
     document.addEventListener('pointerdown', handlePointerDown);
@@ -50,6 +52,7 @@ export default function AuthNavButtonView() {
 
         <div ref={menuWrapperRef} className="relative min-w-0">
           <button
+            ref={triggerRef}
             type="button"
             onClick={() => setMenuOpen((prev) => !prev)}
             aria-haspopup="menu"
@@ -156,7 +159,7 @@ export default function AuthNavButtonView() {
     <a
       href="/acceso"
       aria-label="Ingresar"
-      className="grid size-10 place-items-center rounded-full hover:text-primary hover:bg-surface-low transition-colors"
+      className="grid size-10 place-items-center rounded-full hover:text-primary hover:bg-surface-low active:scale-95 transition-[background-color,color,transform] duration-150 ease-[var(--ease-out)]"
     >
       <User size={23} strokeWidth={1.85} aria-hidden="true" />
     </a>

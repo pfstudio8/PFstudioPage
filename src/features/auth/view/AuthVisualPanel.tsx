@@ -1,5 +1,7 @@
-import { ArrowLeft, ArrowRight } from 'lucide-react';
-import { AUTH_COPY, type AuthVisualKey } from '../model/auth.model';
+import { ArrowLeft } from 'lucide-react';
+import { SITE_CONFIG } from '@shared/config/site';
+import EyeTracker from '@shared/ui/EyeTracker';
+import { type AuthVisualKey } from '../model/auth.model';
 import './AuthVisualPanel.css';
 
 interface AuthVisualPanelProps {
@@ -8,49 +10,87 @@ interface AuthVisualPanelProps {
   actionHref?: string;
   disabled?: boolean;
   verifying?: boolean;
+  showBrandHeader?: boolean;
 }
 
-export default function AuthVisualPanel({ visualKey, onAction, actionHref, disabled, verifying }: AuthVisualPanelProps) {
-  const copy = verifying ? {
-    title: 'Un paso más',
-    subtitle: 'Si no ves el código en tu bandeja de entrada, revisá la carpeta de spam.',
-    switchCta: '',
-  } : AUTH_COPY[visualKey];
-  const goToRegister = visualKey === 'login';
-  const action = (
-    <>
-      {!goToRegister && <ArrowLeft size={18} aria-hidden="true" />}
-      {copy.switchCta}
-      {goToRegister && <ArrowRight size={18} aria-hidden="true" />}
-    </>
-  );
+const SCENES: Record<AuthVisualKey, { src: string; line: string }> = {
+  login: {
+    src: '/images/auth-login-visual.jpg',
+    line: 'Sublimación HD a pedido, con muestra digital antes de imprimir.',
+  },
+  register: {
+    src: '/images/auth-register-visual.jpg',
+    line: 'Desde una unidad o por mayor, sin pedido mínimo.',
+  },
+  recovery: {
+    src: '/images/auth-recovery-visual.jpg',
+    line: 'Recuperá tu acceso para seguir tus pedidos y diseños.',
+  },
+};
+
+export default function AuthVisualPanel({
+  visualKey,
+  actionHref,
+  verifying,
+  showBrandHeader = false,
+}: AuthVisualPanelProps) {
+  const caption = verifying
+    ? 'Confirmá tu correo para activar tu cuenta.'
+    : SCENES[visualKey].line;
 
   return (
     <aside className="studio-art" data-scene={visualKey}>
-      <div className="studio-art-scene" aria-hidden="true">
-        <svg className="studio-orbit" viewBox="0 0 440 360" fill="none">
-          <ellipse cx="220" cy="180" rx="204" ry="104" transform="rotate(-25 220 180)" stroke="white" strokeWidth="2" />
-          <ellipse cx="220" cy="180" rx="179" ry="144" transform="rotate(19 220 180)" stroke="white" strokeWidth="1.5" opacity=".6" strokeDasharray="5 8" />
-          <path d="M64 63Q81 63 82 42Q84 63 101 63Q84 65 82 84Q81 65 64 63Z" fill="#ffcc23"/>
-          <path d="M344 48Q365 48 367 23Q369 48 390 48Q368 50 367 74Q365 50 344 48Z" fill="white"/>
-          <path d="M357 260Q371 259 372 242Q374 260 388 260Q374 262 372 278Q370 261 357 260Z" fill="#204bf5"/>
-          <circle cx="53" cy="236" r="7" fill="white"/>
-          <circle cx="397" cy="167" r="5.5" fill="#ffca19"/>
-          <path d="M43 129 25 120M44 142 19 143M49 155 36 164" stroke="#204bf5" strokeWidth="4.5" strokeLinecap="round"/>
-        </svg>
-        <img className="mascot-wave" src="/images/mascota-taza.webp" width="800" height="800" fetchPriority="low" alt="" />
-        <img className="mascot-gift" src="/images/mascota-pedido.webp" width="800" height="800" fetchPriority="low" alt="" />
-      </div>
-      <div className="studio-art-caption">
-        <div className="studio-art-text" key={visualKey}>
-          <h2>{copy.title}</h2>
-          <p>{copy.subtitle}</p>
-        </div>
-        {!verifying && (actionHref ? (
-          <a className="studio-switch" href={actionHref}>{action}</a>
-        ) : (
-          <button className="studio-switch" disabled={disabled} type="button" onClick={onAction}>{action}</button>
+      <div className="studio-art-backdrop" aria-hidden="true">
+        {(Object.keys(SCENES) as AuthVisualKey[]).map((key) => (
+          <img
+            key={key}
+            src={SCENES[key].src}
+            alt=""
+            width={1200}
+            height={900}
+            decoding="async"
+            fetchPriority="low"
+            className="studio-art-photo"
+            data-active={visualKey === key ? 'true' : 'false'}
+          />
         ))}
+        <div className="studio-art-scrim" />
+      </div>
+
+      <div className="studio-art-top">
+        {showBrandHeader ? (
+          <a href="/" className="studio-art-brand" translate="no">
+            <span className="logo-test studio-art-mark" aria-hidden="true">
+              <EyeTracker
+                size={32}
+                shape="Cube"
+                eyes="Slant"
+                eyeScale={1.55}
+                follow={38}
+                bounce={35}
+                within="body"
+              />
+            </span>
+            <span>{SITE_CONFIG.brandName}</span>
+          </a>
+        ) : (
+          <span className="studio-art-brand" translate="no">
+            {SITE_CONFIG.brandName}
+          </span>
+        )}
+      </div>
+
+      <div className="studio-art-footer">
+        <p className="studio-art-line" key={`${visualKey}-${verifying ? 'v' : 'n'}`}>
+          {caption}
+        </p>
+        <div className="studio-art-accent cmyk-bar" aria-hidden="true" />
+        {!verifying && actionHref && (
+          <a className="studio-switch" href={actionHref}>
+            <ArrowLeft size={15} aria-hidden="true" />
+            <span>Volver al inicio de sesión</span>
+          </a>
+        )}
       </div>
     </aside>
   );

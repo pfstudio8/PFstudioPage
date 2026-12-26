@@ -393,7 +393,7 @@ export default function MyOrdersPageView() {
       variantId: item.varianteCodigo || String(item.varianteId ?? item.varianteLabel),
       nombre: item.productoNombre,
       variantLabel: item.varianteLabel,
-      imagen: resolveItemImage(item) || '/images/hero-showcase.jpg',
+      imagen: resolveItemImage(item) || '/images/product-taza.jpg',
       unitPrice: Number(item.precioUnitario || 0),
       qty: item.cantidad,
     }));
