@@ -12,10 +12,10 @@ const categories = [
 ];
 ---
 
-<section class="bg-white" aria-labelledby="category-title">
+<section class="pf-categories bg-white" aria-labelledby="category-title">
   <div class="max-w-[1280px] mx-auto px-5 sm:px-6 lg:px-8 pt-10 md:pt-14 pb-12 md:pb-16">
     <div class="flex items-center justify-between gap-3 mb-6 md:mb-8">
-      <h2 id="category-title" class="font-bold text-[clamp(1.65rem,3vw,2.6rem)] tracking-[-.035em] leading-[1.1]">
+      <h2 data-pf-reveal id="category-title" class="font-bold text-[clamp(1.65rem,3vw,2.6rem)] tracking-[-.035em] leading-[1.1]">
         Explorá por categoría
       </h2>
       <div class="flex items-center gap-2">
@@ -30,11 +30,11 @@ const categories = [
         </button>
       </div>
     </div>
-    <div id="category-rail" class="no-scrollbar">
+    <div id="category-rail" class="no-scrollbar pf-drag-rail" tabindex="0" role="region" aria-label="Categorías de productos; desplazamiento horizontal">
       {categories.map(({name, code, image, color}) => (
         <a class="category" href={`/catalogo?categoria=${code}`} style={`background-color:${color}`}>
           <img src={`/images/${image}.jpg`} width="1200" height="896" alt="" loading="lazy" decoding="async" />
-          <div class="category-caption flex justify-between items-center px-5 py-3.5 bg-white">
+          <div class="category-caption flex justify-between items-center px-4 py-3.5">
             <h3 class="font-bold text-lg tracking-tight">{name}</h3>
             <ArrowUpRight className="category-arrow shrink-0" size={19} aria-hidden="true" />
           </div>
@@ -117,7 +117,9 @@ const categories = [
 </style>
 
 <script>
+  import { initDragRail, scrollRail } from '@shared/lib/storefrontMotion';
   const rail = document.getElementById('category-rail')!;
+  initDragRail(rail);
   const prev = document.querySelector<HTMLButtonElement>('[data-prev]')!;
   const next = document.querySelector<HTMLButtonElement>('[data-next]')!;
   function updateButtons() {
@@ -125,12 +127,11 @@ const categories = [
     next.disabled = rail.scrollLeft + rail.clientWidth >= rail.scrollWidth - 1;
   }
   function move(direction: number) {
-    const item = rail.children[0].getBoundingClientRect();
-    const step = rail.children[1].getBoundingClientRect().left - item.left;
-    rail.scrollBy({ left: step * direction * Math.round(rail.clientWidth / step) });
+    scrollRail(rail, direction);
   }
   prev.addEventListener('click', () => move(-1));
   next.addEventListener('click', () => move(1));
   rail.addEventListener('scroll', updateButtons, { passive: true });
-  new ResizeObserver(updateButtons).observe(rail);
+  if ('ResizeObserver' in window) new ResizeObserver(updateButtons).observe(rail);
+  updateButtons();
 </script>

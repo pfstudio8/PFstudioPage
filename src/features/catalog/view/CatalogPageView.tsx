@@ -34,7 +34,7 @@ export default function CatalogPageView() {
   return (
     <div className="bg-surface min-h-[75vh]">
       {/* Studio Catalog Header */}
-      <section className="bg-gradient-to-r from-[#eff8ff] to-[#cbe8ff]">
+      <section className="pf-catalog-masthead bg-gradient-to-r from-[#eff8ff] to-[#cbe8ff]">
         <div className="max-w-[1280px] mx-auto px-5 sm:px-6 lg:px-8 py-8 sm:py-11">
           <div className="flex flex-col gap-5">
             {/* Breadcrumb */}
@@ -68,6 +68,7 @@ export default function CatalogPageView() {
             {/* Title + Live Count */}
             <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
               <div className="min-w-0">
+                <p className="pf-section-kicker">Diseñá algo propio</p>
                 <h1 className="font-display text-[clamp(2.15rem,4vw,3.5rem)] leading-[1.06] font-bold tracking-[-0.03em] text-ink text-balance">
                   {headingTitle}
                 </h1>
@@ -230,7 +231,7 @@ export default function CatalogPageView() {
             </div>
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+          <div className="pf-catalog-grid grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
             {cards.map((card) => (
               <ProductCard
                 key={card.product.id}

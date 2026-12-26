@@ -1,4 +1,5 @@
 ---
+import '@shared/styles/storefront.css';
 import { CartDrawerView } from '@features/cart';
 import CategoryShowcase from '@features/catalog/view/CategoryShowcase.astro';
 import { ProductCatalogView } from '@features/catalog';
@@ -16,7 +17,7 @@ import ScrollToTopButton from '@shared/ui/ScrollToTopButton';
 import StudioClosingBanner from '@shared/ui/StudioClosingBanner.astro';
 ---
 
-<Layout>
+<Layout storefront>
   <Header />
 
   <main id="contenido-principal" class="flex-1">

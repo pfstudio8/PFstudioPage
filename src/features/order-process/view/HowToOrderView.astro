@@ -3,13 +3,13 @@ import { ArrowRight } from 'lucide-react';
 import { ACCEPTED_FORMATS, ORDER_STEPS } from '../model/orderProcess.model';
 ---
 
-<section id="pasos" class="bg-surface-lowest border-y border-outline-variant py-16 md:py-24">
+<section id="pasos" class="pf-process bg-surface-lowest border-y border-outline-variant py-16 md:py-24">
   <div class="max-w-[1280px] mx-auto px-5 sm:px-6 lg:px-8">
     <!-- 50/50 Photographic Craft & Process Split -->
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-start">
       <!-- Left Tactile Workshop Proof Column (5 cols) -->
       <div class="lg:col-span-5 flex flex-col gap-5 lg:sticky lg:top-24">
-        <figure class="group overflow-hidden rounded-2xl border border-ink/[0.08] bg-surface shadow-[0_18px_46px_-26px_rgba(14,16,20,0.2)]">
+        <figure data-pf-reveal class="group overflow-hidden rounded-2xl border border-ink/[0.08] bg-surface shadow-[0_18px_46px_-26px_rgba(14,16,20,0.2)]">
           <div class="bg-surface-low overflow-hidden">
             <img
               src="/images/auth-studio.jpg"
@@ -44,7 +44,7 @@ import { ACCEPTED_FORMATS, ORDER_STEPS } from '../model/orderProcess.model';
 
       <!-- Right Editorial Process Column (7 cols) -->
       <div class="lg:col-span-7 flex flex-col gap-8">
-        <div class="flex flex-col gap-3">
+        <div data-pf-reveal class="flex flex-col gap-3">
           <h2 class="font-display text-[clamp(1.85rem,3.4vw,2.6rem)] leading-[1.06] font-bold tracking-[-0.03em] text-ink text-balance">
             Cómo hacer tu pedido
           </h2>
@@ -56,7 +56,7 @@ import { ACCEPTED_FORMATS, ORDER_STEPS } from '../model/orderProcess.model';
         <ol class="border-y border-outline-variant divide-y divide-outline-variant">
           {
             ORDER_STEPS.map((step) => (
-              <li class="py-7 sm:py-8 grid grid-cols-1 sm:grid-cols-[76px_1fr] gap-3 sm:gap-6 items-start">
+              <li data-pf-reveal class="pf-process-step py-7 sm:py-8 grid grid-cols-1 sm:grid-cols-[76px_1fr] gap-3 sm:gap-6 items-start">
                 <div class="flex items-center sm:flex-col sm:items-start gap-3">
                   <span class="font-mono-tech text-3xl font-semibold tracking-[-0.04em] text-primary tabular-nums leading-none">
                     {step.number}

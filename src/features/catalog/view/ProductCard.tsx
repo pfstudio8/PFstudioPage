@@ -1,6 +1,8 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import {
   Check,
+  ChevronLeft,
+  ChevronRight,
   Info,
   RotateCcw,
   ShoppingBag,
@@ -29,7 +31,10 @@ function ProductCard({
   onSelectVariant,
   onAdd,
 }: ProductCardProps) {
-  const mainImage = product.imagenes?.[0] ?? product.imagen;
+  const gallery = product.imagenes?.length ? product.imagenes : [product.imagen];
+  const [photoIndex, setPhotoIndex] = useState(0);
+  const currentPhoto = Math.min(photoIndex, gallery.length - 1);
+  const mainImage = gallery[currentPhoto];
 
   const detailButton = useRef<HTMLButtonElement>(null);
   const backButton = useRef<HTMLButtonElement>(null);
@@ -38,8 +43,14 @@ function ProductCard({
   const imgRef = useRef<HTMLImageElement | null>(null);
 
   function handleAdd() {
-    if (!isJustAdded) flyToCart(imgRef.current);
+    if (isOutOfStock) return;
     onAdd(product);
+    flyToCart(imgRef.current);
+  }
+
+  function changePhoto(direction: number) {
+    setLoaded(false);
+    setPhotoIndex((currentPhoto + direction + gallery.length) % gallery.length);
   }
 
   function toggleFlip() {
@@ -79,7 +90,7 @@ function ProductCard({
   }, [flipped]);
 
   return (
-    <article id={`producto-${product.id}`} className="pf-flip-scene scroll-mt-24 h-full">
+    <article id={`producto-${product.id}`} className="pf-product-card pf-flip-scene scroll-mt-24 h-full">
       <div className="pf-flip-inner h-full" data-flipped={flipped ? 'true' : 'false'}>
         {/* ══ FRONT FACE ══════════════════════════════════════════════════ */}
         <div
@@ -90,15 +101,17 @@ function ProductCard({
           }`}
         >
           {/* Product Image (click photo or Detalle to inspect spec sheet) */}
-          <div className="relative w-full aspect-[4/3] bg-surface-low overflow-hidden select-none">
+          <div className="pf-product-media relative w-full aspect-[4/3] bg-surface-low overflow-hidden select-none">
             <button
               type="button"
               tabIndex={flipped ? -1 : 0}
               onClick={toggleFlip}
+              data-pf-drag-surface
               aria-label={`Ver detalle de ${product.nombre}`}
               className="block w-full h-full cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
             >
               <img
+                key={mainImage}
                 ref={(el) => {
                   imgRef.current = el;
                   // Cached images may finish before hydration attaches onLoad.
@@ -109,7 +122,7 @@ function ProductCard({
                 src={mainImage}
                 width={1200}
                 height={896}
-                alt={product.alt}
+                alt={currentPhoto === 0 ? product.alt : `${product.nombre} · imagen ${currentPhoto + 1}`}
                 loading="lazy"
                 decoding="async"
                 draggable={false}
@@ -142,6 +155,14 @@ function ProductCard({
             )}
             </div>
 
+            {gallery.length > 1 && (
+              <div className="pf-product-gallery" role="group" aria-label="Fotos del producto">
+                <button type="button" tabIndex={flipped ? -1 : 0} onClick={() => changePhoto(-1)} aria-label="Foto anterior"><ChevronLeft size={16} aria-hidden="true" /></button>
+                <span aria-live="polite">{currentPhoto + 1} / {gallery.length}</span>
+                <button type="button" tabIndex={flipped ? -1 : 0} onClick={() => changePhoto(1)} aria-label="Foto siguiente"><ChevronRight size={16} aria-hidden="true" /></button>
+              </div>
+            )}
+
             {/* Explicit Flip Trigger Pill */}
             <button
               type="button"
@@ -157,10 +178,10 @@ function ProductCard({
           </div>
 
           {/* Front Card Body */}
-          <div className="p-5 flex flex-col gap-3.5 flex-1">
+          <div className="pf-product-info p-5 flex flex-col gap-3.5 flex-1">
             {/* Product Title & Spec (what it is comes first) */}
             <div className="min-w-0 flex flex-col gap-0.5">
-              <h3 className="font-display text-[20px] font-bold tracking-[-0.02em] text-ink leading-snug text-balance [@media(hover:hover)_and_(pointer:fine)]:group-hover:text-primary transition-colors">
+              <h3 className="pf-product-title font-display text-[20px] font-bold tracking-[-0.02em] text-ink leading-snug text-balance [@media(hover:hover)_and_(pointer:fine)]:group-hover:text-primary transition-colors">
                 {product.nombre}
               </h3>
               <p className="text-[14px] font-medium text-ink-muted">
@@ -271,7 +292,7 @@ function ProductCard({
             </div>
 
             {/* Centered Pill Add-to-Cart Button */}
-            <div className="mt-auto pt-1.5">
+            <div className="pf-product-cta mt-auto pt-1.5">
               <button
                 type="button"
                 disabled={isOutOfStock}

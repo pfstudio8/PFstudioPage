@@ -7,9 +7,10 @@ import { ConfirmDialogView, NotificationCenterView } from '@shared/ui/notificati
 interface Props {
   title?: string;
   description?: string;
+  storefront?: boolean;
 }
 
-const { title = SITE_CONFIG.title, description = SITE_CONFIG.description } = Astro.props;
+const { title = SITE_CONFIG.title, description = SITE_CONFIG.description, storefront = false } = Astro.props;
 ---
 
 <!doctype html>
@@ -36,7 +37,7 @@ const { title = SITE_CONFIG.title, description = SITE_CONFIG.description } = Ast
 
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   </head>
-  <body class="bg-surface text-ink antialiased min-h-screen flex flex-col selection:bg-primary-container selection:text-on-primary-container">
+  <body class:list={["bg-surface text-ink antialiased min-h-screen flex flex-col selection:bg-primary-container selection:text-on-primary-container", { "pf-storefront": storefront }]}>
     <slot />
     <AuthLoaderView client:load />
     <NotificationCenterView client:only="react" />
