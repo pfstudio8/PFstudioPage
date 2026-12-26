@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ArrowLeft,
-  ArrowUpRight,
+  ArrowRight,
   Check,
   CheckCircle2,
   Circle,
@@ -104,7 +104,7 @@ function Submit({ pending, label, busy }: { pending: boolean; label: string; bus
           <span>{busy}</span>
         </>
       ) : (
-        <><span>{label}</span><ArrowUpRight size={19} aria-hidden="true" /></>
+        <><span>{label}</span><ArrowRight size={17} aria-hidden="true" /></>
       )}
     </button>
   );
@@ -113,7 +113,7 @@ function Submit({ pending, label, busy }: { pending: boolean; label: string; bus
 function Login({ ctrl }: { ctrl: Controller }) {
   return (
     <>
-      <Heading title="Volvé a tu estudio.">
+      <Heading title="¡Qué bueno verte!">
         Ingresá para ver tus pedidos y muestras digitales.
       </Heading>
       <form onSubmit={ctrl.handleLoginSubmit} noValidate>
@@ -179,7 +179,7 @@ function Register({ ctrl }: { ctrl: Controller }) {
 
   return (
     <>
-      <Heading title="Tu próxima idea empieza acá.">
+      <Heading title="Creá tu cuenta">
         Registrate gratis para seguir tus pedidos y guardar diseños.
       </Heading>
       <form onSubmit={ctrl.handleRegisterSubmit} noValidate>
@@ -453,23 +453,8 @@ export default function AuthSlideView() {
 
   return (
     <div className="min-h-screen studio-access" data-register={register} data-animated={animated}>
-      {/* Left Inset Editorial Studio Photograph */}
-      <div className="access-stage">
-        <div className="access-stage-frame">
-          <div className="access-print-edition" aria-hidden="true"><span>PF / ESTUDIO</span><span>{register ? "02" : "01"} — FORMOSA, AR</span></div>
-          <div className="access-print-cross" aria-hidden="true">+</div>
-          <AuthVisualPanel
-            visualKey={ctrl.isRecoveryOpen ? 'recovery' : ctrl.mode}
-            verifying={verifying}
-            showBrandHeader
-          />
-        </div>
-      </div>
-
-      {/* Right Pure Minimalist Form Workspace */}
+      <div className="access-card">
       <div className="access-workspace">
-        <div className="access-top-hairline cmyk-bar" aria-hidden="true" />
-
         <header className="access-bar">
           <a href="/" className="access-brand" translate="no">
             <span className="logo-test" aria-hidden="true">
@@ -494,7 +479,6 @@ export default function AuthSlideView() {
 
         <main ref={workspaceRef} id="contenido-principal" className="access-main">
           <div className="access-sheet">
-            <div className="access-index" aria-hidden="true"><span className="access-index-dot" /> <span>PFSTUDIO / {verifying ? "VERIFICACIÓN" : ctrl.isRecoveryOpen ? "RECUPERACIÓN" : register ? "NUEVA CUENTA" : "TU CUENTA"}</span><span>{register ? "02" : "01"}</span></div>
             {!special && (
               <div
                 className="access-toggle"
@@ -558,6 +542,35 @@ export default function AuthSlideView() {
             Contactanos
           </a>
         </footer>
+      </div>
+
+      <div className="access-stage">
+        <div
+          className="access-stage-frame"
+          onPointerMove={(event) => {
+            if (event.pointerType !== 'mouse' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+            const frame = event.currentTarget;
+            const bounds = frame.getBoundingClientRect();
+            if (!bounds.width || !bounds.height) return;
+            const x = Math.max(-1, Math.min(1, (event.clientX - bounds.left) / bounds.width * 2 - 1));
+            const y = Math.max(-1, Math.min(1, (event.clientY - bounds.top) / bounds.height * 2 - 1));
+            frame.style.setProperty('--parallax-x', `${x * -12}px`);
+            frame.style.setProperty('--parallax-y', `${y * -9}px`);
+          }}
+          onPointerLeave={(event) => {
+            event.currentTarget.style.removeProperty('--parallax-x');
+            event.currentTarget.style.removeProperty('--parallax-y');
+          }}
+        >
+          <AuthVisualPanel
+            visualKey={ctrl.isRecoveryOpen ? 'recovery' : ctrl.mode}
+            verifying={verifying}
+            compactAccess
+            disabled={ctrl.submitting}
+            onAction={!special ? () => switchTo(register ? 'login' : 'register') : undefined}
+          />
+        </div>
+      </div>
       </div>
     </div>
   );

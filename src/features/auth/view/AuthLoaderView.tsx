@@ -1,18 +1,9 @@
-import { useEffect } from 'react';
+import { useEffect, type CSSProperties } from 'react';
 import { useAuthSession } from '../controller/auth.controller';
 import { getAuthLoaderCopy } from '../model/auth.model';
 import './AuthLoaderView.css';
 
-const BRAND_LETTERS = [
-  { char: 'P', isMonogram: true },
-  { char: 'F', isMonogram: true },
-  { char: 'S', isMonogram: false },
-  { char: 'T', isMonogram: false },
-  { char: 'U', isMonogram: false },
-  { char: 'D', isMonogram: false },
-  { char: 'I', isMonogram: false },
-  { char: 'O', isMonogram: false },
-] as const;
+const BRAND_LETTERS = 'PFSTUDIO'.split('');
 
 export default function AuthLoaderView() {
   const { transition } = useAuthSession();
@@ -41,31 +32,36 @@ export default function AuthLoaderView() {
       aria-live="polite"
       aria-label={`${copy.eyebrow}, PFSTUDIO`}
       data-loader-mode={transition.kind}
-      className={`pf-print-loader fixed inset-0 z-[100] ${transition.exiting ? 'opacity-0 pointer-events-none' : 'opacity-100 animate-pf-loader-in'}`}
+      className={`pf-orbit-loader fixed inset-0 z-[100] ${transition.exiting ? 'opacity-0 pointer-events-none' : 'opacity-100 pf-orbit-enter'}`}
     >
-      <div className="pf-print-grid" aria-hidden="true" />
-      <div className="pf-print-top" aria-hidden="true">
-        <span>PF / STUDIO</span><span>{isLogout ? '02 / OUT' : '01 / IN'}</span>
-      </div>
-      <div className="pf-print-center">
-        <div className="pf-print-status"><span aria-hidden="true" />{copy.eyebrow}</div>
-        <div className="pf-print-word" translate="no" aria-label="PFSTUDIO">
-          {BRAND_LETTERS.map((item, idx) => (
-            <span key={item.char} data-pf-letter={item.char} aria-hidden="true" className="pf-print-mask">
-              <span style={{ animationDelay: `${60 + (isLogout ? BRAND_LETTERS.length - 1 - idx : idx) * 52}ms` }}
-                className={isLogout ? 'pf-letter-release' : 'pf-letter-imprint'}>{item.char}</span>
-            </span>
-          ))}
+      <div className="pf-orbit-content">
+        <div className="pf-orbit-emblem" aria-hidden="true" translate="no">
+          <div className="pf-orbit-track" />
+          <div className={`pf-orbit-ring ${isLogout ? 'pf-orbit-reverse' : 'pf-orbit-forward'}`}>
+            {BRAND_LETTERS.map((letter, index) => (
+              <span
+                key={letter}
+                data-pf-letter={letter}
+                className="pf-orbit-slot"
+                style={{
+                  '--angle': `${index * 45}deg`,
+                  '--letter-delay': `${(isLogout ? 7 - index : index) * 36}ms`,
+                } as CSSProperties}
+              >
+                <span className="pf-orbit-letter">{letter}</span>
+              </span>
+            ))}
+          </div>
+          <div className="pf-orbit-core">
+            <svg width="60" height="60" viewBox="0 0 64 64" fill="none">
+              <rect x="9" y="9" width="46" height="46" rx="12" transform="rotate(-8 32 32)" fill="currentColor" />
+              <rect x="23" y="26" width="5.5" height="12" rx="2.75" fill="white" transform="rotate(-8 25.75 32)" />
+              <rect x="36" y="26" width="5.5" height="12" rx="2.75" fill="white" transform="rotate(-8 38.75 32)" />
+            </svg>
+          </div>
         </div>
-        <div className="pf-print-rail" aria-hidden="true">
-          <span className={isLogout ? 'pf-heat-sweep-out' : 'pf-heat-sweep-in'} />
-        </div>
-        <p className="pf-print-message">{copy.message}</p>
-        <p className="pf-print-detail">{copy.submessage}</p>
-      </div>
-      <div className="pf-print-bottom" aria-hidden="true">
-        <span>FORMOSA / ARGENTINA</span>
-        <span className="pf-print-swatches"><i/><i/><i/><i/></span>
+        <p className="pf-orbit-message">{copy.message}</p>
+        <p className="pf-orbit-status">{copy.eyebrow}<span aria-hidden="true">…</span></p>
       </div>
     </div>
   );

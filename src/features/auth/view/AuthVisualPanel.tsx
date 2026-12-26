@@ -1,7 +1,7 @@
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, ArrowRight } from 'lucide-react';
 import { SITE_CONFIG } from '@shared/config/site';
 import EyeTracker from '@shared/ui/EyeTracker';
-import { type AuthVisualKey } from '../model/auth.model';
+import { AUTH_COPY, type AuthVisualKey } from '../model/auth.model';
 import './AuthVisualPanel.css';
 
 interface AuthVisualPanelProps {
@@ -11,6 +11,7 @@ interface AuthVisualPanelProps {
   disabled?: boolean;
   verifying?: boolean;
   showBrandHeader?: boolean;
+  compactAccess?: boolean;
 }
 
 const SCENES: Record<AuthVisualKey, { src: string; line: string }> = {
@@ -30,6 +31,9 @@ const SCENES: Record<AuthVisualKey, { src: string; line: string }> = {
 
 export default function AuthVisualPanel({
   visualKey,
+  onAction,
+  disabled,
+  compactAccess = false,
   actionHref,
   verifying,
   showBrandHeader = false,
@@ -38,8 +42,10 @@ export default function AuthVisualPanel({
     ? 'Confirmá tu correo para activar tu cuenta.'
     : SCENES[visualKey].line;
 
+  const promo = compactAccess && !verifying && onAction ? AUTH_COPY[visualKey] : null;
+
   return (
-    <aside className="studio-art" data-scene={visualKey}>
+    <aside className="studio-art" data-scene={visualKey} data-compact-access={compactAccess || undefined}>
       <div className="studio-art-backdrop" aria-hidden="true">
         {(Object.keys(SCENES) as AuthVisualKey[]).map((key) => (
           <img
@@ -57,7 +63,7 @@ export default function AuthVisualPanel({
         <div className="studio-art-scrim" />
       </div>
 
-      <div className="studio-art-top">
+      {!compactAccess && <div className="studio-art-top">
         {showBrandHeader ? (
           <a href="/" className="studio-art-brand" translate="no">
             <span className="logo-test studio-art-mark" aria-hidden="true">
@@ -78,13 +84,21 @@ export default function AuthVisualPanel({
             {SITE_CONFIG.brandName}
           </span>
         )}
-      </div>
+      </div>}
 
       <div className="studio-art-footer">
         <p className="studio-art-line" key={`${visualKey}-${verifying ? 'v' : 'n'}`}>
-          {caption}
+          {promo ? promo.title : caption}
         </p>
-        <div className="studio-art-accent cmyk-bar" aria-hidden="true" />
+        {promo && (
+          <>
+            <p className="studio-art-description">{promo.subtitle}</p>
+            <button type="button" className="studio-art-action" onClick={onAction} disabled={disabled}>
+              {promo.switchCta}<ArrowRight size={16} aria-hidden="true" />
+            </button>
+          </>
+        )}
+        {!compactAccess && <div className="studio-art-accent cmyk-bar" aria-hidden="true" />}
         {!verifying && actionHref && (
           <a className="studio-switch" href={actionHref}>
             <ArrowLeft size={15} aria-hidden="true" />
