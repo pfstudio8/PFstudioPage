@@ -5,21 +5,16 @@ import { HERO_PRODUCTS, PRINTS } from '../model/hero.model';
 import './hero.css';
 ---
 
-<section class="studio-hero" aria-labelledby="hero-title">
+<section id="personalizar" class="studio-hero pf-customizer" aria-labelledby="customizer-title">
   <div class="hero-inner">
     <div class="hero-copy">
-      <p class="pf-hero-eyebrow"><span aria-hidden="true"></span> Sublimación personalizada · Hecho a pedido</p>
-      <h1 id="hero-title">
-        <span>Tus ideas.</span><br />
-        <span>Nuestra</span><br />
-        <span>impresión.</span>
-      </h1>
+      <p class="pf-hero-eyebrow"><span aria-hidden="true"></span> Probá el personalizador</p>
+      <h2 id="customizer-title" class="pf-customizer-title">Imaginá tu próxima estampa.</h2>
       <p class="hero-description">
-        Transformamos tu foto, dibujo o logo en una pieza única. Personalizá desde una unidad o por mayor, con muestra digital antes de imprimir.
+        Elegí un diseño, escribí tu nombre y descargá una muestra para compartir con el taller.
       </p>
       <div class="hero-links">
-        <a href="/catalogo" class="shop-link">Ver catálogo <ArrowRight size={20} aria-hidden="true" /></a>
-        <a href="#empresas" class="bulk-link">Cotizar por mayor</a>
+        <a href="/catalogo" class="shop-link">Elegir producto <ArrowRight size={20} aria-hidden="true" /></a>
       </div>
     </div>
     <figure class="hero-art" aria-label="Probá tu diseño en nuestros productos">
@@ -46,7 +41,7 @@ import './hero.css';
               sizes="(max-width: 759px) 100vw, (max-width: 1360px) 51vw, 690px"
               width="1536"
               height="1024"
-              fetchpriority={i === 0 ? 'high' : undefined}
+              loading={i === 0 ? 'lazy' : undefined}
               decoding="async"
               alt={alt}
             />

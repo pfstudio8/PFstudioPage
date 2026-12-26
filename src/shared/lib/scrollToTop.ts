@@ -1,90 +1,62 @@
 let activeCancel: (() => void) | null = null;
 
 function prefersReducedMotion(): boolean {
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
-    return true;
-  }
-  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  return typeof window === 'undefined' || typeof window.matchMedia !== 'function' ||
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
-/**
- * Smooth, interruptible scroll to top with a quintic ease-out deceleration.
- * Respects `prefers-reduced-motion` and cancels immediately on user wheel,
- * touch, pointer, or scroll-key input so it never fights the user.
- */
-export function smoothScrollToTop(): void {
-  if (typeof window === 'undefined') return;
-
-  if (activeCancel) {
-    activeCancel();
-    activeCancel = null;
-  }
-
+/** Interruptible scroll in either direction; never intercepts ordinary scrolling. */
+export function smoothScrollTo(targetY: number): void {
+  if (typeof window === 'undefined' || !Number.isFinite(targetY)) return;
+  activeCancel?.();
   const startY = window.scrollY || document.documentElement.scrollTop || 0;
-  if (startY <= 0) return;
-
+  const maxY = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+  const destination = Math.max(0, Math.min(maxY, targetY));
+  const distance = destination - startY;
+  if (Math.abs(distance) < 1) return;
   if (prefersReducedMotion()) {
-    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+    window.scrollTo({ top: destination, behavior: 'instant' });
     return;
   }
-
-  // Scale duration gently with distance: brisk for short hops, unhurried from footer
-  const durationMs = Math.min(760, Math.max(400, Math.round(320 + startY * 0.22)));
-  const startTime = performance.now();
-  let rafId: number | null = null;
+  const duration = Math.min(820, Math.max(420, 340 + Math.abs(distance) * .18));
+  const started = performance.now();
+  let raf = 0;
   let cancelled = false;
-
+  const preference = window.matchMedia('(prefers-reduced-motion: reduce)');
   const stop = () => {
     if (cancelled) return;
     cancelled = true;
-    if (rafId !== null) {
-      window.cancelAnimationFrame(rafId);
-      rafId = null;
-    }
+    cancelAnimationFrame(raf);
     window.removeEventListener('wheel', stop);
     window.removeEventListener('touchstart', stop);
     window.removeEventListener('pointerdown', stop);
-    window.removeEventListener('keydown', onKeyDown);
-    if (activeCancel === stop) {
-      activeCancel = null;
-    }
+    window.removeEventListener('keydown', onKey);
+    preference.removeEventListener('change', stop);
+    if (activeCancel === stop) activeCancel = null;
   };
-
-  const onKeyDown = (event: KeyboardEvent) => {
-    if (
-      event.key === 'ArrowDown' ||
-      event.key === 'ArrowUp' ||
-      event.key === 'PageDown' ||
-      event.key === 'PageUp' ||
-      event.key === 'Space' ||
-      event.key === ' '
-    ) {
-      stop();
-    }
+  const onKey = (event: KeyboardEvent) => {
+    if (['ArrowDown','ArrowUp','PageDown','PageUp','Home','End',' ','Space'].includes(event.key)) stop();
   };
-
   activeCancel = stop;
-  window.addEventListener('wheel', stop, { passive: true });
-  window.addEventListener('touchstart', stop, { passive: true });
-  window.addEventListener('pointerdown', stop, { passive: true });
-  window.addEventListener('keydown', onKeyDown, { passive: true });
-
-  const step = (now: number) => {
+  window.addEventListener('wheel', stop, { passive:true });
+  window.addEventListener('touchstart', stop, { passive:true });
+  window.addEventListener('pointerdown', stop, { passive:true });
+  window.addEventListener('keydown', onKey);
+  preference.addEventListener('change', stop);
+  function step(now: number) {
     if (cancelled) return;
-    const elapsed = now - startTime;
-    const progress = Math.min(1, elapsed / durationMs);
-    // Quintic ease-out: glides cleanly into the top edge
-    const eased = 1 - Math.pow(1 - progress, 5);
-    const nextY = progress >= 1 ? 0 : Math.round(startY * (1 - eased));
+    const t = Math.min(1, (now - started) / duration);
+    const eased = 1 - Math.pow(1 - t, 4);
+    window.scrollTo({ top: t >= 1 ? destination : Math.round(startY + distance * eased), behavior:'instant' });
+    if (t < 1) raf = requestAnimationFrame(step);
+    else stop();
+  }
+  raf = requestAnimationFrame(step);
+}
 
-    window.scrollTo({ top: nextY, behavior: 'instant' as ScrollBehavior });
+export function smoothScrollToTop(): void { smoothScrollTo(0); }
 
-    if (progress < 1) {
-      rafId = window.requestAnimationFrame(step);
-    } else {
-      stop();
-    }
-  };
-
-  rafId = window.requestAnimationFrame(step);
+export function smoothScrollToElement(element: HTMLElement): void {
+  const margin = Number.parseFloat(getComputedStyle(element).scrollMarginTop) || 0;
+  smoothScrollTo(window.scrollY + element.getBoundingClientRect().top - margin);
 }

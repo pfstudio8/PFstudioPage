@@ -681,6 +681,12 @@ describe('Frontend auth logout transition & PanelShell brand navigation', () => 
       assert.match(htmlAdmin, />Panel</);
       assert.match(htmlAdmin, /href="\/mi-perfil"/);
       assert.match(htmlAdmin, /href="\/mis-pedidos"/);
+      const compactAdmin = renderToStaticMarkup(React.createElement(AuthNavButtonView, { compact: true }));
+      assert.match(compactAdmin, /aria-label="Mi cuenta"/);
+      assert.match(compactAdmin, /href="\/panel"/);
+      assert.match(compactAdmin, /Panel de administración/);
+      assert.doesNotMatch(compactAdmin, />Panel</);
+      assert.match(compactAdmin, /href="\/mis-pedidos"/);
     } finally {
       delete globalThis.__PF_TEST_AUTH_STATE__;
     }

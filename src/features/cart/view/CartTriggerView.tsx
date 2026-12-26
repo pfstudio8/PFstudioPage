@@ -80,7 +80,7 @@ export default function CartTriggerView() {
   }, []);
 
   return (
-    <div className="flex items-center gap-0 sm:gap-2 shrink-0">
+    <div data-cart-controls className="flex items-center gap-0 sm:gap-2 shrink-0">
       <button
         type="button"
         onClick={openCartDrawer}
@@ -104,6 +104,7 @@ export default function CartTriggerView() {
         type="button"
         onClick={() => setMobileMenuOpen((prev) => !prev)}
         ref={menuButton}
+        data-mobile-menu-trigger
         aria-label={mobileMenuOpen ? 'Cerrar menú' : 'Abrir menú'}
         aria-expanded={mobileMenuOpen}
         className="lg:hidden inline-flex items-center justify-center w-10 h-10 shrink-0 rounded-full text-ink hover:bg-surface-low active:scale-[0.96] transition-[border-color,transform] duration-150 ease-[var(--ease-out)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"

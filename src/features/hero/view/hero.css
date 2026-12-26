@@ -13,18 +13,6 @@
 }
 .hero-copy { position: relative; z-index: 1; pointer-events: none; }
 .hero-copy > * { pointer-events: auto; }
-.studio-hero h1 {
-  font-size: clamp(3rem, 6.47vw, 5.57rem);
-  font-weight: 770;
-  letter-spacing: -.03em;
-  word-spacing: .025em;
-  line-height: 1;
-  color: var(--color-primary);
-  white-space: nowrap;
-  margin-left: -.035em;
-}
-.studio-hero h1 span { position: relative; display: inline-block; }
-.studio-hero h1 span:first-child { color: var(--color-ink); }
 .hero-description {
   font-size: clamp(1rem, 1.4vw, 1.24rem);
   line-height: 1.55;
@@ -49,7 +37,6 @@
   transition: background-color 180ms ease, transform 150ms var(--ease-out), box-shadow 180ms ease;
 }
 .shop-link { background: var(--color-primary); color: white; box-shadow: 0 7px 20px -8px #204bf58a; }
-.bulk-link { border: 1.5px solid #546487; }
 .shop-link svg { transition: transform 200ms var(--ease-out); }
 .hero-links a:active { transform: scale(.97); }
 .hero-art { min-width: 0; display: grid; justify-items: center; position: relative; left: 4%; }
@@ -178,7 +165,6 @@
 @media (hover:hover) and (pointer:fine) {
   .shop-link:hover { background: var(--color-primary-hover); box-shadow: 0 9px 21px -7px #204bf580; }
   .shop-link:hover svg { transform: translateX(4px); }
-  .bulk-link:hover { background: white; }
   .print-choices button:hover img { transform: rotate(-12deg) scale(1.14); }
   .print-save:hover { background: var(--color-primary-hover); }
 }
@@ -201,7 +187,7 @@
 @media (max-width: 759px) {
   .hero-inner { display: flex; flex-direction: column; padding: 2.4rem 0 1.65rem; gap: 1.55rem; }
   .hero-copy { text-align: center; padding-inline: .65rem; }
-  .studio-hero h1 { font-size: min(13.6vw, 4.5rem); }
+
   .hero-description { max-width: 24rem; margin: 1.7rem auto 0; padding: 0 .4rem; line-height: 1.42; }
   .hero-links { justify-content: center; margin-top: 1.3rem; }
   .hero-links a { padding-inline: clamp(1rem, 5vw, 1.6rem); }

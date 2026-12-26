@@ -1,6 +1,6 @@
 import { ArrowUpRight, ArrowLeft, ArrowRight } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { initDragRail, scrollRail } from '@shared/lib/storefrontMotion';
+import { initRailKeyboard, scrollRail } from '@shared/lib/storefrontMotion';
 import { useCatalogController } from '../controller/useCatalogController';
 import ProductCard from './ProductCard';
 
@@ -17,7 +17,7 @@ export default function ProductCatalogView() {
   useEffect(() => {
     const el = rail.current;
     if (!el) return;
-    const cleanupDrag = initDragRail(el);
+    const cleanupKeyboard = initRailKeyboard(el);
     const update = () => {
       const start = el.scrollLeft <= 2;
       const end = el.scrollLeft + el.clientWidth >= el.scrollWidth - 2;
@@ -28,7 +28,7 @@ export default function ProductCatalogView() {
     Array.from(el.children).forEach(child => observer?.observe(child));
     el.addEventListener('scroll', update, { passive: true });
     update();
-    return () => { cleanupDrag(); observer?.disconnect(); el.removeEventListener('scroll', update); };
+    return () => { cleanupKeyboard(); observer?.disconnect(); el.removeEventListener('scroll', update); };
   }, [featuredCards.length]);
 
   return (
@@ -60,13 +60,13 @@ export default function ProductCatalogView() {
       </div>
 
       <div className="pf-rail-tools">
-        <span>Deslizá para descubrir más</span>
+        <span>Explorá con las flechas</span>
         <div>
           <button type="button" aria-label="Productos anteriores" aria-controls="featured-rail" disabled={edges.start} onClick={() => rail.current && scrollRail(rail.current, -1)}><ArrowLeft size={20} aria-hidden="true" /></button>
           <button type="button" aria-label="Productos siguientes" aria-controls="featured-rail" disabled={edges.end} onClick={() => rail.current && scrollRail(rail.current, 1)}><ArrowRight size={20} aria-hidden="true" /></button>
         </div>
       </div>
-      <div ref={rail} id="featured-rail" className="pf-featured-rail pf-drag-rail no-scrollbar" tabIndex={0} role="region" aria-label="Productos destacados; desplazamiento horizontal">
+      <div ref={rail} id="featured-rail" className="pf-featured-rail pf-scroll-rail no-scrollbar" tabIndex={0} role="region" aria-label="Productos destacados; desplazamiento horizontal">
         {featuredCards.map((card) => (
           <div className="pf-rail-card" key={card.product.id}>
             <ProductCard

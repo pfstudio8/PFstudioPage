@@ -1,12 +1,14 @@
 import { catalogQueryTerms, indexCatalogFields, matchesIndexedCatalog, normalizeCatalogText } from './catalogSearch';
 import { loadPublicCatalog, type PublicCatalog, type ApiProductPayload } from './publicCatalog';
 
-export function initLiveSearch(dialog: HTMLDialogElement) {
-  const input = dialog.querySelector<HTMLInputElement>('[data-live-query]');
-  const panel = dialog.querySelector<HTMLElement>('[data-live-results]');
-  const status = dialog.querySelector<HTMLElement>('[data-live-status]');
-  const list = dialog.querySelector<HTMLUListElement>('[data-live-list]');
-  const all = dialog.querySelector<HTMLAnchorElement>('[data-live-all]');
+export function initLiveSearch(root: HTMLElement) {
+  const dialog = root instanceof HTMLDialogElement ? root : null;
+  const isOpen = () => dialog ? dialog.open : root.contains(document.activeElement);
+  const input = root.querySelector<HTMLInputElement>('[data-live-query]');
+  const panel = root.querySelector<HTMLElement>('[data-live-results]');
+  const status = root.querySelector<HTMLElement>('[data-live-status]');
+  const list = root.querySelector<HTMLUListElement>('[data-live-list]');
+  const all = root.querySelector<HTMLAnchorElement>('[data-live-all]');
   if (!input || !panel || !status || !list || !all) return;
 
   let indexedCatalog: PublicCatalog | null = null;
@@ -72,13 +74,13 @@ export function initLiveSearch(dialog: HTMLDialogElement) {
   }
 
   async function update(query: string, request: number) {
-    if (!query || request !== sequence || !dialog.open) return;
+    if (!query || request !== sequence || !isOpen()) return;
     try {
       const response = await loadPublicCatalog();
-      if (request !== sequence || !dialog.open) return;
+      if (request !== sequence || !isOpen()) return;
       render(query, response);
     } catch {
-      if (request !== sequence || !dialog.open) return;
+      if (request !== sequence || !isOpen()) return;
       status!.textContent = 'No pudimos consultar el catálogo. Podés intentar la búsqueda completa.';
     }
   }
@@ -95,12 +97,35 @@ export function initLiveSearch(dialog: HTMLDialogElement) {
     timer = setTimeout(() => void update(query, request), 160);
   }
 
-  input.addEventListener('input', schedule);
-  dialog.addEventListener('close', () => {
+  function reset(clearInput = false) {
     ++sequence;
     clearTimeout(timer);
-    input.value = '';
-    list.replaceChildren();
-    panel.hidden = true;
-  });
+    if (clearInput) input!.value = '';
+    list!.replaceChildren();
+    panel!.hidden = true;
+  }
+
+  input.addEventListener('input', schedule);
+  if (dialog) {
+    dialog.addEventListener('close', () => reset(true));
+  } else {
+    input.addEventListener('focus', () => { if (panel.hidden && input.value.trim()) schedule(); });
+    root.addEventListener('focusout', event => {
+      if (!root.contains(event.relatedTarget as Node | null)) reset();
+    });
+    document.addEventListener('pointerdown', event => {
+      if (!root.contains(event.target as Node)) reset();
+    });
+    root.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && !panel.hidden) {
+        event.preventDefault();
+        input.focus();
+        reset();
+      }
+      if (event.key === 'ArrowDown' && event.target === input && !panel.hidden) {
+        const first = list.querySelector<HTMLAnchorElement>('a');
+        if (first) { event.preventDefault(); first.focus(); }
+      }
+    });
+  }
 }

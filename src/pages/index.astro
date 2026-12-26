@@ -6,6 +6,8 @@ import { ProductCatalogView } from '@features/catalog';
 import { FaqAccordionView } from '@features/faq';
 import BenefitsStrip from '@features/hero/view/BenefitsStrip.astro';
 import HeroSection from '@features/hero/view/HeroSection.astro';
+import EditorialHero from '@features/hero/view/EditorialHero.astro';
+import StorefrontIntro from '@shared/ui/StorefrontIntro.astro';
 import HowToOrderView from '@features/order-process/view/HowToOrderView.astro';
 import RealWorkView from '@features/showcase/view/RealWorkView.astro';
 import { WholesaleCalculatorView } from '@features/wholesale';
@@ -18,13 +20,15 @@ import StudioClosingBanner from '@shared/ui/StudioClosingBanner.astro';
 ---
 
 <Layout storefront>
-  <Header />
+  <StorefrontIntro />
+  <Header storefront />
 
   <main id="contenido-principal" class="flex-1">
-    <HeroSection />
+    <EditorialHero />
     <BenefitsStrip />
     <CategoryShowcase />
     <ProductCatalogView client:load />
+    <HeroSection />
     <HowToOrderView />
     <WholesaleCalculatorView client:visible />
     <RealWorkView />

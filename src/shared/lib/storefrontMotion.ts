@@ -1,6 +1,6 @@
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-/** One-card increments, native touch scroll, mouse-only drag with a click threshold. */
+/** One-card increments with native touch and trackpad scrolling. */
 export function scrollRail(rail: HTMLElement, direction: number) {
   const first = rail.children[0];
   const second = rail.children[1];
@@ -9,77 +9,15 @@ export function scrollRail(rail: HTMLElement, direction: number) {
   if (step > 0) rail.scrollBy({ left: step * direction, behavior: reducedMotion() ? 'instant' : 'smooth' });
 }
 
-export function initDragRail(rail: HTMLElement): () => void {
-  let pointer: number | null = null;
-  let startX = 0;
-  let origin = 0;
-  let dragging = false;
-  let suppressUntil = 0;
-  function down(event: PointerEvent) {
-    if (event.pointerType !== 'mouse' || event.button !== 0 || rail.scrollWidth <= rail.clientWidth + 2) return;
-    const target = event.target instanceof Element ? event.target : null;
-    const control = target?.closest('button,input,select,textarea,label');
-    if (control && !control.hasAttribute('data-pf-drag-surface')) return;
-    pointer = event.pointerId;
-    startX = event.clientX;
-    origin = rail.scrollLeft;
-    dragging = false;
-    suppressUntil = 0;
-    window.addEventListener('pointermove', move, { passive: false });
-    window.addEventListener('pointerup', end);
-    window.addEventListener('pointercancel', end);
-  }
-  function move(event: PointerEvent) {
-    if (event.pointerId !== pointer) return;
-    if (!dragging && Math.abs(event.clientX - startX) < 7) return;
-    if (!dragging) {
-      dragging = true;
-      rail.dataset.dragging = 'true';
-      try { rail.setPointerCapture(event.pointerId); } catch { /* window listeners still track */ }
-    }
-    event.preventDefault();
-    rail.scrollLeft = origin - (event.clientX - startX);
-  }
-  function end(event: PointerEvent) {
-    if (event.pointerId !== pointer) return;
-    if (dragging) suppressUntil = performance.now() + 400;
-    pointer = null;
-    dragging = false;
-    delete rail.dataset.dragging;
-    window.removeEventListener('pointermove', move);
-    window.removeEventListener('pointerup', end);
-    window.removeEventListener('pointercancel', end);
-  }
-  function click(event: MouseEvent) {
-    if (event.detail !== 0 && performance.now() < suppressUntil) {
-      event.preventDefault();
-      event.stopPropagation();
-      suppressUntil = 0;
-    }
-  }
-  function preventImageDrag(event: DragEvent) { event.preventDefault(); }
+/** Native horizontal scrolling; no mouse-drag or pointer capture. */
+export function initRailKeyboard(rail: HTMLElement): () => void {
   function key(event: KeyboardEvent) {
     if (event.target !== rail || !['ArrowLeft','ArrowRight'].includes(event.key)) return;
     event.preventDefault();
     scrollRail(rail, event.key === 'ArrowRight' ? 1 : -1);
   }
-  rail.addEventListener('pointerdown', down);
-  // Global pointer listeners are needed only during an actual drag gesture.
-  rail.addEventListener('lostpointercapture', end);
-  rail.addEventListener('click', click, true);
-  rail.addEventListener('dragstart', preventImageDrag);
   rail.addEventListener('keydown', key);
-  return () => {
-    rail.removeEventListener('pointerdown', down);
-    window.removeEventListener('pointermove', move);
-    window.removeEventListener('pointerup', end);
-    window.removeEventListener('pointercancel', end);
-    rail.removeEventListener('lostpointercapture', end);
-    rail.removeEventListener('click', click, true);
-    rail.removeEventListener('dragstart', preventImageDrag);
-    rail.removeEventListener('keydown', key);
-    delete rail.dataset.dragging;
-  };
+  return () => rail.removeEventListener('keydown', key);
 }
 
 /** Progressive enhancement: never hide content if script or observer is unavailable. */
@@ -109,6 +47,29 @@ export function initStorefrontMotion() {
         running.forEach(a => a.cancel());
       }
     });
+  }
+
+  const cover = document.querySelector<HTMLElement>('.pf-editorial-hero');
+  if (cover) {
+    let coverFrame = 0;
+    let coverVisible = true;
+    const updateCover = () => {
+      coverFrame = 0;
+      if (preference.matches) { cover.style.removeProperty('--cover-parallax'); return; }
+      const rect = cover.getBoundingClientRect();
+      const offset = Math.max(0, Math.min(rect.height * .018, -rect.top * .075));
+      cover.style.setProperty('--cover-parallax', offset.toFixed(2) + 'px');
+    };
+    const scheduleCover = () => { if (!coverFrame) coverFrame = requestAnimationFrame(updateCover); };
+    if ('IntersectionObserver' in window) {
+      const observer = new IntersectionObserver(([entry]) => {
+        coverVisible = entry.isIntersecting;
+        if (coverVisible) scheduleCover();
+      });
+      observer.observe(cover);
+    }
+    window.addEventListener('scroll', () => { if (coverVisible && !preference.matches) scheduleCover(); }, { passive:true });
+    preference.addEventListener('change', scheduleCover);
   }
 
   const hero = document.querySelector<HTMLElement>('.studio-hero');

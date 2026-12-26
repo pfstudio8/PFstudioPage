@@ -110,7 +110,6 @@ function ProductCard({
               type="button"
               tabIndex={flipped ? -1 : 0}
               onClick={toggleFlip}
-              data-pf-drag-surface
               aria-label={`Ver detalle de ${product.nombre}`}
               className="block w-full h-full cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
             >

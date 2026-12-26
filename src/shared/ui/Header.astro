@@ -1,20 +1,24 @@
 ---
 import '@shared/styles/liveSearch.css';
+import '@shared/styles/editorialHeader.css';
+import SearchResults from './SearchResults.astro';
 import { AuthNavButtonView } from '@features/auth';
 import { CartTriggerView } from '@features/cart';
 import { SITE_CONFIG } from '@shared/config/site';
 import { Search, X, ArrowRight } from 'lucide-react';
 import EyeTracker from '@shared/ui/EyeTracker';
 
+interface Props { storefront?: boolean }
+const { storefront = false } = Astro.props;
 const currentPath = Astro.url.pathname.replace(/\/+$/, '') || '/';
 
 const NAV_LINKS = [
-  { href: '/', label: 'Inicio', active: currentPath === '/' },
+  ...(!storefront ? [{ href: '/', label: 'Inicio', active: currentPath === '/' }] : []),
   { href: '/catalogo', label: 'Catálogo', active: currentPath === '/catalogo' },
   { href: '/#pasos', label: 'Cómo pedir', active: false },
   { href: '/#empresas', label: 'Mayoristas', active: false },
   { href: '/#trabajos', label: 'Trabajos', active: false },
-  { href: '/#preguntas', label: 'Preguntas', active: false },
+  ...(!storefront ? [{ href: '/#preguntas', label: 'Preguntas', active: false }] : []),
 ];
 ---
 
@@ -27,10 +31,12 @@ const NAV_LINKS = [
 
 <header
   data-site-header
+  data-editorial={storefront ? 'true' : undefined}
+  data-home={currentPath === '/' ? 'true' : undefined}
   class="sticky top-0 z-30 w-full bg-white/95 backdrop-blur-md transition-[box-shadow,background-color] duration-200 ease-[var(--ease-out)] data-[scrolled=true]:bg-surface-lowest/96 data-[scrolled=true]:shadow-[0_10px_30px_-20px_rgba(14,16,20,0.22)] pt-[env(safe-area-inset-top)]"
 >
-  <div class="max-w-[1280px] mx-auto w-full pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] sm:pl-[max(1.5rem,env(safe-area-inset-left))] sm:pr-[max(1.5rem,env(safe-area-inset-right))] lg:pl-[max(2rem,env(safe-area-inset-left))] lg:pr-[max(2rem,env(safe-area-inset-right))] h-16 lg:h-20 flex items-center justify-between lg:grid lg:grid-cols-[auto_1fr_auto] gap-2 lg:gap-6">
-    <div class="lg:justify-self-start flex items-center shrink-0">
+  <div class="pf-header-row max-w-[1280px] mx-auto w-full pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] sm:pl-[max(1.5rem,env(safe-area-inset-left))] sm:pr-[max(1.5rem,env(safe-area-inset-right))] lg:pl-[max(2rem,env(safe-area-inset-left))] lg:pr-[max(2rem,env(safe-area-inset-right))] h-16 lg:h-20 flex items-center justify-between lg:grid lg:grid-cols-[auto_1fr_auto] gap-2 lg:gap-6">
+    <div class="pf-header-brand lg:justify-self-start flex items-center shrink-0">
       <a
         href="/"
         translate="no"
@@ -53,7 +59,7 @@ const NAV_LINKS = [
       </a>
     </div>
 
-    <nav aria-label="Navegación principal" class="hidden lg:flex lg:justify-self-center items-center justify-center gap-6 xl:gap-8">
+    <nav aria-label="Navegación principal" class="pf-header-nav hidden lg:flex lg:justify-self-center items-center justify-center gap-6 xl:gap-8">
       {
         NAV_LINKS.map((link) => (
           <a
@@ -67,19 +73,26 @@ const NAV_LINKS = [
       }
     </nav>
 
-    <div class="lg:justify-self-end flex items-center justify-end gap-0 sm:gap-2 min-w-0">
+    <div class="pf-header-actions lg:justify-self-end flex items-center justify-end gap-0 sm:gap-2 min-w-0">
+      {storefront && <form action="/catalogo" role="search" data-inline-search class="pf-inline-search hidden lg:block">
+        <div class="pf-search-pill">
+          <button type="submit" aria-label="Buscar productos"><Search size={19} strokeWidth={1.8} aria-hidden="true" /></button>
+          <input type="search" name="q" data-live-query autocomplete="off" aria-label="Buscar productos" placeholder="Buscar producto…" maxlength="100" />
+        </div>
+        <SearchResults />
+      </form>}
       <button type="button" data-search-open aria-label="Buscar productos" aria-haspopup="dialog"
-        class="grid place-items-center size-10 rounded-full hover:bg-surface-low hover:text-primary active:scale-95 transition-[background-color,color,transform] duration-150 ease-[var(--ease-out)]">
+        class:list={["grid place-items-center size-10 rounded-full hover:bg-surface-low hover:text-primary active:scale-95", {"lg:hidden": storefront}, "transition-[background-color,color,transform] duration-150 ease-[var(--ease-out)]"]}>
         <Search size={22} strokeWidth={1.9} aria-hidden="true" />
       </button>
-      <AuthNavButtonView client:load />
       <CartTriggerView client:load />
+      <AuthNavButtonView client:load compact={storefront} />
     </div>
   </div>
 
-  <div class="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] overflow-hidden" aria-hidden="true">
+  {!storefront && <div class="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] overflow-hidden" aria-hidden="true">
     <div data-scroll-progress class="pf-scroll-progress h-full w-full bg-primary"></div>
-  </div>
+  </div>}
 </header>
 
 <dialog aria-labelledby="search-title" data-search-dialog
@@ -100,11 +113,7 @@ const NAV_LINKS = [
         <ArrowRight size={21} aria-hidden="true" />
       </button>
     </div>
-    <div class="pf-search-live" data-live-results hidden>
-      <p data-live-status role="status" aria-live="polite"></p>
-      <ul data-live-list aria-label="Resultados de búsqueda"></ul>
-      <a data-live-all href="/catalogo" class="pf-search-all">Ver todos los resultados <ArrowRight size={16} aria-hidden="true" /></a>
-    </div>
+    <SearchResults />
     <div class="mt-4 pt-3.5 border-t border-outline-variant/70 flex flex-wrap items-center gap-2">
       <span class="text-xs font-medium text-ink-muted mr-0.5">Más buscados:</span>
       {['Taza', 'Remera', 'Botella', 'Tote bag', 'Mouse pad'].map((term) => (
@@ -127,6 +136,8 @@ const NAV_LINKS = [
   const search = document.querySelector<HTMLDialogElement>('[data-search-dialog]')!;
   const searchTrigger = document.querySelector<HTMLButtonElement>('[data-search-open]');
   initLiveSearch(search);
+  const inlineSearch = document.querySelector<HTMLElement>('[data-inline-search]');
+  if (inlineSearch) initLiveSearch(inlineSearch);
   if (document.body.classList.contains('pf-storefront')) initStorefrontMotion();
   searchTrigger?.addEventListener('click', () => {
     search.showModal();
@@ -170,9 +181,11 @@ const NAV_LINKS = [
   const headerEl = document.querySelector<HTMLElement>('[data-site-header]');
   const progressEl = document.querySelector<HTMLElement>('[data-scroll-progress]');
   const sections = Array.from(document.querySelectorAll<HTMLAnchorElement>('.pf-nav-link[href*="#"]'))
-    .map((link) => ({ link, section: document.getElementById(link.hash.slice(1)) }));
-  const home = document.querySelector<HTMLAnchorElement>('.pf-nav-link[href="/"][aria-current]');
-  let activeLink = home;
+    .map((link) => ({ link, section: document.getElementById(link.hash.slice(1)) }))
+    .filter(({ section }) => section !== null)
+    .sort((a, b) => a.section && b.section && (a.section.compareDocumentPosition(b.section) & Node.DOCUMENT_POSITION_PRECEDING) ? 1 : -1);
+  const isHome = headerEl?.dataset.home === 'true';
+  let activeLink: HTMLAnchorElement | null = null;
   let rafId = 0;
   let scrollable = 0;
 
@@ -183,14 +196,14 @@ const NAV_LINKS = [
   function syncScrollChrome() {
     rafId = 0;
     const scrollY = window.scrollY;
-    if (home) {
-      let current = home;
+    if (isHome) {
+      let current: HTMLAnchorElement | null = null;
       for (const { link, section } of sections) {
         if (section && section.getBoundingClientRect().top <= 110) current = link;
       }
       if (current !== activeLink) {
         activeLink?.removeAttribute('aria-current');
-        current.setAttribute('aria-current', current === home ? 'page' : 'location');
+        current?.setAttribute('aria-current', 'location');
         activeLink = current;
       }
     }

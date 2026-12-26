@@ -42,8 +42,9 @@ export default function ScrollToTopButton({
       type="button"
       onClick={smoothScrollToTop}
       data-floating-control
-      aria-label="Volver al inicio"
-      title="Volver al inicio"
+      data-scroll-up
+      aria-label="Volver arriba"
+      title="Volver arriba"
       aria-hidden={!visible}
       tabIndex={visible ? 0 : -1}
       className={`group fixed ${positionClass} z-30 inline-flex items-center justify-center w-11 h-11 rounded-full bg-surface-lowest/95 backdrop-blur-md text-ink border border-outline-variant shadow-[0_10px_24px_-10px_rgba(16,25,48,0.22)] hover:border-ink hover:text-primary active:scale-[0.96] cursor-pointer transition-[opacity,transform,border-color,color,background-color] duration-200 ease-[var(--ease-out)] motion-reduce:transition-opacity motion-reduce:duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${

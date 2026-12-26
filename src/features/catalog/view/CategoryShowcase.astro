@@ -30,7 +30,7 @@ const categories = [
         </button>
       </div>
     </div>
-    <div id="category-rail" class="no-scrollbar pf-drag-rail" tabindex="0" role="region" aria-label="Categorías de productos; desplazamiento horizontal">
+    <div id="category-rail" class="no-scrollbar pf-scroll-rail" tabindex="0" role="region" aria-label="Categorías de productos; desplazamiento horizontal">
       {categories.map(({name, code, image, color}) => (
         <a class="category" href={`/catalogo?categoria=${code}`} style={`background-color:${color}`}>
           <img src={`/images/${image}.jpg`} width="1200" height="896" alt="" loading="lazy" decoding="async" />
@@ -117,9 +117,9 @@ const categories = [
 </style>
 
 <script>
-  import { initDragRail, scrollRail } from '@shared/lib/storefrontMotion';
+  import { initRailKeyboard, scrollRail } from '@shared/lib/storefrontMotion';
   const rail = document.getElementById('category-rail')!;
-  initDragRail(rail);
+  initRailKeyboard(rail);
   const prev = document.querySelector<HTMLButtonElement>('[data-prev]')!;
   const next = document.querySelector<HTMLButtonElement>('[data-next]')!;
   function updateButtons() {
