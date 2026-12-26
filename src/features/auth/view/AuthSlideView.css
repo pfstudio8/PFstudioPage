@@ -715,3 +715,123 @@
     transition: none;
   }
 }
+
+
+/* PF / PRINT EDITION — access redesign. The two physical panels trade places. */
+.studio-access {
+  --auth-paper: #f7f5f0;
+  --auth-border: #d3d6dc;
+  --auth-border-hover: #7b879b;
+  --auth-icon: #52617b;
+  --auth-placeholder: #596579;
+  background: var(--auth-paper);
+  overflow-x: clip;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+}
+.studio-access .access-stage {
+  padding: 18px;
+  z-index: 2;
+  transition: transform 620ms cubic-bezier(.65,0,.2,1);
+}
+.studio-access .access-stage-frame {
+  position: relative;
+  isolation: isolate;
+  border-radius: 4px;
+  box-shadow: 0 12px 36px #10193025;
+}
+.studio-access .studio-art {
+  padding: clamp(1.5rem, 3.6vw, 3.8rem);
+  background: #101930;
+}
+.studio-access .studio-art-scrim {
+  background: linear-gradient(155deg,#101930b8 0%,#10193012 43%,#101930c9 100%);
+}
+.studio-access .studio-art-footer { max-width: 35rem; padding-bottom: 3.3rem; }
+.studio-access .studio-art-line {
+  font-size: clamp(2rem, 4.3vw, 4.4rem);
+  line-height: .99;
+  font-weight: 650;
+  letter-spacing: -.055em;
+}
+.studio-access .studio-art-accent { width: 96px; height: 5px; border-radius: 0; }
+.studio-access .studio-art-photo { transform: translateX(8%) scale(1.12); transition: opacity 450ms ease,transform 700ms cubic-bezier(.2,.8,.2,1); }
+.studio-access .studio-art-photo[data-active="true"] { transform: translateX(0) scale(1); }
+.access-print-edition {
+  position: absolute; z-index: 2; pointer-events:none;
+  bottom: 1.6rem; left: clamp(1.5rem,3.6vw,3.8rem); right: clamp(1.5rem,3.6vw,3.8rem);
+  display:flex; justify-content:space-between; gap:1rem;
+  border-top: 1px solid #ffffff75; padding-top: .8rem;
+  font: 600 .65rem/1.4 var(--font-body); color:white; letter-spacing:.12em;
+}
+.access-print-cross { position:absolute; z-index:2; top:2rem; right:2rem; color:white; font: 300 2rem/1 var(--font-body); pointer-events:none; }
+.studio-access .access-workspace {
+  transition: transform 620ms cubic-bezier(.65,0,.2,1);
+  background: var(--auth-paper);
+}
+.studio-access .access-bar { justify-content:space-between; padding: 1.5rem clamp(1.5rem,4vw,4rem) 0; }
+.studio-access .access-brand { display:inline-flex; }
+.studio-access .access-main { padding: 1.8rem clamp(1.5rem,5vw,4.5rem); }
+.studio-access .access-sheet { width:min(100%, 475px); gap:1.4rem; }
+.access-index {
+  display:flex; align-items:center; gap:.55rem; color:#48546b;
+  font-size:.68rem; font-weight:700; letter-spacing:.12em;
+  padding-bottom:.75rem; border-bottom:1px solid #cbd0d9;
+}
+.access-index > span:last-child { margin-left:auto; font-variant-numeric:tabular-nums; }
+.access-index-dot { width:8px; height:8px; background:var(--color-cmyk-magenta); box-shadow: 11px 0 0 var(--color-cmyk-cyan),22px 0 0 var(--color-cmyk-yellow); margin-right:25px; }
+.studio-access[data-register="true"] .access-index-dot { background:var(--color-cmyk-cyan); }
+.studio-access .access-toggle {
+  background:transparent; border:1px solid #cbd0d9; padding:4px; border-radius:4px;
+}
+.studio-access .access-toggle-thumb { top:4px; bottom:4px; left:4px; width:calc(50% - 4px); border-radius:2px; background:#101930; box-shadow:none; transition:transform 380ms var(--ease-drawer); }
+.studio-access .access-toggle button { min-height:40px; border-radius:2px; font-weight:650; }
+.studio-access .access-toggle button[aria-pressed="true"] { color:white; }
+.studio-access .access-heading h1 { font-size:clamp(2.1rem,4vw,3.5rem); line-height: .98; font-weight:700; letter-spacing:-.06em; text-wrap:balance; }
+.studio-access .access-register .access-heading h1 { font-size:clamp(2rem,3.2vw,2.85rem); }
+.studio-access .access-heading p { margin-top:.35rem; font-size:.95rem; max-width:42ch; }
+.studio-access .access-content { gap:1.35rem; }
+.studio-access .access-content form { gap:1rem; }
+.studio-access .access-register form { gap:.8rem; }
+.studio-access .access-field label, .studio-access .password-field label { font-size:.82rem; font-weight:650; }
+.studio-access .access-control, .studio-access .password-control {
+  background:#fff; border-radius:4px; border-color:var(--auth-border);
+  box-shadow:none; height:50px;
+}
+.studio-access .access-register .access-control, .studio-access .access-register .password-control { height:46px; }
+.studio-access .access-control:focus-within, .studio-access .password-control:focus-within { border-color:var(--color-primary); box-shadow:inset 3px 0 var(--color-primary),0 0 0 2px #204bf51a; }
+.studio-access .password-control:has(input[aria-invalid="true"]) { border-color:var(--color-error); }
+.studio-access .access-submit {
+  justify-content:space-between; min-height:54px; border-radius:4px;
+  background:#204bf5; box-shadow:4px 4px 0 #101930; font-size:.95rem;
+  transition:transform 180ms var(--ease-out),box-shadow 180ms var(--ease-out),background-color 180ms ease;
+}
+.studio-access .access-submit:enabled:hover { background:#1637bf; transform:translate(-1px,-1px); box-shadow:6px 6px 0 #101930; }
+.studio-access .access-submit:enabled:active { transform:translate(3px,3px); box-shadow:1px 1px 0 #101930; }
+.studio-access .access-help { border-top:1px solid #d3d6dc; margin:0 clamp(1.5rem,4vw,4rem); padding-inline:0; }
+.studio-access .access-strength-seg { height:5px; border-radius:1px; }
+.studio-access .access-suggest { border-radius:3px; }
+.studio-access .access-pane[inert] { transform:translateX(-44px); }
+.studio-access .access-register[inert] { transform:translateX(44px); }
+.studio-access[data-animated="true"] .access-pane { transition:opacity 240ms ease,transform 440ms var(--ease-drawer); }
+@media (min-width:1024px) {
+  .studio-access[data-register="true"] .access-stage { transform:translateX(100%); }
+  .studio-access[data-register="true"] .access-workspace { transform:translateX(-100%); }
+}
+@media (max-width:1023px) {
+  .studio-access { grid-template-columns:minmax(0,1fr); }
+  .studio-access .access-main { padding:clamp(1.6rem,5vh,3rem) clamp(1.25rem,6vw,4rem); }
+  .studio-access .access-top-hairline { height:5px; }
+  .studio-access .access-workspace { background:radial-gradient(ellipse at 100% 0%,#e5eaff 0%,transparent 42%),var(--auth-paper); }
+  .studio-access .access-heading h1 { font-size:clamp(2.2rem,8vw,3.1rem); }
+}
+@media (max-width:520px) {
+  .studio-access .access-bar { padding:1rem 1.25rem 0; }
+  .studio-access .access-home { font-size:.75rem; }
+  .studio-access .access-brand { font-size:1.15rem; }
+  .studio-access .access-register .access-heading h1 { font-size:2.25rem; }
+  .studio-access .password-control input { font-size:1rem; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .studio-access .access-stage,.studio-access .access-workspace,.studio-access .access-toggle-thumb,.studio-access .access-submit,.studio-access .studio-art-photo,.studio-access[data-animated="true"] .access-pane { transition:none; }
+  .studio-access .access-pane[inert],.studio-access .access-register[inert] { transform:none; }
+}

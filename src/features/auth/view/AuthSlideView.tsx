@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ArrowLeft,
+  ArrowUpRight,
   Check,
   CheckCircle2,
   Circle,
@@ -103,7 +104,7 @@ function Submit({ pending, label, busy }: { pending: boolean; label: string; bus
           <span>{busy}</span>
         </>
       ) : (
-        <span>{label}</span>
+        <><span>{label}</span><ArrowUpRight size={19} aria-hidden="true" /></>
       )}
     </button>
   );
@@ -112,7 +113,7 @@ function Submit({ pending, label, busy }: { pending: boolean; label: string; bus
 function Login({ ctrl }: { ctrl: Controller }) {
   return (
     <>
-      <Heading title="Iniciá sesión">
+      <Heading title="Volvé a tu estudio.">
         Ingresá para ver tus pedidos y muestras digitales.
       </Heading>
       <form onSubmit={ctrl.handleLoginSubmit} noValidate>
@@ -178,7 +179,7 @@ function Register({ ctrl }: { ctrl: Controller }) {
 
   return (
     <>
-      <Heading title="Creá tu cuenta">
+      <Heading title="Tu próxima idea empieza acá.">
         Registrate gratis para seguir tus pedidos y guardar diseños.
       </Heading>
       <form onSubmit={ctrl.handleRegisterSubmit} noValidate>
@@ -455,6 +456,8 @@ export default function AuthSlideView() {
       {/* Left Inset Editorial Studio Photograph */}
       <div className="access-stage">
         <div className="access-stage-frame">
+          <div className="access-print-edition" aria-hidden="true"><span>PF / ESTUDIO</span><span>{register ? "02" : "01"} — FORMOSA, AR</span></div>
+          <div className="access-print-cross" aria-hidden="true">+</div>
           <AuthVisualPanel
             visualKey={ctrl.isRecoveryOpen ? 'recovery' : ctrl.mode}
             verifying={verifying}
@@ -491,6 +494,7 @@ export default function AuthSlideView() {
 
         <main ref={workspaceRef} id="contenido-principal" className="access-main">
           <div className="access-sheet">
+            <div className="access-index" aria-hidden="true"><span className="access-index-dot" /> <span>PFSTUDIO / {verifying ? "VERIFICACIÓN" : ctrl.isRecoveryOpen ? "RECUPERACIÓN" : register ? "NUEVA CUENTA" : "TU CUENTA"}</span><span>{register ? "02" : "01"}</span></div>
             {!special && (
               <div
                 className="access-toggle"

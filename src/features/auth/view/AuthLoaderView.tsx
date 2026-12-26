@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { useAuthSession } from '../controller/auth.controller';
 import { getAuthLoaderCopy } from '../model/auth.model';
+import './AuthLoaderView.css';
 
 const BRAND_LETTERS = [
   { char: 'P', isMonogram: true },
@@ -38,85 +39,33 @@ export default function AuthLoaderView() {
     <div
       role="status"
       aria-live="polite"
-      aria-label={`${copy.eyebrow}, PFstudio`}
+      aria-label={`${copy.eyebrow}, PFSTUDIO`}
       data-loader-mode={transition.kind}
-      className={`fixed inset-0 z-[100] bg-surface/97 backdrop-blur-xl flex flex-col items-center justify-center p-6 sm:p-8 overflow-hidden overscroll-contain transition-opacity duration-300 ease-out ${
-        transition.exiting ? 'opacity-0 pointer-events-none' : 'opacity-100 animate-pf-loader-in'
-      }`}
+      className={`pf-print-loader fixed inset-0 z-[100] ${transition.exiting ? 'opacity-0 pointer-events-none' : 'opacity-100 animate-pf-loader-in'}`}
     >
-      <div className="w-full max-w-md flex flex-col items-center text-center animate-pf-loader-content">
-        {/* Quiet Architectural Status Indicator */}
-        <div className="inline-flex items-center gap-2.5 text-xs font-medium text-ink-muted mb-7">
-          <span
-            className={`w-1.5 h-1.5 rounded-full animate-pf-dot ${
-              isLogout ? 'bg-outline' : 'bg-primary'
-            }`}
-            aria-hidden="true"
-          />
-          <span>{copy.eyebrow}</span>
+      <div className="pf-print-grid" aria-hidden="true" />
+      <div className="pf-print-top" aria-hidden="true">
+        <span>PF / STUDIO</span><span>{isLogout ? '02 / OUT' : '01 / IN'}</span>
+      </div>
+      <div className="pf-print-center">
+        <div className="pf-print-status"><span aria-hidden="true" />{copy.eyebrow}</div>
+        <div className="pf-print-word" translate="no" aria-label="PFSTUDIO">
+          {BRAND_LETTERS.map((item, idx) => (
+            <span key={item.char} data-pf-letter={item.char} aria-hidden="true" className="pf-print-mask">
+              <span style={{ animationDelay: `${60 + (isLogout ? BRAND_LETTERS.length - 1 - idx : idx) * 52}ms` }}
+                className={isLogout ? 'pf-letter-release' : 'pf-letter-imprint'}>{item.char}</span>
+            </span>
+          ))}
         </div>
-
-        {/* Masked Editorial Wordmark — Zero Boxes, Zero Ghosting */}
-        <div
-          translate="no"
-          aria-label="PFSTUDIO"
-          className="inline-flex items-center justify-center select-none"
-        >
-          <span className="inline-flex items-center gap-[2px] mr-3.5" aria-hidden="true">
-            <span className="w-[2.5px] h-7 sm:h-8 bg-cmyk-cyan" />
-            <span className="w-[2.5px] h-7 sm:h-8 bg-cmyk-magenta" />
-            <span className="w-[2.5px] h-7 sm:h-8 bg-cmyk-yellow" />
-          </span>
-
-          <div className="inline-flex items-baseline">
-            {BRAND_LETTERS.map((item, idx) => {
-              const orderIndex = isLogout ? BRAND_LETTERS.length - 1 - idx : idx;
-              const letterDelayMs = 40 + orderIndex * 52;
-              const addGapAfter = idx === 1;
-
-              return (
-                <span
-                  key={item.char}
-                  data-pf-letter={item.char}
-                  className={`inline-block overflow-hidden py-1 ${addGapAfter ? 'mr-2.5 sm:mr-3' : 'mr-[2px] last:mr-0'}`}
-                >
-                  <span
-                    style={{ animationDelay: `${letterDelayMs}ms` }}
-                    className={`inline-block font-display text-[32px] sm:text-[42px] leading-none tracking-[-0.04em] ${
-                      item.isMonogram ? 'font-extrabold text-ink' : 'font-semibold text-ink/85'
-                    } ${isLogout ? 'pf-letter-release' : 'pf-letter-imprint'}`}
-                  >
-                    {item.char}
-                  </span>
-                </span>
-              );
-            })}
-          </div>
+        <div className="pf-print-rail" aria-hidden="true">
+          <span className={isLogout ? 'pf-heat-sweep-out' : 'pf-heat-sweep-in'} />
         </div>
-
-        {/* Single Calibrated Hairline Progress Rail */}
-        <div
-          aria-hidden="true"
-          className="relative mt-7 w-56 sm:w-64 h-[2px] bg-outline-variant/75 overflow-hidden"
-        >
-          <div
-            className={`absolute inset-y-0 left-0 w-1/2 ${
-              isLogout
-                ? 'bg-ink/60 pf-heat-sweep-out'
-                : 'bg-gradient-to-r from-cmyk-cyan via-cmyk-magenta to-ink pf-heat-sweep-in'
-            }`}
-          />
-        </div>
-
-        {/* Clean Editorial Message */}
-        <div className="mt-7 flex flex-col items-center gap-1.5 max-w-sm">
-          <p className="font-display text-xl sm:text-2xl font-bold tracking-[-0.025em] text-ink leading-snug text-balance">
-            {copy.message}
-          </p>
-          <p className="text-[13px] sm:text-sm text-ink-muted leading-relaxed text-pretty">
-            {copy.submessage}
-          </p>
-        </div>
+        <p className="pf-print-message">{copy.message}</p>
+        <p className="pf-print-detail">{copy.submessage}</p>
+      </div>
+      <div className="pf-print-bottom" aria-hidden="true">
+        <span>FORMOSA / ARGENTINA</span>
+        <span className="pf-print-swatches"><i/><i/><i/><i/></span>
       </div>
     </div>
   );
