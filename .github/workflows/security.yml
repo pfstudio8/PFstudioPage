@@ -42,7 +42,13 @@ jobs:
           const counts={};
           for(const file of fs.readdirSync(dir).filter(f=>f.endsWith('.sarif'))) {
             for(const run of JSON.parse(fs.readFileSync(dir+'/'+file,'utf8')).runs || []) {
-              for(const item of run.results || []) counts[item.ruleId]=(counts[item.ruleId]||0)+1;
+              for(const item of run.results || []) {
+                counts[item.ruleId]=(counts[item.ruleId]||0)+1;
+                for(const location of item.locations || []) {
+                  const p=location.physicalLocation;
+                  console.log('CODEQL_LOCATION '+JSON.stringify({rule:item.ruleId,file:p?.artifactLocation?.uri,line:p?.region?.startLine}));
+                }
+              }
             }
           }
           console.log('CODEQL_RULE_COUNTS '+JSON.stringify(counts));
@@ -77,7 +83,7 @@ jobs:
           const path = process.env.RUNNER_TEMP + '/pf-gitleaks.json';
           if (fs.existsSync(path)) {
             for (const finding of JSON.parse(fs.readFileSync(path,'utf8')) || []) {
-              console.log('SECRET_SCAN_METADATA ' + JSON.stringify({rule:finding.RuleID,file:finding.File,commit:finding.Commit,line:finding.StartLine}));
+              console.log('SECRET_SCAN_METADATA ' + JSON.stringify({rule:finding.RuleID,file:finding.File,commit:finding.Commit,line:finding.StartLine,fingerprint:finding.Fingerprint}));
             }
             fs.unlinkSync(path);
           }

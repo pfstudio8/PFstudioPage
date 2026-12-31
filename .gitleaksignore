@@ -1,0 +1,4 @@
+# Two verified synthetic test fixtures in the historical security commit.
+# Exact commit/path/rule/line only; no rule or path-wide exclusions.
+7f6d2cbf90c7d582476c044acf3246efd45d0eb5:tests/ecommerce-system.test.mjs:generic-api-key:934
+7f6d2cbf90c7d582476c044acf3246efd45d0eb5:tests/ecommerce-system.test.mjs:generic-api-key:2151

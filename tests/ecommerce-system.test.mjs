@@ -931,7 +931,7 @@ describe('PFstudio E-commerce — Suite completa de requisitos y casos borde', (
       method: 'POST',
       cookie: isolatedCookie,
       json: {
-        requestKey: '4b9a7150-45d2-4c3a-8992-13ecbb736aff',
+        requestKey: crypto.randomUUID(),
         clienteNombre: 'Cliente Aislado',
         clienteEmail: 'aislado@pfstudio.test',
         metodoPagoId: pays[0].id,
@@ -2148,7 +2148,7 @@ describe('Security hardening regressions', () => {
     assert.throws(() => limiter.consume('a', limit), {status:429});
   });
   it('production rejects insecure deployment settings', () => {
-    const env = {NODE_ENV:'production', APP_URL:'https://pfstudio.ar', SESSION_SECRET:'a_test_secret_with_sufficient_diversity_1234567890', ADMIN_DEFAULT_PASSWORD:'AdminStrongPassword1!'};
+    const env = {NODE_ENV:'production', APP_URL:'https://pfstudio.ar', SESSION_SECRET:crypto.randomBytes(32).toString('hex'), ADMIN_DEFAULT_PASSWORD:'AdminStrongPassword1!'};
     assert.throws(() => getEnvConfig({...env, APP_URL:'http://pfstudio.ar'}), /APP_URL/);
     assert.throws(() => getEnvConfig({...env, SMTP_REQUIRE_TLS:'false'}), /TLS/);
     assert.throws(() => getEnvConfig({...env, DATABASE_SSL_REJECT_UNAUTHORIZED:'false'}), /TLS/);
