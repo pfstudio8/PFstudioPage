@@ -3,7 +3,7 @@ import { getEnvConfig } from './env.mjs';
 
 async function main() {
   const config = getEnvConfig();
-  const target = config.databaseUrl ? 'PostgreSQL (DATABASE_URL)' : `SQLite (${config.databasePath})`;
+  const target = config.databaseUrl ? 'PostgreSQL' : 'SQLite';
   console.log(`Conectando a ${target}...`);
 
   const db = await getSharedDatabase();
@@ -25,7 +25,7 @@ async function main() {
   await db.close();
 }
 
-main().catch((err) => {
-  console.error('Error al conectar con la base de datos:', err instanceof Error ? err.message : err);
+main().catch(() => {
+  console.error('Error al conectar con la base de datos. Revisá la configuración local.');
   process.exit(1);
 });

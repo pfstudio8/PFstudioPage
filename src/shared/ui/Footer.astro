@@ -2,12 +2,15 @@
 import { SITE_CONFIG } from '@shared/config/site';
 import { buildDirectWhatsAppUrl } from '@shared/lib/whatsapp';
 
+interface Props { storefront?: boolean }
+const { storefront = false } = Astro.props;
+
 const directWhatsAppHref = buildDirectWhatsAppUrl(
   `Hola ${SITE_CONFIG.brandName}, quiero consultar por un pedido personalizado.`,
 );
 ---
 
-<footer class="border-t border-outline-variant bg-surface text-ink pb-[env(safe-area-inset-bottom)]">
+<footer class="pf-store-footer border-t border-outline-variant bg-surface text-ink pb-[env(safe-area-inset-bottom)]">
   <div class="max-w-[1280px] mx-auto px-5 sm:px-6 lg:px-8 py-14 md:py-16 grid grid-cols-1 md:grid-cols-12 gap-10 lg:gap-12">
     <!-- Studio Identity -->
     <div class="md:col-span-5 flex flex-col gap-4">
@@ -17,12 +20,8 @@ const directWhatsAppHref = buildDirectWhatsAppUrl(
         data-scroll-top-footer
         class="inline-flex items-center gap-2.5 self-start focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ink"
       >
-        <span class="flex items-center gap-[3px]" aria-hidden="true">
-          <span class="w-[3px] h-4 rounded-full bg-cmyk-cyan"></span>
-          <span class="w-[3px] h-4 rounded-full bg-cmyk-magenta"></span>
-          <span class="w-[3px] h-4 rounded-full bg-cmyk-yellow"></span>
-        </span>
-        <span class="font-display text-lg font-bold tracking-[-0.03em] text-ink">
+        <img src="/favicon.svg" width="32" height="32" alt="" />
+        <span class="font-display text-2xl font-extrabold tracking-[-.045em] text-ink">
           {SITE_CONFIG.brandName}
         </span>
       </a>
@@ -31,40 +30,40 @@ const directWhatsAppHref = buildDirectWhatsAppUrl(
         para empresas con aprobación digital previa.
       </p>
       <p class="text-xs text-ink-muted leading-relaxed">
-        Transferencia bancaria, Mercado Pago y Factura A o B.
+        Transferencia bancaria y Mercado Pago.
       </p>
     </div>
 
     <!-- Index Links -->
-    <nav aria-label="Enlaces del pie de página" class="md:col-span-3 flex flex-col gap-2.5 text-sm">
-      <h2 class="font-display text-sm font-bold text-ink mb-1">Índice</h2>
+    <nav aria-label="Enlaces del pie de página" class="md:col-span-3 flex flex-col gap-1.5 text-sm">
+      <h2 class="font-display text-sm font-bold text-ink mb-1.5">Índice</h2>
       <a
         href="/catalogo"
-        class="self-start text-ink-muted hover:text-ink transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+        class="self-start py-1 text-ink-muted hover:text-primary transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
       >
         Catálogo
       </a>
       <a
         href="/#pasos"
-        class="self-start text-ink-muted hover:text-ink transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+        class="self-start py-1 text-ink-muted hover:text-primary transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
       >
         Proceso de pedido
       </a>
       <a
         href="/#empresas"
-        class="self-start text-ink-muted hover:text-ink transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+        class="self-start py-1 text-ink-muted hover:text-primary transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
       >
         Pedidos mayoristas
       </a>
       <a
         href="/#trabajos"
-        class="self-start text-ink-muted hover:text-ink transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+        class="self-start py-1 text-ink-muted hover:text-primary transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
       >
         Trabajos entregados
       </a>
       <a
         href="/#preguntas"
-        class="self-start text-ink-muted hover:text-ink transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+        class="self-start py-1 text-ink-muted hover:text-primary transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
       >
         Preguntas frecuentes
       </a>
@@ -101,16 +100,17 @@ const directWhatsAppHref = buildDirectWhatsAppUrl(
     </div>
   </div>
 
+  {storefront && <div class="pf-footer-signature" aria-hidden="true"><img src="/favicon.svg" alt="" width="64" height="64" loading="lazy" /><span translate="no">PFSTUDIO</span></div>}
   <div class="border-t border-outline-variant">
     <div class="max-w-[1280px] mx-auto px-5 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-ink-muted">
       <span>
         © {new Date().getFullYear()}{' '}
         <span translate="no">{SITE_CONFIG.brandName}</span>, {SITE_CONFIG.tagline.toLowerCase()}
       </span>
-      <span class="inline-flex items-center gap-2.5">
+      {storefront ? <a class="pf-footer-up" href="#inicio" data-scroll-top-footer>Volver arriba <span aria-hidden="true">↑</span></a> : <span class="inline-flex items-center gap-2.5">
         <span class="w-10 h-[2px] cmyk-bar inline-block" aria-hidden="true"></span>
         <span>Impresión por sublimación CMYK</span>
-      </span>
+      </span>}
     </div>
   </div>
 </footer>

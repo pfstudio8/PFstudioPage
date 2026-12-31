@@ -1,10 +1,13 @@
 ---
+import '@shared/styles/storefront.css';
 import { CartDrawerView } from '@features/cart';
 import CategoryShowcase from '@features/catalog/view/CategoryShowcase.astro';
 import { ProductCatalogView } from '@features/catalog';
 import { FaqAccordionView } from '@features/faq';
 import BenefitsStrip from '@features/hero/view/BenefitsStrip.astro';
 import HeroSection from '@features/hero/view/HeroSection.astro';
+import EditorialHero from '@features/hero/view/EditorialHero.astro';
+import StorefrontIntro from '@shared/ui/StorefrontIntro.astro';
 import HowToOrderView from '@features/order-process/view/HowToOrderView.astro';
 import RealWorkView from '@features/showcase/view/RealWorkView.astro';
 import { WholesaleCalculatorView } from '@features/wholesale';
@@ -16,14 +19,16 @@ import ScrollToTopButton from '@shared/ui/ScrollToTopButton';
 import StudioClosingBanner from '@shared/ui/StudioClosingBanner.astro';
 ---
 
-<Layout>
-  <Header />
+<Layout storefront>
+  <StorefrontIntro />
+  <Header storefront />
 
   <main id="contenido-principal" class="flex-1">
-    <HeroSection />
+    <EditorialHero />
     <BenefitsStrip />
     <CategoryShowcase />
     <ProductCatalogView client:load />
+    <HeroSection />
     <HowToOrderView />
     <WholesaleCalculatorView client:visible />
     <RealWorkView />
@@ -31,9 +36,9 @@ import StudioClosingBanner from '@shared/ui/StudioClosingBanner.astro';
     <StudioClosingBanner />
   </main>
 
-  <Footer />
+  <Footer storefront />
 
   <CartDrawerView client:load />
   <ScrollToTopButton client:idle aboveWhatsApp />
-  <FloatingWhatsApp />
+  <FloatingWhatsApp client:idle />
 </Layout>

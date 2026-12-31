@@ -1,0 +1,874 @@
+/* ============================================================================
+   PFstudio — Minimalist Editorial Access Workspace
+   ============================================================================ */
+
+.studio-access {
+  --auth-paper: #FFFFFF;
+  --auth-border: var(--color-outline-variant, #DBE2EE);
+  --auth-border-hover: #BAC6DB;
+  --auth-icon: #8896AE;
+  --auth-placeholder: #66748E;
+  display: grid;
+  grid-template-columns: minmax(400px, 44%) minmax(0, 1fr);
+  min-height: 100svh;
+  background-color: var(--auth-paper);
+  color: var(--color-ink);
+}
+
+/* ── Left Framed Studio Photograph (sticky, luminous inset) ──────────────── */
+.access-stage {
+  position: sticky;
+  top: 0;
+  height: 100svh;
+  min-height: 600px;
+  padding: 16px 0 16px 16px;
+}
+
+.access-stage-frame {
+  width: 100%;
+  height: 100%;
+  border-radius: 22px;
+  overflow: hidden;
+  box-shadow: 0 1px 2px rgba(16, 25, 48, 0.06);
+}
+
+/* ── Right Pure Paper Form Desk ──────────────────────────────────────────── */
+.access-workspace {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 100svh;
+  background-color: var(--auth-paper);
+}
+
+.access-top-hairline {
+  display: none;
+  height: 2.5px;
+  width: 100%;
+  flex: none;
+}
+
+.access-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 1rem;
+  padding: max(1.35rem, env(safe-area-inset-top)) clamp(1.25rem, 4vw, 2.75rem) 0.5rem;
+}
+
+.access-brand {
+  display: none;
+  align-items: center;
+  gap: 0.45rem;
+  font-family: var(--font-display);
+  font-size: 1.35rem;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  line-height: 1;
+  color: var(--color-ink);
+  border-radius: 8px;
+  padding: 4px 2px;
+}
+
+.access-home {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 36px;
+  padding: 0 0.25rem;
+  border-radius: 8px;
+  font-size: 0.84rem;
+  font-weight: 500;
+  color: var(--color-ink-muted);
+  transition: color 150ms ease;
+}
+
+.access-home svg {
+  transition: transform 180ms var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .access-home:hover {
+    color: var(--color-ink);
+  }
+  .access-home:hover svg {
+    transform: translateX(-2px);
+  }
+}
+
+/* ── Centered Minimalist Form Column ─────────────────────────────────────── */
+.access-main {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(1.25rem, 3vh, 2.25rem) clamp(1.25rem, 5vw, 3rem);
+}
+
+.access-sheet {
+  width: min(100%, 392px);
+  display: flex;
+  flex-direction: column;
+  gap: 1.65rem;
+}
+
+/* ── Slender Segmented Mode Control ──────────────────────────────────────── */
+.access-toggle {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: 3px;
+  border-radius: 12px;
+  background: #F2F5FA;
+}
+
+.access-toggle-thumb {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  width: calc(50% - 3px);
+  border-radius: 9px;
+  background: #FFFFFF;
+  box-shadow: 0 1px 3px rgba(16, 25, 48, 0.08);
+  transform: translateX(0);
+  transition: transform 240ms var(--ease-drawer);
+  pointer-events: none;
+}
+
+.access-toggle[data-active="register"] .access-toggle-thumb {
+  transform: translateX(100%);
+}
+
+.access-toggle button {
+  position: relative;
+  z-index: 1;
+  min-height: 38px;
+  border-radius: 9px;
+  font-size: 0.86rem;
+  font-weight: 500;
+  color: var(--color-ink-muted);
+  cursor: pointer;
+  transition: color 160ms ease, transform 150ms var(--ease-out);
+}
+
+.access-toggle button[aria-pressed="true"] {
+  color: var(--color-ink);
+  font-weight: 600;
+}
+
+.access-toggle button:enabled:active {
+  transform: scale(0.98);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .access-toggle button[aria-pressed="false"]:enabled:hover {
+    color: var(--color-ink);
+  }
+}
+
+/* ── Directional Pane Stack ──────────────────────────────────────────────── */
+.access-slides {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+
+.access-pane {
+  grid-area: 1 / 1;
+  min-width: 0;
+  opacity: 1;
+  transform: translateX(0);
+}
+
+.studio-access[data-animated="true"] .access-pane {
+  transition:
+    opacity 200ms ease,
+    transform 240ms var(--ease-out);
+}
+
+.access-pane[inert] {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  height: 0;
+  overflow: hidden;
+  transform: translateX(-12px);
+}
+
+.access-register[inert] {
+  transform: translateX(12px);
+}
+
+.access-content {
+  display: flex;
+  flex-direction: column;
+  gap: 1.45rem;
+  overflow-wrap: anywhere;
+}
+
+.access-register .access-content {
+  gap: 1.2rem;
+}
+
+/* ── Quiet Editorial Typography ──────────────────────────────────────────── */
+.access-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.access-heading h1 {
+  font-family: var(--font-display);
+  font-size: clamp(1.65rem, 2.2vw, 1.95rem);
+  font-weight: 700;
+  line-height: 1.12;
+  letter-spacing: -0.03em;
+  color: var(--color-ink);
+  text-wrap: balance;
+  outline: none;
+}
+
+.access-heading p,
+.access-note {
+  font-size: 0.9rem;
+  line-height: 1.5;
+  color: var(--color-ink-muted);
+  max-width: 38ch;
+  text-wrap: pretty;
+}
+
+/* ── Crisp Paper Form Fields ─────────────────────────────────────────────── */
+.access-content form {
+  display: flex;
+  flex-direction: column;
+  gap: 1.05rem;
+}
+
+.access-register form {
+  gap: 0.9rem;
+}
+
+.access-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.access-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.38rem;
+}
+
+.access-field label {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--color-ink);
+}
+
+.access-optional {
+  font-weight: 400;
+  color: var(--color-ink-muted);
+  font-size: 0.75rem;
+}
+
+.access-control {
+  display: flex;
+  align-items: center;
+  height: 46px;
+  border-radius: 11px;
+  border: 1px solid var(--auth-border);
+  background: #FFFFFF;
+  box-shadow: 0 1px 2px rgba(16, 25, 48, 0.03);
+  transition:
+    border-color 150ms ease,
+    box-shadow 150ms ease;
+}
+
+.access-register .access-control,
+.access-register .password-control {
+  height: 44px;
+}
+
+.access-control > svg {
+  margin-left: 13px;
+  flex: none;
+  color: var(--auth-icon);
+  transition: color 150ms ease;
+}
+
+.access-control input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0 12px;
+  background: transparent;
+  font-size: 0.91rem;
+  color: var(--color-ink);
+  outline: none;
+}
+
+.access-control input::placeholder {
+  color: var(--auth-placeholder);
+  opacity: 1;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .access-control:hover {
+    border-color: var(--auth-border-hover);
+  }
+}
+
+.access-control:focus-within {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px rgba(32, 75, 245, 0.11);
+}
+
+.access-control:focus-within > svg,
+.access-content .password-control:focus-within > span {
+  color: var(--color-primary);
+}
+
+/* ── Options Row & Links ─────────────────────────────────────────────────── */
+.access-options {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.access-remember {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 30px;
+  font-size: 0.84rem;
+  font-weight: 450;
+  color: var(--color-ink-muted);
+  cursor: pointer;
+}
+
+.access-remember input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--color-primary);
+  cursor: pointer;
+}
+
+.access-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 30px;
+  font-size: 0.84rem;
+  font-weight: 500;
+  color: var(--color-primary);
+  cursor: pointer;
+  border-radius: 6px;
+  transition: color 150ms ease;
+}
+
+.access-link:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .access-link:enabled:hover,
+  a.access-link:hover {
+    color: var(--color-primary-hover);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+
+.access-back-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  align-self: flex-start;
+  min-height: 32px;
+  font-size: 0.84rem;
+  font-weight: 500;
+  color: var(--color-ink-muted);
+  cursor: pointer;
+  border-radius: 6px;
+  transition: color 150ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .access-back-inline:enabled:hover {
+    color: var(--color-ink);
+  }
+}
+
+/* ── Password Strength & Suggest Action ──────────────────────────────────── */
+.access-suggest {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  min-height: 26px;
+  padding: 0 0.55rem;
+  border-radius: 9999px;
+  background: #F2F5FA;
+  color: var(--color-primary);
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color 150ms ease,
+    color 150ms ease,
+    transform 150ms var(--ease-out);
+}
+
+.access-suggest[data-copied="true"] {
+  background: var(--color-success-container);
+  color: var(--color-success);
+}
+
+.access-suggest:active {
+  transform: scale(0.96);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .access-suggest:hover {
+    background: var(--color-primary-container);
+  }
+  .access-suggest[data-copied="true"]:hover {
+    background: var(--color-success-container);
+  }
+}
+
+.access-strength {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  margin-top: 0.5rem;
+}
+
+.access-strength-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.access-strength-bars {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.access-strength-seg {
+  height: 3px;
+  border-radius: 9999px;
+  background: #E9EEF6;
+  transition: background-color 200ms var(--ease-out);
+}
+
+.access-strength[data-tone="weak"] .access-strength-seg[data-filled="true"] {
+  background: #DC2626;
+}
+
+.access-strength[data-tone="medium"] .access-strength-seg[data-filled="true"] {
+  background: #D97706;
+}
+
+.access-strength[data-tone="strong"] .access-strength-seg[data-filled="true"] {
+  background: var(--color-success);
+}
+
+.access-strength-label {
+  font-size: 0.73rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.access-strength[data-tone="weak"] .access-strength-label {
+  color: var(--color-error);
+}
+
+.access-strength[data-tone="medium"] .access-strength-label {
+  color: #B45309;
+}
+
+.access-strength[data-tone="strong"] .access-strength-label {
+  color: var(--color-success);
+}
+
+.access-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 0.8rem;
+  font-size: 0.74rem;
+  color: var(--color-ink-muted);
+}
+
+.access-checks li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  transition: color 160ms ease;
+}
+
+.access-checks li[data-met="true"] {
+  color: var(--color-success);
+  font-weight: 500;
+}
+
+.access-match {
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--color-success);
+}
+
+.access-match[data-error="true"] {
+  color: var(--color-error);
+}
+
+/* ── Error Alert & Understated Primary CTA ───────────────────────────────── */
+.access-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 0.7rem 0.85rem;
+  border-radius: 10px;
+  background: #FFF4F4;
+  border: 1px solid #FECACA;
+  color: #991B1B;
+  font-size: 0.83rem;
+  font-weight: 500;
+  line-height: 1.45;
+}
+
+.access-error svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.access-submit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  width: 100%;
+  min-height: 46px;
+  margin-top: 0.2rem;
+  padding: 0 1.25rem;
+  border-radius: 11px;
+  background: var(--color-primary);
+  color: #FFFFFF;
+  font-size: 0.92rem;
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(16, 25, 48, 0.08);
+  cursor: pointer;
+  transition:
+    background-color 160ms ease,
+    transform 150ms var(--ease-out);
+}
+
+.access-submit:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+.access-submit:enabled:active {
+  transform: scale(0.98);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .access-submit:enabled:hover {
+    background: var(--color-primary-hover);
+  }
+}
+
+/* ── Verification & Recovery States ──────────────────────────────────────── */
+.access-verify,
+.access-sent-box {
+  display: flex;
+  flex-direction: column;
+  gap: 1.15rem;
+}
+
+.access-icon-badge {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 13px;
+  background: #F1F5FF;
+  color: var(--color-primary);
+}
+
+.access-otp-wrap {
+  padding-block: 0.3rem;
+}
+
+/* ── Quiet Borderless Support Footer ─────────────────────────────────────── */
+.access-help {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  padding: 0.75rem clamp(1.25rem, 4vw, 2.75rem) max(1.35rem, env(safe-area-inset-bottom));
+  font-size: 0.81rem;
+  color: var(--color-ink-muted);
+}
+
+.access-help a {
+  font-weight: 500;
+  color: var(--color-ink);
+  text-decoration: underline;
+  text-decoration-color: var(--color-outline-variant);
+  text-underline-offset: 3px;
+  transition: color 150ms ease, text-decoration-color 150ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .access-help a:hover {
+    color: var(--color-primary);
+    text-decoration-color: var(--color-primary);
+  }
+}
+
+/* ── Responsive Breakpoints ──────────────────────────────────────────────── */
+@media (max-width: 1023px) {
+  .studio-access {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .access-stage {
+    display: none;
+  }
+
+  .access-top-hairline {
+    display: block;
+  }
+
+  .access-bar {
+    justify-content: space-between;
+    padding-bottom: 0.75rem;
+  }
+
+  .access-brand {
+    display: inline-flex;
+  }
+
+  .access-main {
+    align-items: flex-start;
+    padding-top: clamp(1.5rem, 6vh, 3rem);
+    padding-bottom: 2rem;
+  }
+}
+
+@media (max-width: 520px) {
+  .access-pair {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.9rem;
+  }
+
+  .access-brand {
+    font-size: 1.25rem;
+  }
+
+  .access-brand .eyt-ball {
+    width: 26px;
+    height: 26px;
+  }
+
+  .access-control input {
+    font-size: 1rem;
+  }
+}
+
+@media (max-width: 360px) {
+  .access-content .otp {
+    transform: scale(0.9);
+    transform-origin: left center;
+  }
+
+  .access-options {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .access-toggle-thumb {
+    transition: none;
+  }
+
+  .access-pane[inert],
+  .access-register[inert] {
+    transform: none;
+  }
+
+  .studio-access[data-animated="true"] .access-pane {
+    transition: opacity 160ms ease;
+  }
+
+  .access-home svg {
+    transition: none;
+  }
+}
+
+
+
+/* Compact access card — shared PFstudio palette, two exchanging panels. */
+.studio-access {
+  --auth-paper: #fff;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  min-height:100svh;
+  padding:clamp(24px,5vh,64px) clamp(20px,5vw,80px);
+  background:radial-gradient(ellipse at 90% 10%,#e6eeff 0,transparent 42%),var(--color-surface);
+}
+.access-card {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  width:min(100%,1120px);
+  min-height:580px;
+  background:var(--auth-paper);
+  border:1px solid var(--color-outline-variant);
+  border-radius:28px;
+  box-shadow:0 20px 70px -36px #10193045;
+  overflow:hidden;
+  isolation:isolate;
+}
+.studio-access .access-workspace {
+  grid-column:1;
+  grid-row:1;
+  min-height:0;
+  padding:0;
+  z-index:1;
+  background:white;
+  transition:transform 620ms cubic-bezier(.65,0,.2,1);
+}
+.studio-access .access-stage {
+  display:block;
+  grid-column:2;
+  grid-row:1;
+  position:relative;
+  top:auto;
+  height:auto;
+  min-height:0;
+  padding:12px;
+  z-index:2;
+  transition:transform 620ms cubic-bezier(.65,0,.2,1);
+}
+.studio-access .access-stage-frame {
+  height:100%;
+  min-height:0;
+  border-radius:20px;
+  box-shadow:none;
+  overflow:hidden;
+  --parallax-x:0px;
+  --parallax-y:0px;
+}
+.studio-access .access-bar {
+  justify-content:space-between;
+  padding:clamp(18px,2.5vw,28px) clamp(24px,3.5vw,42px) 0;
+}
+.studio-access .access-brand { display:inline-flex; font-size:1.25rem; }
+.studio-access .access-main {
+  align-items:center;
+  padding:26px clamp(24px,4vw,52px);
+}
+.studio-access .access-sheet { width:min(100%,390px); gap:1.35rem; }
+.studio-access .access-toggle { border-radius:999px; padding:4px; background:var(--color-surface-low); }
+.studio-access .access-toggle-thumb { top:4px; bottom:4px; left:4px; width:calc(50% - 4px); border-radius:999px; background:white; box-shadow:0 2px 8px #10193010; }
+.studio-access .access-toggle button { min-height:40px; border-radius:999px; font-weight:600; }
+.studio-access .access-toggle button[aria-pressed="true"] { color:var(--color-primary); font-weight:700; }
+.studio-access .access-heading h1 {
+  font-size:clamp(1.85rem,3vw,2.55rem);
+  line-height:1.08;
+  letter-spacing:-.045em;
+  font-weight:700;
+}
+.studio-access .access-heading p { font-size:.9rem; max-width:44ch; }
+.studio-access .access-content { gap:1.2rem; }
+.studio-access .access-content form { gap:1rem; }
+.studio-access .access-register form { gap:.72rem; }
+.studio-access .access-control,.studio-access .password-control { border-radius:12px; height:46px; }
+.studio-access .access-register .access-control,.studio-access .access-register .password-control { height:42px; }
+.studio-access .access-submit {
+  border-radius:999px;
+  min-height:48px;
+  background:var(--color-primary);
+  box-shadow:none;
+  gap:.55rem;
+  font-weight:650;
+}
+.studio-access .access-submit:enabled:hover { background:var(--color-primary-hover); }
+.studio-access .access-submit:enabled:active { transform:scale(.98); }
+.studio-access .access-help { padding:0 24px 22px; }
+.studio-access .access-pane[inert] { transform:translateX(-24px); }
+.studio-access .access-register[inert] { transform:translateX(24px); }
+.studio-access[data-animated="true"] .access-pane { transition:opacity 240ms ease,transform 400ms var(--ease-drawer); }
+.studio-access .studio-art[data-compact-access="true"] {
+  justify-content:flex-end;
+  padding:clamp(24px,3.4vw,42px);
+  min-height:100%;
+}
+.studio-access .studio-art[data-compact-access="true"] .studio-art-photo {
+  transform:translate3d(calc(var(--parallax-x) + 7%),var(--parallax-y),0) scale(1.16);
+  transition:opacity 480ms ease,transform 680ms cubic-bezier(.2,.75,.25,1);
+}
+.studio-access .studio-art[data-compact-access="true"] .studio-art-photo[data-active="true"] {
+  transform:translate3d(var(--parallax-x),var(--parallax-y),0) scale(1.09);
+}
+.studio-access .studio-art[data-compact-access="true"] .studio-art-scrim {
+  background:linear-gradient(180deg,#10193000 18%,#10193038 40%,#101930d9 78%,#101930f0 100%);
+}
+.studio-art[data-compact-access="true"] .studio-art-footer { max-width:32rem; gap:.8rem; }
+.studio-art[data-compact-access="true"] .studio-art-line {
+  font-size:clamp(1.65rem,2.8vw,2.55rem);
+  line-height:1.07;
+  font-weight:650;
+  letter-spacing:-.04em;
+}
+.studio-art-description { font-size:.92rem; line-height:1.55; color:#f0f4ff; max-width:36ch; }
+.studio-art-action {
+  display:inline-flex; align-items:center; gap:.65rem; justify-content:center;
+  min-height:44px; border-radius:999px; padding:0 1.15rem; margin-top:.35rem;
+  background:#fff; color:var(--color-ink); font-size:.88rem; font-weight:700;
+  transition:background-color 160ms ease,transform 160ms var(--ease-out);
+}
+.studio-art-action:enabled:hover { background:var(--color-primary-container); }
+.studio-art-action:enabled:active { transform:scale(.97); }
+.studio-art-action:disabled { opacity:.65; cursor:wait; }
+.studio-art-action:focus-visible { outline:2px solid white; outline-offset:4px; }
+@media (min-width: 901px) {
+  .studio-access[data-register="true"] .access-workspace { transform:translateX(100%); }
+  .studio-access[data-register="true"] .access-stage { transform:translateX(-100%); }
+}
+@media (max-width:900px) {
+  .studio-access { padding:clamp(16px,4vh,40px) 18px; }
+  .access-card { display:block; min-height:0; width:min(100%,520px); border-radius:24px; }
+  .studio-access .access-stage { display:none; }
+  .studio-access .access-workspace { min-height:0; }
+  .studio-access .access-main { padding:30px 28px; }
+  .studio-access .access-bar { padding:22px 28px 0; }
+}
+@media (max-width:520px) {
+  .studio-access { padding:0; background:white; align-items:flex-start; }
+  .access-card { width:100%; border:0; border-radius:0; box-shadow:none; }
+  .studio-access .access-workspace { min-height:100svh; }
+  .studio-access .access-main { align-items:flex-start; padding:32px 22px; }
+  .studio-access .access-bar { padding:max(18px,env(safe-area-inset-top)) 22px 0; }
+  .studio-access .access-home { font-size:.75rem; }
+  .studio-access .access-brand { font-size:1.15rem; }
+  .studio-access .access-pair { gap:.72rem; }
+  .studio-access .password-control input { font-size:1rem; }
+  .studio-access .access-help { padding-bottom:max(22px,env(safe-area-inset-bottom)); }
+}
+@media (prefers-reduced-motion:reduce) {
+  .studio-access .access-stage,.studio-access .access-workspace,.studio-access .access-toggle-thumb,.studio-access .access-submit,.studio-access .studio-art[data-compact-access="true"] .studio-art-photo,.studio-access[data-animated="true"] .access-pane,.studio-art-action { transition:none; }
+  .studio-access .access-pane[inert],.studio-access .access-register[inert] { transform:none; }
+  .studio-access .studio-art[data-compact-access="true"] .studio-art-photo,.studio-access .studio-art[data-compact-access="true"] .studio-art-photo[data-active="true"] { transform:none; }
+}

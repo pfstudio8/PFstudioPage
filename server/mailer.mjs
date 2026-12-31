@@ -58,6 +58,7 @@ function createSmtpReader(socket) {
   const queue = [];
   let waiting = null;
   let overflowErr = null;
+  let queuedBytes = 0;
 
   socket.on('data', (chunk) => {
     buffer += chunk.toString('utf8');
@@ -75,6 +76,12 @@ function createSmtpReader(socket) {
         waiting = null;
         resolve(line);
       } else {
+        queuedBytes += Buffer.byteLength(line, 'utf8') + 2;
+        if (queuedBytes > MAX_SMTP_BUFFER_BYTES || queue.length >= 100) {
+          overflowErr = new Error('Respuesta SMTP excede el tamaño máximo permitido.');
+          socket.destroy();
+          return;
+        }
         queue.push(line);
       }
     }
@@ -82,7 +89,11 @@ function createSmtpReader(socket) {
 
   async function readLine() {
     if (overflowErr) throw overflowErr;
-    if (queue.length > 0) return queue.shift();
+    if (queue.length > 0) {
+      const line = queue.shift();
+      queuedBytes -= Buffer.byteLength(line, 'utf8') + 2;
+      return line;
+    }
     return new Promise((resolve, reject) => {
       const cleanup = () => {
         socket.removeListener('error', onErr);
@@ -314,8 +325,8 @@ export async function dispatchEmail(
       estado = 'enviado_smtp';
     } catch (err) {
       estado = 'error';
-      internalError = err instanceof Error ? err.message : String(err);
-      console.error('[SMTP Error]', internalError);
+      internalError = 'No se pudo completar la entrega SMTP.';
+      console.error('[SMTP Error]', err?.code || err?.name || 'Error');
     }
   } else if (!config?.allowDevEmailPreview) {
     console.warn(

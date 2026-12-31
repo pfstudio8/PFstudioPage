@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import { ApiError, apiFetch } from '@shared/lib/api';
 import { applyDiscount, formatARS } from '@shared/lib/format';
-import { isValidCodeFormat } from '@shared/lib/validation';
+import { isValidCodeFormat, safeImagePreviewUrl } from '@shared/lib/validation';
 import AnimatedNumber from '@shared/ui/AnimatedNumber';
 import { notifyError, notifySuccess, requestConfirm } from '@shared/ui/notifications';
 import PanelShell from './PanelShell';
@@ -498,7 +498,7 @@ export default function ProductsModuleView() {
         <button
           type="button"
           onClick={() => openDiscountsWorkbench()}
-          className="inline-flex items-center justify-center gap-2 h-10 px-4.5 rounded-full bg-primary text-on-primary text-xs sm:text-sm font-semibold shadow-[0_10px_22px_-12px_rgba(200,14,104,0.55)] hover:bg-primary-hover active:scale-[0.97] transition-[background-color,transform] duration-150 ease-[var(--ease-out)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+          className="inline-flex items-center justify-center gap-2 h-10 px-4.5 rounded-full bg-primary text-on-primary text-xs sm:text-sm font-semibold shadow-[0_10px_22px_-12px_rgba(31,76,245,0.55)] hover:bg-primary-hover active:scale-[0.97] transition-[background-color,transform] duration-150 ease-[var(--ease-out)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
         >
           <Percent className="w-4 h-4 shrink-0" aria-hidden="true" />
           <span>Aplicar Descuentos</span>
@@ -1444,7 +1444,8 @@ export default function ProductsModuleView() {
                 </label>
                 <div className="flex items-center gap-2.5">
                   <img
-                    src={imagen.trim() || '/images/product-taza.jpg'}
+                    src={safeImagePreviewUrl(imagen)}
+                    referrerPolicy="no-referrer"
                     alt=""
                     aria-hidden="true"
                     width={40}

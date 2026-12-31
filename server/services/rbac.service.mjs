@@ -2,7 +2,6 @@ import { hashPassword } from '../crypto.mjs';
 import { runInTransaction } from '../db.mjs';
 import { SOLE_ADMIN_EMAIL } from '../env.mjs';
 import {
-  optionalString,
   requireString,
   validateEmailAddress,
   validateNumberRange,
@@ -67,6 +66,35 @@ function assertNotSoleAdmin(userRow, verb = 'modificar') {
       `No se puede ${verb} la cuenta del administrador único (${SOLE_ADMIN_EMAIL}).`,
       409,
     );
+  }
+}
+
+async function getLockedUserRowOrThrow(tx, db, id) {
+  const lockClause = db.engine === 'postgresql' ? ' FOR UPDATE OF u' : '';
+  const existing = await tx.get(
+    `SELECT u.id, u.nombre, u.email, u.whatsapp, u.perfil_id, u.email_verificado,
+            u.activo, u.deleted_at, p.codigo AS perfil_codigo, p.nombre AS perfil_nombre
+     FROM usuarios u
+     INNER JOIN perfiles p ON p.id = u.perfil_id
+     WHERE u.id = ?${lockClause}`,
+    [id],
+  );
+  if (!existing) {
+    throw new ValidationError('Usuario no encontrado.', 404);
+  }
+  return existing;
+}
+
+async function assertAssignableClientProfile(tx, perfilId, errorMessage) {
+  const profile = await tx.get(
+    'SELECT id, codigo, activo, deleted_at FROM perfiles WHERE id = ?',
+    [perfilId],
+  );
+  if (!profile || !profile.activo || profile.deleted_at) {
+    throw new ValidationError('El perfil seleccionado no existe o está inactivo.', 400, 'perfilId');
+  }
+  if (profile.codigo !== 'cliente') {
+    throw new ValidationError(errorMessage, 403, 'perfilId');
   }
 }
 
@@ -152,20 +180,11 @@ export async function createUser(db, payload, actorUser) {
       throw new ValidationError('Ya existe un usuario registrado con ese email.', 409, 'email');
     }
 
-    const profile = await tx.get(
-      'SELECT id, codigo, activo, deleted_at FROM perfiles WHERE id = ?',
-      [perfilId],
+    await assertAssignableClientProfile(
+      tx,
+      perfilId,
+      `Solo existe un administrador único (${SOLE_ADMIN_EMAIL}). Los demás usuarios únicamente pueden crearse con el perfil Cliente.`,
     );
-    if (!profile || !profile.activo || profile.deleted_at) {
-      throw new ValidationError('El perfil seleccionado no existe o está inactivo.', 400, 'perfilId');
-    }
-    if (profile.codigo !== 'cliente') {
-      throw new ValidationError(
-        `Solo existe un administrador único (${SOLE_ADMIN_EMAIL}). Los demás usuarios únicamente pueden crearse con el perfil Cliente.`,
-        403,
-        'perfilId',
-      );
-    }
 
     const info = await tx.run(
       `INSERT INTO usuarios (nombre, email, whatsapp, password_hash, perfil_id, email_verificado, activo)
@@ -199,20 +218,8 @@ export async function updateUser(db, userId, payload, actorUser) {
     newPasswordHash = await hashPassword(pwd);
   }
 
-  const lockClause = db.engine === 'postgresql' ? ' FOR UPDATE OF u' : '';
-
   await runInTransaction(db, async (tx) => {
-    const existing = await tx.get(
-      `SELECT u.id, u.nombre, u.email, u.whatsapp, u.perfil_id, u.email_verificado,
-              u.activo, u.deleted_at, p.codigo AS perfil_codigo, p.nombre AS perfil_nombre
-       FROM usuarios u
-       INNER JOIN perfiles p ON p.id = u.perfil_id
-       WHERE u.id = ?${lockClause}`,
-      [id],
-    );
-    if (!existing) {
-      throw new ValidationError('Usuario no encontrado.', 404);
-    }
+    const existing = await getLockedUserRowOrThrow(tx, db, id);
 
     assertNotSoleAdmin(existing, 'modificar');
 
@@ -237,20 +244,11 @@ export async function updateUser(db, userId, payload, actorUser) {
       throw new ValidationError('Ya existe otro usuario con ese email.', 409, 'email');
     }
 
-    const profile = await tx.get(
-      'SELECT id, codigo, activo, deleted_at FROM perfiles WHERE id = ?',
-      [perfilId],
+    await assertAssignableClientProfile(
+      tx,
+      perfilId,
+      `No se permite asignar el perfil Administrador. Solo existe un administrador único (${SOLE_ADMIN_EMAIL}).`,
     );
-    if (!profile || !profile.activo || profile.deleted_at) {
-      throw new ValidationError('El perfil seleccionado no existe o está inactivo.', 400, 'perfilId');
-    }
-    if (profile.codigo !== 'cliente') {
-      throw new ValidationError(
-        `No se permite asignar el perfil Administrador. Solo existe un administrador único (${SOLE_ADMIN_EMAIL}).`,
-        403,
-        'perfilId',
-      );
-    }
 
     if (newPasswordHash) {
       await tx.run(
@@ -273,6 +271,7 @@ export async function updateUser(db, userId, payload, actorUser) {
     const emailChanged = email !== String(existing.email || '').toLowerCase();
     const profileChanged = perfilId !== Number(existing.perfil_id);
     if (newPasswordHash || !emailVerificado || emailChanged || profileChanged) {
+      await tx.run("UPDATE email_tokens SET used_at = datetime('now') WHERE usuario_id = ? AND used_at IS NULL", [id]);
       await tx.run(
         "UPDATE sesiones SET revoked_at = datetime('now') WHERE usuario_id = ? AND revoked_at IS NULL",
         [id],
@@ -291,37 +290,16 @@ export async function assignProfileToUser(db, userId, perfilIdRaw, actorUser) {
     integer: true,
     field: 'perfilId',
   });
-  const lockClause = db.engine === 'postgresql' ? ' FOR UPDATE OF u' : '';
-
   await runInTransaction(db, async (tx) => {
-    const existing = await tx.get(
-      `SELECT u.id, u.email, u.perfil_id, u.email_verificado, u.activo, u.deleted_at,
-              p.codigo AS perfil_codigo
-       FROM usuarios u
-       INNER JOIN perfiles p ON p.id = u.perfil_id
-       WHERE u.id = ?${lockClause}`,
-      [id],
-    );
-    if (!existing) {
-      throw new ValidationError('Usuario no encontrado.', 404);
-    }
+    const existing = await getLockedUserRowOrThrow(tx, db, id);
 
     assertNotSoleAdmin(existing, 'modificar el perfil de');
 
-    const profile = await tx.get(
-      'SELECT id, codigo, activo, deleted_at FROM perfiles WHERE id = ?',
-      [perfilId],
+    await assertAssignableClientProfile(
+      tx,
+      perfilId,
+      `No se permite asignar el perfil Administrador. Solo existe un administrador único (${SOLE_ADMIN_EMAIL}).`,
     );
-    if (!profile || !profile.activo || profile.deleted_at) {
-      throw new ValidationError('El perfil seleccionado no existe o está inactivo.', 400, 'perfilId');
-    }
-    if (profile.codigo !== 'cliente') {
-      throw new ValidationError(
-        `No se permite asignar el perfil Administrador. Solo existe un administrador único (${SOLE_ADMIN_EMAIL}).`,
-        403,
-        'perfilId',
-      );
-    }
 
     await tx.run("UPDATE usuarios SET perfil_id = ?, updated_at = datetime('now') WHERE id = ?", [
       perfilId,
@@ -339,20 +317,9 @@ export async function assignProfileToUser(db, userId, perfilIdRaw, actorUser) {
 export async function softDeleteUser(db, userId, actorUser) {
   assertSoleAdminActor(actorUser);
   const id = validateNumberRange(userId, 'ID de usuario', { min: 1, integer: true });
-  const lockClause = db.engine === 'postgresql' ? ' FOR UPDATE OF u' : '';
 
   await runInTransaction(db, async (tx) => {
-    const existing = await tx.get(
-      `SELECT u.id, u.email, u.perfil_id, u.email_verificado, u.activo, u.deleted_at,
-              p.codigo AS perfil_codigo
-       FROM usuarios u
-       INNER JOIN perfiles p ON p.id = u.perfil_id
-       WHERE u.id = ?${lockClause}`,
-      [id],
-    );
-    if (!existing) {
-      throw new ValidationError('Usuario no encontrado.', 404);
-    }
+    const existing = await getLockedUserRowOrThrow(tx, db, id);
 
     assertNotSoleAdmin(existing, 'dar de baja');
 
@@ -364,6 +331,7 @@ export async function softDeleteUser(db, userId, actorUser) {
       "UPDATE usuarios SET activo = FALSE, deleted_at = datetime('now'), updated_at = datetime('now') WHERE id = ?",
       [id],
     );
+    await tx.run("UPDATE email_tokens SET used_at = datetime('now') WHERE usuario_id = ? AND used_at IS NULL", [id]);
     await tx.run(
       "UPDATE sesiones SET revoked_at = datetime('now') WHERE usuario_id = ? AND revoked_at IS NULL",
       [id],
@@ -435,22 +403,27 @@ export async function listModules(db) {
   }));
 }
 
-export async function listProfiles(db) {
+export async function listProfiles(db, { id = null } = {}) {
+  const idFilter = id !== null ? ' AND p.id = ?' : '';
+  const params = id !== null ? [id] : [];
   const profiles = await db.all(
     `SELECT p.id, p.codigo, p.nombre, p.descripcion, p.es_sistema, p.activo, p.deleted_at,
             p.created_at, p.updated_at,
             (SELECT COUNT(*) FROM usuarios u WHERE u.perfil_id = p.id AND u.activo = TRUE AND u.deleted_at IS NULL) AS usuarios_activos
      FROM perfiles p
-     WHERE p.codigo IN ('admin', 'cliente')
+     WHERE p.codigo IN ('admin', 'cliente')${idFilter}
      ORDER BY p.es_sistema DESC, p.activo DESC, p.id ASC`,
+    params,
   );
 
+  const modFilter = id !== null ? ' AND pm.perfil_id = ?' : '';
   const modRows = await db.all(
     `SELECT pm.perfil_id, m.id, m.codigo, m.nombre, m.ruta
      FROM perfil_modulos pm
      INNER JOIN modulos m ON m.id = pm.modulo_id
-     WHERE m.activo = TRUE
+     WHERE m.activo = TRUE${modFilter}
      ORDER BY m.orden ASC`,
+    params,
   );
 
   const byProfile = new Map();
@@ -484,44 +457,6 @@ export async function createProfile(_db, _payload, actorUser) {
     `El sistema admite únicamente dos perfiles: Administrador único (${SOLE_ADMIN_EMAIL}) y Cliente.`,
     403,
   );
-}
-
-export async function updateProfile(db, profileId, payload, actorUser) {
-  assertSoleAdminActor(actorUser);
-  const id = validateNumberRange(profileId, 'ID de perfil', { min: 1, integer: true });
-  const existing = await db.get('SELECT * FROM perfiles WHERE id = ?', [id]);
-  if (!existing || !existing.activo || existing.deleted_at) {
-    throw new ValidationError('Perfil no encontrado o inactivo.', 404);
-  }
-  if (existing.codigo !== 'admin' && existing.codigo !== 'cliente') {
-    throw new ValidationError('Solo se permiten los perfiles del sistema Administrador y Cliente.', 403);
-  }
-
-  const nombre = requireString(payload?.nombre, 'Nombre del perfil', {
-    min: 2,
-    max: 120,
-    field: 'nombre',
-  });
-  const descripcion = optionalString(payload?.descripcion, 'Descripción', { max: 300 }) || '';
-
-  const dupName = await db.get('SELECT id FROM perfiles WHERE lower(nombre) = ? AND id != ?', [
-    nombre.toLowerCase(),
-    id,
-  ]);
-  if (dupName) {
-    throw new ValidationError('Ya existe otro perfil con ese nombre.', 409, 'nombre');
-  }
-
-  await db.run(
-    "UPDATE perfiles SET nombre = ?, descripcion = ?, updated_at = datetime('now') WHERE id = ?",
-    [nombre, descripcion, id],
-  );
-
-  if (Array.isArray(payload?.moduloIds)) {
-    await setProfileModules(db, id, payload.moduloIds, actorUser);
-  }
-
-  return (await listProfiles(db)).find((p) => p.id === id);
 }
 
 export async function setProfileModules(db, profileId, moduloIdsRaw, actorUser) {
@@ -596,61 +531,15 @@ export async function setProfileModules(db, profileId, moduloIdsRaw, actorUser) 
     }
   });
 
-  return (await listProfiles(db)).find((p) => p.id === id);
+  return (await listProfiles(db, { id }))[0];
 }
 
 export async function softDeleteProfile(db, profileId, actorUser) {
   assertSoleAdminActor(actorUser);
   const id = validateNumberRange(profileId, 'ID de perfil', { min: 1, integer: true });
-  const lockClause = db.engine === 'postgresql' ? ' FOR UPDATE' : '';
-
-  await runInTransaction(db, async (tx) => {
-    const profile = await tx.get(`SELECT * FROM perfiles WHERE id = ?${lockClause}`, [id]);
-    if (!profile) {
-      throw new ValidationError('Perfil no encontrado.', 404);
-    }
-    if (profile.es_sistema || profile.codigo === 'admin' || profile.codigo === 'cliente') {
-      throw new ValidationError('No se puede dar de baja un perfil del sistema.', 409);
-    }
-
-    const assignedActiveRow = await tx.get(
-      'SELECT COUNT(*) AS c FROM usuarios WHERE perfil_id = ? AND activo = TRUE AND deleted_at IS NULL',
-      [id],
-    );
-    const assignedActive = Number(assignedActiveRow?.c || 0);
-    if (assignedActive > 0) {
-      throw new ValidationError(
-        `No se puede dar de baja este perfil porque tiene ${assignedActive} usuario(s) activo(s) asignado(s). Reasigná esos usuarios primero.`,
-        409,
-      );
-    }
-
-    await tx.run(
-      "UPDATE perfiles SET activo = FALSE, deleted_at = datetime('now'), updated_at = datetime('now') WHERE id = ?",
-      [id],
-    );
-  });
-
-  return (await listProfiles(db)).find((p) => p.id === id);
-}
-
-export async function restoreProfile(db, profileId, actorUser) {
-  assertSoleAdminActor(actorUser);
-  const id = validateNumberRange(profileId, 'ID de perfil', { min: 1, integer: true });
-  const profile = await db.get('SELECT * FROM perfiles WHERE id = ?', [id]);
+  const profile = await db.get('SELECT id FROM perfiles WHERE id = ?', [id]);
   if (!profile) {
     throw new ValidationError('Perfil no encontrado.', 404);
   }
-  if (profile.codigo !== 'admin' && profile.codigo !== 'cliente') {
-    throw new ValidationError(
-      'No se pueden reactivar perfiles personalizados fuera del modelo Administrador y Cliente.',
-      403,
-    );
-  }
-
-  await db.run(
-    "UPDATE perfiles SET activo = TRUE, deleted_at = NULL, updated_at = datetime('now') WHERE id = ?",
-    [id],
-  );
-  return (await listProfiles(db)).find((p) => p.id === id);
+  throw new ValidationError('No se puede dar de baja un perfil del sistema.', 409);
 }

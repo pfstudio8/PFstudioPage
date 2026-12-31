@@ -1,7 +1,9 @@
 import path from 'node:path';
+import { isIP } from 'node:net';
 import { getSharedDatabase } from './db.mjs';
 import { getEnvConfig } from './env.mjs';
-import { createRateLimiter } from './rate-limit.mjs';
+import { createRateLimiter, createPostgresRateLimiter } from './rate-limit.mjs';
+import { hmacSha256 } from './crypto.mjs';
 import {
   checkResetToken,
   getSessionByCookie,
@@ -42,12 +44,10 @@ import {
   listModules,
   listProfiles,
   listUsers,
-  restoreProfile,
   restoreUser,
   setProfileModules,
   softDeleteProfile,
   softDeleteUser,
-  updateProfile,
   updateUser,
 } from './services/rbac.service.mjs';
 import {
@@ -61,9 +61,9 @@ import {
 import { ValidationError } from './validation.mjs';
 
 const BASE_CSP =
-  "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https: data:; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
+  "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' https: data:; connect-src 'self'; object-src 'none'; frame-src 'none'; worker-src 'self'; script-src-attr 'none'; manifest-src 'self'; media-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
 
-export const SECURITY_HEADERS = Object.freeze({
+const SECURITY_HEADERS = Object.freeze({
   'X-Content-Type-Options': 'nosniff',
   'X-Frame-Options': 'DENY',
   'Referrer-Policy': 'no-referrer',
@@ -91,21 +91,19 @@ const PROTECTED_PAGE_ROUTES = [
 
 const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
-function parseCookies(cookieHeader) {
-  const result = Object.create(null);
-  if (!cookieHeader) return result;
+function readSessionCookie(cookieHeader) {
+  if (typeof cookieHeader !== 'string') return null;
+  let token = null;
   for (const part of cookieHeader.split(';')) {
     const idx = part.indexOf('=');
-    if (idx <= 0) continue;
-    const key = part.slice(0, idx).trim();
-    const val = part.slice(idx + 1).trim();
+    if (idx <= 0 || part.slice(0,idx).trim() !== SESSION_COOKIE_NAME) continue;
+    if (token !== null) return null; // reject ambiguous duplicate session cookies
     try {
-      result[key] = decodeURIComponent(val);
-    } catch {
-      result[key] = val;
-    }
+      token = decodeURIComponent(part.slice(idx+1).trim());
+    } catch { return null; }
+    if (!/^[a-f0-9]{64}\.[a-f0-9]{64}$/i.test(token)) return null;
   }
-  return result;
+  return token;
 }
 
 function makeCookieHeader(name, value, maxAgeSeconds, secure = false) {
@@ -131,18 +129,22 @@ function isRequestHttps(req, config) {
 
 export function buildSecurityHeaders(req, config) {
   if (!isRequestHttps(req, config)) {
-    return SECURITY_HEADERS;
+    return config.isProduction ? { ...SECURITY_HEADERS, 'Content-Security-Policy': BASE_CSP.replace("script-src 'self' 'unsafe-inline'", "script-src 'self'") } : SECURITY_HEADERS;
   }
   return {
     ...SECURITY_HEADERS,
     'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
     'Content-Security-Policy': config.isProduction
-      ? `${BASE_CSP}; upgrade-insecure-requests`
+      ? `${BASE_CSP.replace("script-src 'self' 'unsafe-inline'", "script-src 'self'")}; upgrade-insecure-requests`
       : BASE_CSP,
   };
 }
 
 const responseSecHeaders = new WeakMap();
+
+export function getResponseSecurityHeaders(res) {
+  return responseSecHeaders.get(res);
+}
 
 function sendJson(res, status, data, extraHeaders = {}) {
   const baseHeaders = responseSecHeaders.get(res) || SECURITY_HEADERS;
@@ -173,7 +175,7 @@ function parseRequestUrlSafe(req) {
         ? req.headers.host.trim()
         : 'localhost';
     const rawUrl = typeof req.url === 'string' && req.url.length > 0 ? req.url : '/';
-    if (rawUrl.startsWith('//')) {
+    if (!rawUrl.startsWith('/') || rawUrl.startsWith('//') || /[\\\u0000-\u001f\u007f]/.test(rawUrl)) {
       return null;
     }
     return new URL(rawUrl, `http://${host}`);
@@ -246,6 +248,10 @@ function assertSameOriginCsrf(req, config) {
 }
 
 async function readJsonBody(req, { maxBytes = 512 * 1024 } = {}) {
+  const declaredLength = req.headers['content-length'];
+  if (declaredLength !== undefined && Number(declaredLength) > maxBytes) {
+    throw new ValidationError('El cuerpo de la solicitud supera el tamaño máximo permitido.', 413);
+  }
   const chunks = [];
   let totalBytes = 0;
   for await (const chunk of req) {
@@ -271,7 +277,12 @@ async function readJsonBody(req, { maxBytes = 512 * 1024 } = {}) {
   }
 
   try {
-    return JSON.parse(raw);
+    const parsed = JSON.parse(raw, (key, value) => {
+      if (key === '__proto__' || key === 'constructor' || key === 'prototype') throw new Error('Propiedad reservada');
+      return value;
+    });
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('Se requiere un objeto JSON');
+    return parsed;
   } catch {
     throw new ValidationError('El formato JSON enviado no es válido.', 400);
   }
@@ -293,7 +304,7 @@ function requireAuth(session) {
 function requireModule(session, allowedModules) {
   const auth = requireAuth(session);
   const list = Array.isArray(allowedModules) ? allowedModules : [allowedModules];
-  if (!hasAnyModule(auth, list)) {
+  if (auth.user.perfil?.codigo !== 'admin' || !hasAnyModule(auth, list)) {
     throw new ValidationError(
       'Tu perfil no tiene permisos asignados para acceder a este módulo.',
       403,
@@ -330,7 +341,7 @@ function isHtmlPageRequest(pathname) {
   return lower.endsWith('.html') || lower.endsWith('.htm');
 }
 
-function matchProtectedPage(pathname) {
+export function matchProtectedPage(pathname) {
   const cleanLower = stripHtmlSuffix(pathname).toLowerCase();
   for (const rule of PROTECTED_PAGE_ROUTES) {
     if (
@@ -361,8 +372,8 @@ function getClientIp(req, config) {
   if (config.trustProxy) {
     if (config.trustCloudflare) {
       const cfIp = req.headers['cf-connecting-ip'];
-      if (typeof cfIp === 'string' && cfIp.trim()) {
-        return cfIp.trim().slice(0, 64);
+      if (typeof cfIp === 'string' && isIP(cfIp.trim())) {
+        return cfIp.trim();
       }
     }
     const xff = req.headers['x-forwarded-for'];
@@ -375,7 +386,7 @@ function getClientIp(req, config) {
         // Pick rightmost untrusted hop added by our trusted proxy (immune to client-prepended XFF spoofing)
         const hops = Math.max(1, Number(config.trustProxyHops) || 1);
         const idx = Math.max(0, parts.length - hops);
-        return parts[idx].slice(0, 64);
+        if (isIP(parts[idx]) && parts.length >= hops) return parts[idx];
       }
     }
   }
@@ -386,18 +397,25 @@ export function createAppMiddleware({ db: customDb = null, envOverrides = {} } =
   const config = getEnvConfig(envOverrides);
   const getDb = async () => (customDb ? customDb : getSharedDatabase(envOverrides));
   const rateLimiter = createRateLimiter();
+  const sharedRateLimiter = createPostgresRateLimiter();
 
-  function enforceRateLimit(req, bucketName, { max, windowMs }) {
+  async function consumeRate(db, key, limits) {
     if (config.disableRateLimit) return;
-    const ip = getClientIp(req, config);
-    rateLimiter.consume(`${bucketName}:${ip}`, { max, windowMs });
+    rateLimiter.consume(key, limits);
+    if (db?.engine === 'postgresql') {
+      await sharedRateLimiter.consume(db, hmacSha256('rate:' + key, config.sessionSecret), limits);
+    }
   }
 
-  function enforceAccountRateLimit(bucketName, rawEmail, { max, windowMs }) {
-    if (config.disableRateLimit) return;
-    const key = String(rawEmail || '').trim().toLowerCase().slice(0, 160);
-    if (!key) return;
-    rateLimiter.consume(`${bucketName}:acct:${key}`, { max, windowMs });
+  function enforceRateLimit(req, bucketName, limits, db = null) {
+    return consumeRate(db, `${bucketName}:${getClientIp(req, config)}`, limits);
+  }
+
+  function enforceAccountRateLimit(db, bucketName, rawEmail, limits) {
+    if (typeof rawEmail !== 'string' || rawEmail.length > 160) return;
+    const key = rawEmail.trim().toLowerCase();
+    if (!key || !key.includes('@')) return;
+    return consumeRate(db, `${bucketName}:acct:${key}`, limits);
   }
 
   return async function appMiddleware(req, res, next) {
@@ -415,7 +433,7 @@ export function createAppMiddleware({ db: customDb = null, envOverrides = {} } =
 
     const urlObj = parseRequestUrlSafe(req);
     if (!urlObj) {
-      return sendJson(res, 400, { error: 'Solicitud HTTP inválida.' }, {}, secHeaders);
+      return sendJson(res, 400, { error: 'Solicitud HTTP inválida.' });
     }
 
     let decodedPathname;
@@ -457,13 +475,12 @@ export function createAppMiddleware({ db: customDb = null, envOverrides = {} } =
         }
         try {
           const db = await getDb();
-          const cookies = parseCookies(req.headers.cookie);
-          const session = await getSessionByCookie(db, config, cookies[SESSION_COOKIE_NAME]);
+          const session = await getSessionByCookie(db, config, readSessionCookie(req.headers.cookie));
 
           if (!session) {
             const safeNext = stripHtmlSuffix(pathname) + urlObj.search;
             const nextParam = encodeURIComponent(safeNext);
-            return sendRedirect(res, `/acceso?next=${nextParam}&motivo=sesion_requerida`, secHeaders);
+            return sendRedirect(res, `/acceso?next=${nextParam}&motivo=sesion_requerida`);
           }
 
           if (
@@ -477,12 +494,11 @@ export function createAppMiddleware({ db: customDb = null, envOverrides = {} } =
             return sendRedirect(
               res,
               `${fallback}?acceso_denegado=${encodeURIComponent(rule.module)}`,
-              secHeaders,
             );
           }
         } catch (err) {
-          console.error('[Page Guard Error]', err);
-          return sendRedirect(res, '/acceso?motivo=sesion_requerida', secHeaders);
+          console.error('[Page Guard Error]');
+          return sendRedirect(res, '/acceso?motivo=sesion_requerida');
         }
       }
       return next();
@@ -505,7 +521,7 @@ export function createAppMiddleware({ db: customDb = null, envOverrides = {} } =
     // 2. API Routes
     try {
       // General API flood protection BEFORE DB/session lookup
-      enforceRateLimit(req, 'api:global', { max: 120, windowMs: 60 * 1000 });
+      await enforceRateLimit(req, 'api:global', { max: 120, windowMs: 60 * 1000 });
 
       if (MUTATING_METHODS.has(method)) {
         assertSameOriginCsrf(req, config);
@@ -513,15 +529,12 @@ export function createAppMiddleware({ db: customDb = null, envOverrides = {} } =
 
       // Health (lightweight, no DB/session hit needed)
       if (pathname === '/api/health' && method === 'GET') {
-        return sendJson(res, 200, { ok: true }, {}, secHeaders);
+        return sendJson(res, 200, { ok: true });
       }
 
       const db = await getDb();
-      const cookies = parseCookies(req.headers.cookie);
-      const sessionCookie = cookies[SESSION_COOKIE_NAME] || null;
-      const session = await getSessionByCookie(db, config, sessionCookie);
 
-      // Public catalog (live from master tables)
+      // Public catalog (live from master tables — no session lookup needed)
       if (pathname === '/api/catalog' && method === 'GET') {
         const [categories, products, paymentMethods] = await Promise.all([
           listCategories(db, { onlyActive: true }),
@@ -531,19 +544,30 @@ export function createAppMiddleware({ db: customDb = null, envOverrides = {} } =
         return sendJson(res, 200, { categories, products, paymentMethods });
       }
 
+      const sessionCookie = readSessionCookie(req.headers.cookie);
+      let cachedSession;
+      const getSession = async () => {
+        if (cachedSession === undefined) {
+          cachedSession = await getSessionByCookie(db, config, sessionCookie);
+        }
+        return cachedSession;
+      };
+
       // ----------------------------------------------------------------------
       // Auth routes
       // ----------------------------------------------------------------------
       if (pathname === '/api/auth/register' && method === 'POST') {
-        enforceRateLimit(req, 'auth:register', { max: 15, windowMs: 15 * 60 * 1000 });
+        await enforceRateLimit(req, 'auth:register', { max: 15, windowMs: 15 * 60 * 1000 }, db);
         const body = await readJsonBody(req, { maxBytes: 16 * 1024 });
+        await enforceAccountRateLimit(db, 'auth:register', body?.email, { max: 5, windowMs: 15 * 60 * 1000 });
         const result = await registerUser(db, config, body);
         return sendJson(res, 201, result);
       }
 
       if (pathname === '/api/auth/verify-email' && method === 'POST') {
-        enforceRateLimit(req, 'auth:verify', { max: 20, windowMs: 15 * 60 * 1000 });
+        await enforceRateLimit(req, 'auth:verify', { max: 20, windowMs: 15 * 60 * 1000 }, db);
         const body = await readJsonBody(req, { maxBytes: 16 * 1024 });
+        if (body?.code !== undefined && !body?.token) await enforceAccountRateLimit(db, 'auth:verify', body?.email, { max: 10, windowMs: 15 * 60 * 1000 });
         const verifyMeta = {
           ip: getClientIp(req, config),
           userAgent: req.headers['user-agent'] || null,
@@ -578,17 +602,17 @@ export function createAppMiddleware({ db: customDb = null, envOverrides = {} } =
       }
 
       if (pathname === '/api/auth/resend-verification' && method === 'POST') {
-        enforceRateLimit(req, 'auth:resend', { max: 8, windowMs: 15 * 60 * 1000 });
+        await enforceRateLimit(req, 'auth:resend', { max: 8, windowMs: 15 * 60 * 1000 }, db);
         const body = await readJsonBody(req, { maxBytes: 16 * 1024 });
-        enforceAccountRateLimit('auth:resend', body?.email, { max: 5, windowMs: 15 * 60 * 1000 });
+        await enforceAccountRateLimit(db, 'auth:resend', body?.email, { max: 5, windowMs: 15 * 60 * 1000 });
         const result = await resendVerificationEmail(db, config, body?.email);
-        return sendJson(res, 200, result, {}, secHeaders);
+        return sendJson(res, 200, result);
       }
 
       if (pathname === '/api/auth/login' && method === 'POST') {
-        enforceRateLimit(req, 'auth:login', { max: 10, windowMs: 15 * 60 * 1000 });
+        await enforceRateLimit(req, 'auth:login', { max: 10, windowMs: 15 * 60 * 1000 }, db);
         const body = await readJsonBody(req, { maxBytes: 16 * 1024 });
-        enforceAccountRateLimit('auth:login', body?.email, { max: 20, windowMs: 15 * 60 * 1000 });
+        await enforceAccountRateLimit(db, 'auth:login', body?.email, { max: 20, windowMs: 15 * 60 * 1000 });
         const result = await loginUser(db, config, body, {
           ip: getClientIp(req, config),
           userAgent: req.headers['user-agent'] || null,
@@ -607,7 +631,6 @@ export function createAppMiddleware({ db: customDb = null, envOverrides = {} } =
               isHttps,
             ),
           },
-          secHeaders,
         );
       }
 
@@ -617,7 +640,7 @@ export function createAppMiddleware({ db: customDb = null, envOverrides = {} } =
         try {
           await logoutByCookie(db, config, sessionCookie);
         } catch (logoutErr) {
-          console.error('[Logout DB Error]', logoutErr);
+          console.error('[Logout DB Error]', logoutErr?.code || logoutErr?.name || 'Error');
           return sendJson(
             res,
             500,
@@ -629,6 +652,7 @@ export function createAppMiddleware({ db: customDb = null, envOverrides = {} } =
       }
 
       if (pathname === '/api/auth/me' && method === 'GET') {
+        const session = await getSession();
         if (!session) {
           return sendJson(res, 200, { authenticated: false, user: null });
         }
@@ -640,34 +664,36 @@ export function createAppMiddleware({ db: customDb = null, envOverrides = {} } =
       }
 
       if (pathname === '/api/auth/me' && method === 'PATCH') {
-        enforceRateLimit(req, 'auth:profile', { max: 20, windowMs: 15 * 60 * 1000 });
-        const auth = requireAuth(session);
+        await enforceRateLimit(req, 'auth:profile', { max: 20, windowMs: 15 * 60 * 1000 }, db);
+        const auth = requireAuth(await getSession());
         const body = await readJsonBody(req, { maxBytes: 16 * 1024 });
         const result = await updateOwnProfile(db, auth, body);
         return sendJson(res, 200, result);
       }
 
       if (pathname === '/api/auth/forgot-password' && method === 'POST') {
-        enforceRateLimit(req, 'auth:forgot', { max: 8, windowMs: 15 * 60 * 1000 });
+        await enforceRateLimit(req, 'auth:forgot', { max: 8, windowMs: 15 * 60 * 1000 }, db);
         const body = await readJsonBody(req, { maxBytes: 16 * 1024 });
-        enforceAccountRateLimit('auth:forgot', body?.email, { max: 5, windowMs: 15 * 60 * 1000 });
+        await enforceAccountRateLimit(db, 'auth:forgot', body?.email, { max: 5, windowMs: 15 * 60 * 1000 });
         const result = await requestPasswordRecovery(db, config, body?.email);
-        return sendJson(res, 200, result, {}, secHeaders);
+        return sendJson(res, 200, result);
       }
 
       if (pathname === '/api/auth/reset-password/verify' && method === 'POST') {
-        enforceRateLimit(req, 'auth:reset', { max: 15, windowMs: 15 * 60 * 1000 });
+        await enforceRateLimit(req, 'auth:reset', { max: 15, windowMs: 15 * 60 * 1000 }, db);
         const body = await readJsonBody(req, { maxBytes: 16 * 1024 });
         const result = await checkResetToken(db, body?.token);
         return sendJson(res, 200, result);
       }
 
       if (pathname === '/api/auth/reset-password' && method === 'POST') {
-        enforceRateLimit(req, 'auth:reset', { max: 15, windowMs: 15 * 60 * 1000 });
+        await enforceRateLimit(req, 'auth:reset', { max: 15, windowMs: 15 * 60 * 1000 }, db);
         const body = await readJsonBody(req, { maxBytes: 16 * 1024 });
         const result = await resetPasswordWithToken(db, body);
         return sendJson(res, 200, result);
       }
+
+      const session = await getSession();
 
       // ----------------------------------------------------------------------
       // Dashboard & Redacted Outbox Metadata
@@ -759,23 +785,9 @@ export function createAppMiddleware({ db: customDb = null, envOverrides = {} } =
       }
 
       match = pathname.match(/^\/api\/profiles\/(\d+)$/);
-      if (match && method === 'PUT') {
-        const auth = requireModule(session, 'perfiles');
-        const body = await readJsonBody(req);
-        const profile = await updateProfile(db, Number(match[1]), body, auth.user);
-        return sendJson(res, 200, { profile });
-      }
-
       if (match && method === 'DELETE') {
         const auth = requireModule(session, 'perfiles');
         const profile = await softDeleteProfile(db, Number(match[1]), auth.user);
-        return sendJson(res, 200, { profile });
-      }
-
-      match = pathname.match(/^\/api\/profiles\/(\d+)\/restore$/);
-      if (match && method === 'POST') {
-        const auth = requireModule(session, 'perfiles');
-        const profile = await restoreProfile(db, Number(match[1]), auth.user);
         return sendJson(res, 200, { profile });
       }
 
@@ -937,12 +949,30 @@ export function createAppMiddleware({ db: customDb = null, envOverrides = {} } =
         return sendJson(res, 200, { transactions, logs });
       }
 
-      if (pathname === '/api/transactions' && method === 'POST') {
-        enforceRateLimit(req, 'transactions:write', { max: 40, windowMs: 15 * 60 * 1000 });
+      if (pathname === '/api/transactions/whatsapp' && method === 'POST') {
+        await enforceRateLimit(req, 'transactions:write', { max: 40, windowMs: 15 * 60 * 1000 }, db);
         const auth = requireAuth(session);
         const body = await readJsonBody(req);
+        await consumeRate(db, `checkout:user:${auth.user.id}`, { max: 15, windowMs: 15 * 60 * 1000 });
+        const transaction = await createOrderTransaction(db, auth.user, body, { whatsappRequest: true });
+        return sendJson(res, 201, { transaction });
+      }
+
+      match = pathname.match(/^\/api\/transactions\/(\d+)\/confirm$/);
+      if (match && method === 'POST') {
+        const auth = requireModule(session, 'transacciones');
+        const transaction = await updateOrderStatusTransaction(db, auth.user, Number(match[1]), null, {
+          confirmRequest: true,
+        });
+        return sendJson(res, 200, { transaction });
+      }
+
+      if (pathname === '/api/transactions' && method === 'POST') {
+        await enforceRateLimit(req, 'transactions:write', { max: 40, windowMs: 15 * 60 * 1000 }, db);
+        const auth = requireModule(session, 'transacciones');
+        const body = await readJsonBody(req);
         const transaction = await createOrderTransaction(db, auth.user, body, {
-          allowSimulatedFailure: hasAnyModule(auth, ['transacciones']),
+          allowSimulatedFailure: !config.isProduction && config.disableRateLimit,
         });
         return sendJson(res, 201, { transaction });
       }
@@ -962,7 +992,7 @@ export function createAppMiddleware({ db: customDb = null, envOverrides = {} } =
 
       match = pathname.match(/^\/api\/transactions\/(\d+)\/rollback$/);
       if (match && method === 'POST') {
-        enforceRateLimit(req, 'transactions:write', { max: 40, windowMs: 15 * 60 * 1000 });
+        await enforceRateLimit(req, 'transactions:write', { max: 40, windowMs: 15 * 60 * 1000 }, db);
         const auth = requireAuth(session);
         const hasFull = hasAnyModule(auth, ['transacciones']);
         const body = await readJsonBody(req);
@@ -989,28 +1019,21 @@ export function createAppMiddleware({ db: customDb = null, envOverrides = {} } =
             code: err.code || undefined,
           },
           extraHeaders,
-          secHeaders,
         );
       }
       const pgCode = err && typeof err === 'object' ? err.code : null;
       const msg = err instanceof Error ? err.message : String(err);
       if (pgCode === '23505' || msg.includes('UNIQUE constraint failed')) {
-        return sendJson(res, 409, { error: 'Ya existe un registro con ese valor único.' }, {}, secHeaders);
+        return sendJson(res, 409, { error: 'Ya existe un registro con ese valor único.' });
       }
       if (pgCode === 'ECONNREFUSED') {
-        console.error('[DB Connection Refused]', err);
-        return sendJson(
-          res,
-          503,
-          {
-            error: 'Servicio temporalmente no disponible. Intentá nuevamente en unos momentos.',
-          },
-          {},
-          secHeaders,
-        );
+        console.error('[DB Connection Refused]');
+        return sendJson(res, 503, {
+          error: 'Servicio temporalmente no disponible. Intentá nuevamente en unos momentos.',
+        });
       }
-      console.error('[API Error]', err);
-      return sendJson(res, 500, { error: 'Error interno del servidor.' }, {}, secHeaders);
+      console.error('[API Error]');
+      return sendJson(res, 500, { error: 'Error interno del servidor.' });
     }
   };
 }

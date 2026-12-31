@@ -1,17 +1,9 @@
-import { useEffect } from 'react';
+import { useEffect, type CSSProperties } from 'react';
 import { useAuthSession } from '../controller/auth.controller';
 import { getAuthLoaderCopy } from '../model/auth.model';
+import './AuthLoaderView.css';
 
-const BRAND_LETTERS = [
-  { char: 'P', isMonogram: true },
-  { char: 'F', isMonogram: true },
-  { char: 'S', isMonogram: false },
-  { char: 'T', isMonogram: false },
-  { char: 'U', isMonogram: false },
-  { char: 'D', isMonogram: false },
-  { char: 'I', isMonogram: false },
-  { char: 'O', isMonogram: false },
-] as const;
+const BRAND_LETTERS = 'PFSTUDIO'.split('');
 
 export default function AuthLoaderView() {
   const { transition } = useAuthSession();
@@ -38,85 +30,38 @@ export default function AuthLoaderView() {
     <div
       role="status"
       aria-live="polite"
-      aria-label={`${copy.eyebrow}, PFstudio`}
+      aria-label={`${copy.eyebrow}, PFSTUDIO`}
       data-loader-mode={transition.kind}
-      className={`fixed inset-0 z-[100] bg-surface/97 backdrop-blur-xl flex flex-col items-center justify-center p-6 sm:p-8 overflow-hidden overscroll-contain transition-opacity duration-300 ease-out ${
-        transition.exiting ? 'opacity-0 pointer-events-none' : 'opacity-100 animate-pf-loader-in'
-      }`}
+      className={`pf-orbit-loader fixed inset-0 z-[100] ${transition.exiting ? 'opacity-0 pointer-events-none' : 'opacity-100 pf-orbit-enter'}`}
     >
-      <div className="w-full max-w-md flex flex-col items-center text-center animate-pf-loader-content">
-        {/* Quiet Architectural Status Indicator */}
-        <div className="inline-flex items-center gap-2.5 text-xs font-medium text-ink-muted mb-7">
-          <span
-            className={`w-1.5 h-1.5 rounded-full animate-pf-dot ${
-              isLogout ? 'bg-outline' : 'bg-primary'
-            }`}
-            aria-hidden="true"
-          />
-          <span>{copy.eyebrow}</span>
-        </div>
-
-        {/* Masked Editorial Wordmark — Zero Boxes, Zero Ghosting */}
-        <div
-          translate="no"
-          aria-label="PFSTUDIO"
-          className="inline-flex items-center justify-center select-none"
-        >
-          <span className="inline-flex items-center gap-[2px] mr-3.5" aria-hidden="true">
-            <span className="w-[2.5px] h-7 sm:h-8 bg-cmyk-cyan" />
-            <span className="w-[2.5px] h-7 sm:h-8 bg-cmyk-magenta" />
-            <span className="w-[2.5px] h-7 sm:h-8 bg-cmyk-yellow" />
-          </span>
-
-          <div className="inline-flex items-baseline">
-            {BRAND_LETTERS.map((item, idx) => {
-              const orderIndex = isLogout ? BRAND_LETTERS.length - 1 - idx : idx;
-              const letterDelayMs = 40 + orderIndex * 52;
-              const addGapAfter = idx === 1;
-
-              return (
-                <span
-                  key={item.char}
-                  data-pf-letter={item.char}
-                  className={`inline-block overflow-hidden py-1 ${addGapAfter ? 'mr-2.5 sm:mr-3' : 'mr-[2px] last:mr-0'}`}
-                >
-                  <span
-                    style={{ animationDelay: `${letterDelayMs}ms` }}
-                    className={`inline-block font-display text-[32px] sm:text-[42px] leading-none tracking-[-0.04em] ${
-                      item.isMonogram ? 'font-extrabold text-ink' : 'font-semibold text-ink/85'
-                    } ${isLogout ? 'pf-letter-release' : 'pf-letter-imprint'}`}
-                  >
-                    {item.char}
-                  </span>
-                </span>
-              );
-            })}
+      <div className="pf-orbit-content">
+        <div className="pf-orbit-emblem" aria-hidden="true" translate="no">
+          <div className="pf-orbit-track" />
+          <div className={`pf-orbit-ring ${isLogout ? 'pf-orbit-reverse' : 'pf-orbit-forward'}`}>
+            {BRAND_LETTERS.map((letter, index) => (
+              <span
+                key={letter}
+                data-pf-letter={letter}
+                className="pf-orbit-slot"
+                style={{
+                  '--angle': `${index * 45}deg`,
+                  '--letter-delay': `${(isLogout ? 7 - index : index) * 36}ms`,
+                } as CSSProperties}
+              >
+                <span className="pf-orbit-letter">{letter}</span>
+              </span>
+            ))}
+          </div>
+          <div className="pf-orbit-core">
+            <svg width="60" height="60" viewBox="0 0 64 64" fill="none">
+              <rect x="9" y="9" width="46" height="46" rx="12" transform="rotate(-8 32 32)" fill="currentColor" />
+              <rect x="23" y="26" width="5.5" height="12" rx="2.75" fill="white" transform="rotate(-8 25.75 32)" />
+              <rect x="36" y="26" width="5.5" height="12" rx="2.75" fill="white" transform="rotate(-8 38.75 32)" />
+            </svg>
           </div>
         </div>
-
-        {/* Single Calibrated Hairline Progress Rail */}
-        <div
-          aria-hidden="true"
-          className="relative mt-7 w-56 sm:w-64 h-[2px] bg-outline-variant/75 overflow-hidden"
-        >
-          <div
-            className={`absolute inset-y-0 left-0 w-1/2 ${
-              isLogout
-                ? 'bg-ink/60 pf-heat-sweep-out'
-                : 'bg-gradient-to-r from-cmyk-cyan via-cmyk-magenta to-ink pf-heat-sweep-in'
-            }`}
-          />
-        </div>
-
-        {/* Clean Editorial Message */}
-        <div className="mt-7 flex flex-col items-center gap-1.5 max-w-sm">
-          <p className="font-display text-xl sm:text-2xl font-bold tracking-[-0.025em] text-ink leading-snug text-balance">
-            {copy.message}
-          </p>
-          <p className="text-[13px] sm:text-sm text-ink-muted leading-relaxed text-pretty">
-            {copy.submessage}
-          </p>
-        </div>
+        <p className="pf-orbit-message">{copy.message}</p>
+        <p className="pf-orbit-status">{copy.eyebrow}<span aria-hidden="true">…</span></p>
       </div>
     </div>
   );

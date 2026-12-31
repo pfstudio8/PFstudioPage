@@ -3,10 +3,15 @@ import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { createDatabase, translateSqlForPg } from '../server/db.mjs';
+import { createDatabase, translateSqlForPg, buildPostgresPoolOptions } from '../server/db.mjs';
+import pg from 'pg';
 import { getEnvConfig, SOLE_ADMIN_EMAIL } from '../server/env.mjs';
 import { dispatchEmail } from '../server/mailer.mjs';
-import { createProductionServer } from '../server/start.mjs';
+import { createProductionServer, staticHtmlSecurityHeaders } from '../server/start.mjs';
+import { createRateLimiter } from '../server/rate-limit.mjs';
+import { validateSafeImageUrl, validateNumberRange } from '../server/validation.mjs';
+import { signValue, verifySignedValue } from '../server/crypto.mjs';
+import crypto from 'node:crypto';
 
 const TEST_ENV = {
   APP_URL: 'http://localhost:4321',
@@ -221,6 +226,9 @@ describe('PFstudio E-commerce — Suite completa de requisitos y casos borde', (
     });
     assert.equal(badLogin.status, 401);
     assert.match(badLogin.data.error, /contraseña.*inválida/i);
+    const unknownLogin = await httpReq('/api/auth/login', {method:'POST',json:{email:'unknown-security@pfstudio.test',password:'Incorrecta9!'}});
+    assert.equal(unknownLogin.status, badLogin.status);
+    assert.deepEqual(unknownLogin.data, badLogin.data);
 
     // Login with VALID password -> 200 + HttpOnly cookie
     const okLogin = await httpReq('/api/auth/login', {
@@ -542,6 +550,55 @@ describe('PFstudio E-commerce — Suite completa de requisitos y casos borde', (
       json: { codigo: 'empaque', nombre: 'En empaque', color: '#0EA5E9', orden: 3 },
     });
     assert.equal(okStatus.status, 201);
+  });
+
+  it('Carrito WhatsApp: registro, propiedad, reintento idempotente y stock al confirmar', async () => {
+    // Re-authenticate customer session after PUT /api/profiles/:id/modules in test 6 revoked cliente sessions
+    const clientLogin = await httpReq('/api/auth/login', {
+      method: 'POST',
+      json: { email: 'lucia@pfstudio.test', password: 'NuevaClave2026#' },
+    });
+    assert.equal(clientLogin.status, 200);
+    clientCookie = clientLogin.cookiePair;
+
+    const product = db.prepare("SELECT p.codigo AS productCode, pv.codigo AS variantCode, pv.id, pv.stock FROM productos p JOIN producto_variantes pv ON pv.producto_id=p.id JOIN categorias c ON c.id=p.categoria_id WHERE p.activo=1 AND p.deleted_at IS NULL AND c.activo=1 AND c.deleted_at IS NULL AND pv.activo=1 AND pv.stock>=2 LIMIT 1").get();
+    assert.ok(product);
+    const body = { requestKey: '12345678-1234-1234-1234-123456789abc', items: [{ productCode: product.productCode, variantCode: product.variantCode, cantidad: 1 }], clienteEmail: 'falso@example.com' };
+    const stock = () => db.prepare('SELECT stock FROM producto_variantes WHERE id=?').get(product.id).stock;
+    const anonymous = await httpReq('/api/transactions/whatsapp', { method:'POST', json:body });
+    assert.equal(anonymous.status,401);
+    const result = await httpReq('/api/transactions/whatsapp', { method:'POST', cookie:clientCookie, json:body });
+    assert.equal(result.status,201, JSON.stringify(result.data));
+    const order = result.data.transaction;
+    assert.equal(order.stockConfirmado,false);
+    assert.notEqual(order.clienteEmail,'falso@example.com');
+    const replay = await httpReq('/api/transactions/whatsapp', { method:'POST', cookie:clientCookie, json:body });
+    assert.equal(replay.data.transaction.id,order.id);
+    assert.equal(stock(),product.stock);
+    const own = await httpReq('/api/transactions?scope=mine',{cookie:clientCookie});
+    const all = await httpReq('/api/transactions?scope=all',{cookie:adminCookie});
+    assert.ok(own.data.transactions.some(t=>t.id===order.id));
+    assert.ok(all.data.transactions.some(t=>t.id===order.id));
+    const denied = await httpReq('/api/transactions/'+order.id+'/confirm', {method:'POST',cookie:clientCookie,json:{}});
+    assert.equal(denied.status,403);
+    const confirm = await httpReq('/api/transactions/'+order.id+'/confirm', {method:'POST',cookie:adminCookie,json:{}});
+    assert.equal(confirm.status,200, JSON.stringify(confirm.data));
+    assert.equal(confirm.data.transaction.stockConfirmado,true);
+    assert.equal(stock(),product.stock-1);
+    const again = await httpReq('/api/transactions/'+order.id+'/confirm', {method:'POST',cookie:adminCookie,json:{}});
+    assert.equal(again.status,200);
+    assert.equal(stock(),product.stock-1);
+    const cancel = await httpReq('/api/transactions/'+order.id+'/rollback', {method:'POST',cookie:adminCookie,json:{motivo:'Prueba de reversión'}});
+    assert.equal(cancel.status,200);
+    assert.equal(stock(),product.stock);
+    const pending = await httpReq('/api/transactions/whatsapp',{method:'POST',cookie:clientCookie,json:{...body,requestKey:'12345678-1234-1234-1234-123456789abd'}});
+    assert.equal(pending.status,201);
+    const cancelled = await httpReq('/api/transactions/'+pending.data.transaction.id+'/rollback',{method:'POST',cookie:clientCookie,json:{motivo:'Prueba de cancelación'}});
+    assert.equal(cancelled.status,200);
+    assert.equal(stock(),product.stock);
+    // Clean test orders and their audit logs to preserve existing suite assertions.
+    db.prepare('DELETE FROM transaccion_logs WHERE pedido_id IN (?, ?)').run(order.id, pending.data.transaction.id);
+    db.prepare('DELETE FROM pedidos WHERE id IN (?, ?)').run(order.id, pending.data.transaction.id);
   });
 
   it('8. Transacciones funcionales: commit atómico, ROLLBACK automático ante error/stock insuficiente y reversión manual con reposición de stock', async () => {
@@ -871,10 +928,11 @@ describe('PFstudio E-commerce — Suite completa de requisitos y casos borde', (
     const prods = (await httpReq('/api/masters/products', { cookie: freshAdminCookie })).data.products;
     const pays = (await httpReq('/api/masters/payment-methods', { cookie: freshAdminCookie })).data.paymentMethods;
     const varId = prods[0].variantes[0].id;
-    const clientOrder = await httpReq('/api/transactions', {
+    const clientOrder = await httpReq('/api/transactions/whatsapp', {
       method: 'POST',
       cookie: isolatedCookie,
       json: {
+        requestKey: crypto.randomUUID(),
         clienteNombre: 'Cliente Aislado',
         clienteEmail: 'aislado@pfstudio.test',
         metodoPagoId: pays[0].id,
@@ -883,6 +941,9 @@ describe('PFstudio E-commerce — Suite completa de requisitos y casos borde', (
       },
     });
     assert.equal(clientOrder.status, 201);
+    assert.equal(clientOrder.data.transaction.stockConfirmado, false);
+    const forbiddenDirect = await httpReq('/api/transactions', { method:'POST', cookie:isolatedCookie, json:{ items:[{varianteId:varId,cantidad:1}], metodoPagoId:pays[0].id } });
+    assert.equal(forbiddenDirect.status, 403);
 
     // Any /panel* hit by a customer redirects to storefront "/"
     const deniedRes = await httpReq('/panel/usuarios/index.html', { cookie: isolatedCookie });
@@ -1174,6 +1235,7 @@ describe('PFstudio E-commerce — Suite completa de requisitos y casos borde', (
     );
     const okProd = getEnvConfig({
       NODE_ENV: 'production',
+      APP_URL: 'https://pfstudio.ar',
       SESSION_SECRET: 'a_very_strong_random_production_secret_with_at_least_32_chars',
       ADMIN_DEFAULT_PASSWORD: 'StrongProdPassword2026!',
       ALLOW_DEV_EMAIL_PREVIEW: 'true',
@@ -1452,10 +1514,11 @@ describe('PFstudio E-commerce — Suite completa de requisitos y casos borde', (
       .get(targetVar.id).stock;
 
     // Duplicate items summing > 999 rejected (400)
-    const overQty = await httpReq('/api/transactions', {
+    const overQty = await httpReq('/api/transactions/whatsapp', {
       method: 'POST',
       cookie: c1Cookie,
       json: {
+        requestKey: '7a3b5d00-0000-4000-8000-000000000001',
         clienteNombre: 'Cliente Uno',
         clienteEmail: 'cliente.uno@pfstudio.test',
         metodoPagoId: pays[0].id,
@@ -1468,10 +1531,11 @@ describe('PFstudio E-commerce — Suite completa de requisitos y casos borde', (
     assert.equal(overQty.status, 400);
 
     // More than 50 line items rejected (400)
-    const tooManyItems = await httpReq('/api/transactions', {
+    const tooManyItems = await httpReq('/api/transactions/whatsapp', {
       method: 'POST',
       cookie: c1Cookie,
       json: {
+        requestKey: '7a3b5d00-0000-4000-8000-000000000002',
         clienteNombre: 'Cliente Uno',
         clienteEmail: 'cliente.uno@pfstudio.test',
         metodoPagoId: pays[0].id,
@@ -1481,10 +1545,11 @@ describe('PFstudio E-commerce — Suite completa de requisitos y casos borde', (
     assert.equal(tooManyItems.status, 400);
 
     // Create valid order for Cliente Uno
-    const orderRes = await httpReq('/api/transactions', {
+    const orderRes = await httpReq('/api/transactions/whatsapp', {
       method: 'POST',
       cookie: c1Cookie,
       json: {
+        requestKey: '7a3b5d00-0000-4000-8000-000000000003',
         clienteNombre: 'Cliente Uno',
         clienteEmail: 'cliente.uno@pfstudio.test',
         metodoPagoId: pays[0].id,
@@ -1590,13 +1655,41 @@ describe('PFstudio E-commerce — Suite completa de requisitos y casos borde', (
       json: { email: SOLE_ADMIN_EMAIL, password: TEST_ENV.ADMIN_DEFAULT_PASSWORD },
     });
     assert.equal(adminLogin.status, 200);
+    const injectedSearch = await httpReq('/api/users?search=' + encodeURIComponent("' OR 1=1 --"), {cookie: adminLogin.cookiePair});
+    assert.equal(injectedSearch.status, 200);
+    assert.deepEqual(injectedSearch.data.users, []);
+    const prototypeInput = await httpReq('/api/auth/login', {method:'POST',headers:{'Content-Type':'application/json'},rawBody:'{"__proto__":{"admin":true}}'});
+    assert.equal(prototypeInput.status, 400);
     const panelHtml = await httpReq('/panel/usuarios', { cookie: adminLogin.cookiePair });
     assert.equal(panelHtml.status, 200);
     assert.match(panelHtml.headers.get('cache-control') || '', /no-store/i);
     assert.match(panelHtml.headers.get('cache-control') || '', /private/i);
+    assert.equal(panelHtml.headers.get('etag'), null, 'Las páginas privadas no publican validadores de caché');
+    assert.equal((await httpReq('/panel/usuarios', { cookie: adminLogin.cookiePair, headers: { 'If-None-Match': '*' } })).status, 200);
     assert.equal(panelHtml.headers.get('cross-origin-opener-policy'), 'same-origin');
     assert.equal(panelHtml.headers.get('cross-origin-resource-policy'), 'same-origin');
     assert.match(panelHtml.headers.get('content-security-policy') || '', /object-src 'none'/);
+  });
+
+  it('Recursos públicos: validadores HTTP, 304 sin cuerpo y HEAD', async () => {
+    const asset = await httpReq('/favicon.svg');
+    assert.equal(asset.status, 200);
+    const etag = asset.headers.get('etag');
+    const lastModified = asset.headers.get('last-modified');
+    assert.ok(etag && lastModified);
+    assert.ok(Number(asset.headers.get('content-length')) > 0);
+    const cached = await httpReq('/favicon.svg', { headers: { 'If-None-Match': etag } });
+    assert.equal(cached.status, 304);
+    assert.equal(cached.data, null);
+    assert.equal(cached.headers.get('etag'), etag);
+    const since = await httpReq('/favicon.svg', { headers: { 'If-Modified-Since': lastModified } });
+    assert.equal(since.status, 304);
+    const stale = await httpReq('/favicon.svg', { headers: { 'If-None-Match': '"other-version"', 'If-Modified-Since': lastModified } });
+    assert.equal(stale.status, 200, 'If-None-Match tiene precedencia');
+    const head = await httpReq('/favicon.svg', { method: 'HEAD' });
+    assert.equal(head.status, 200);
+    assert.equal(head.data, null);
+    assert.equal(head.headers.get('content-length'), asset.headers.get('content-length'));
   });
 
   it('26. Restablecer contraseña invalida tokens y OTPs de verificación pendientes (evita secuestro de sesión post-reset)', async () => {
@@ -2027,5 +2120,79 @@ describe('PFstudio E-commerce — Suite completa de requisitos y casos borde', (
     });
     assert.equal(clearDisc.status, 200);
     assert.equal(clearDisc.data.product.descuentoPct, 0);
+  });
+});
+
+
+describe('Security hardening regressions', () => {
+  it('CSP allows only exact build-generated inline script hashes', () => {
+    const body = 'console.log("trusted");';
+    const h = staticHtmlSecurityHeaders({'Content-Security-Policy': "default-src 'self'; script-src 'self'; object-src 'none'"}, '<script>' + body + '</script>');
+    const hash = crypto.createHash('sha256').update(body).digest('base64');
+    assert.ok(h['Content-Security-Policy'].includes("'sha256-" + hash + "'"));
+    assert.doesNotMatch(h['Content-Security-Policy'], /unsafe-inline/);
+  });
+  it('rejects malformed cookies and ambiguous input', () => {
+    const token = 'a'.repeat(64);
+    const signed = signValue(token, 'test-secret');
+    assert.equal(verifySignedValue(signed, 'test-secret'), token);
+    assert.equal(verifySignedValue(signed + 'zz', 'test-secret'), null);
+    for (const value of [true, [], [1], {}, '0x12']) assert.throws(() => validateNumberRange(value, 'Número'));
+    for (const value of ['/images/%2e%2e/private.svg', 'javascript:alert(1)', 'https://user:pass@example.com/a.png']) assert.throws(() => validateSafeImageUrl(value));
+  });
+  it('does not evict an active rate limit bucket under key pressure', () => {
+    const limiter = createRateLimiter({maxTrackedKeys:2});
+    const limit = {max:1, windowMs:60000};
+    limiter.consume('a', limit);
+    limiter.consume('b', limit);
+    assert.throws(() => limiter.consume('c', limit), {status:429});
+    assert.throws(() => limiter.consume('a', limit), {status:429});
+  });
+  it('production rejects insecure deployment settings', () => {
+    const env = {NODE_ENV:'production', APP_URL:'https://pfstudio.ar', SESSION_SECRET:crypto.randomBytes(32).toString('hex'), ADMIN_DEFAULT_PASSWORD:'AdminStrongPassword1!'};
+    assert.throws(() => getEnvConfig({...env, APP_URL:'http://pfstudio.ar'}), /APP_URL/);
+    assert.throws(() => getEnvConfig({...env, SMTP_REQUIRE_TLS:'false'}), /TLS/);
+    assert.throws(() => getEnvConfig({...env, DATABASE_SSL_REJECT_UNAUTHORIZED:'false'}), /TLS/);
+    assert.throws(() => getEnvConfig({...env, SESSION_SECRET:'reemplazar_con_clave_aleatoria_de_al_menos_64_caracteres_hex'}), /SESSION_SECRET/);
+  });
+});
+
+
+describe('Authentication HTML security', () => {
+  it('does not submit credentials via the URL before React hydrates', () => {
+    // Some auth states intentionally render no form until hydration.
+    // Verify both compiled HTML and component markup for those deferred forms.
+    for (const route of ['acceso','recuperar-clave']) {
+      const html = fs.readFileSync(path.join(process.cwd(),'dist',route,'index.html'),'utf8');
+      for (const form of html.matchAll(/<form\b[^>]*>/gi)) assert.match(form[0], /\bmethod=["']post["']/i);
+    }
+    for (const file of ['AuthSlideView.tsx','PasswordResetView.tsx']) {
+      const source = fs.readFileSync(path.join(process.cwd(),'src/features/auth/view',file),'utf8');
+      const forms = [...source.matchAll(/<form\b[^>]*>/gi)];
+      assert.ok(forms.length > 0);
+      for (const form of forms) assert.match(form[0], /\bmethod=["']post["']/i);
+    }
+  });
+});
+
+
+describe('PostgreSQL TLS production configuration', () => {
+  it('forces certificate and hostname verification for remote databases', () => {
+    const config = {isProduction:true,databaseSsl:false,databaseRejectUnauthorized:true};
+    for (const suffix of ['', '?sslmode=require','?sslmode=verify-ca&uselibpqcompat=true']) {
+      const options = buildPostgresPoolOptions('postgresql://db.example.test/pfstudio'+suffix,config);
+      const url = new URL(options.connectionString);
+      assert.equal(url.searchParams.get('sslmode'),'verify-full');
+      assert.equal(url.searchParams.has('uselibpqcompat'),false);
+      const actual = new pg.Client(options).connectionParameters;
+      assert.ok(actual.ssl);
+      assert.notEqual(actual.ssl.rejectUnauthorized,false);
+      assert.equal(actual.ssl.checkServerIdentity,undefined);
+    }
+    for (const suffix of ['?sslmode=disable','?sslmode=prefer','?sslmode=no-verify','?ssl=false','?sslmode=require&sslmode=disable','?host=other.example.test','?SSLMODE=disable']) {
+      assert.throws(()=>buildPostgresPoolOptions('postgresql://db.example.test/pfstudio'+suffix,config));
+    }
+    assert.equal(buildPostgresPoolOptions('postgresql://127.0.0.1/pfstudio',config).ssl,false);
+    assert.equal(buildPostgresPoolOptions('postgresql://127.0.0.1/pfstudio',{...config,databaseSsl:true}).ssl.rejectUnauthorized,true);
   });
 });

@@ -31,9 +31,9 @@ export const FAQ_ITEMS: FaqItem[] = [
   },
   {
     id: 'mayorista',
-    pregunta: '¿Hacen descuentos por cantidad y Factura A o B?',
+    pregunta: '¿Hacen descuentos por cantidad?',
     respuesta:
-      'Sí. Tenés 15% OFF llevando 10 o más unidades, 25% OFF desde 30 unidades y 30% OFF desde 100 unidades (pueden ser productos combinados en tu carrito). Emitimos Factura A o B para empresas e instituciones.',
+      'Sí. Tenés 15% OFF llevando 10 o más unidades, 25% OFF desde 30 unidades y 30% OFF desde 100 unidades (pueden ser productos combinados en tu carrito).',
   },
   {
     id: 'pagos',

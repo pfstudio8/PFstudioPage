@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { addToCart } from '@features/cart';
-import { apiFetch } from '@shared/lib/api';
 import { applyDiscount } from '@shared/lib/format';
+import { catalogQueryTerms, indexCatalogFields, matchesIndexedCatalog } from '@shared/lib/catalogSearch';
+import { loadPublicCatalog } from '@shared/lib/publicCatalog';
 import {
   CATEGORY_LABELS,
   FILTER_TABS,
@@ -17,30 +18,13 @@ import {
 
 export type CatalogSort = 'destacados' | 'precio-asc' | 'precio-desc' | 'nombre';
 
+const VALID_SORTS = new Set<CatalogSort>(['destacados', 'precio-asc', 'precio-desc', 'nombre']);
+
 interface ProductCardViewModel {
   product: Product;
   activeVariant: ProductVariant;
   displayPrice: number;
   isJustAdded: boolean;
-}
-
-interface ApiCategoryPayload {
-  codigo: string;
-  nombre: string;
-}
-
-interface ApiProductPayload {
-  codigo: string;
-  nombre: string;
-  categoriaCodigo: string;
-  detalle: string;
-  spec: string;
-  precioBase: number;
-  descuentoPct?: number;
-  badge: string | null;
-  imagen: string;
-  alt: string;
-  variantes: { codigo: string; label: string; extraPrice: number; stock?: number }[];
 }
 
 const DEFAULT_CATEGORY_TABS: CatalogCategoryTab[] = FILTER_TABS.map((code) => ({
@@ -73,7 +57,7 @@ export function useCatalogController({ syncUrl = true }: { syncUrl?: boolean } =
   }, []);
 
   const syncCatalogUrl = useCallback(
-    (nextCategory: CatalogFilter, nextQuery: string) => {
+    (nextCategory: CatalogFilter, nextQuery: string, nextSort: CatalogSort) => {
       if (!syncUrl || typeof window === 'undefined') return;
       const url = new URL(window.location.href);
       if (nextCategory === 'todos') {
@@ -87,6 +71,11 @@ export function useCatalogController({ syncUrl = true }: { syncUrl?: boolean } =
       } else {
         url.searchParams.delete('q');
       }
+      if (nextSort === 'destacados') {
+        url.searchParams.delete('orden');
+      } else {
+        url.searchParams.set('orden', nextSort);
+      }
       url.searchParams.delete('modo');
       window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
     },
@@ -94,14 +83,17 @@ export function useCatalogController({ syncUrl = true }: { syncUrl?: boolean } =
   );
 
   useEffect(() => {
-    if (typeof window === 'undefined') return;
+    if (typeof window === 'undefined' || !syncUrl) return;
 
     function readFromLocation() {
       const params = new URLSearchParams(window.location.search);
       const urlCategory = params.get('categoria') || 'todos';
       const urlQuery = params.get('q') || '';
+      const rawSort = params.get('orden') as CatalogSort | null;
+      const urlSort: CatalogSort = rawSort && VALID_SORTS.has(rawSort) ? rawSort : 'destacados';
       setActiveFilter(urlCategory);
       setSearchQueryState(urlQuery);
+      setSortBy(urlSort);
     }
 
     readFromLocation();
@@ -109,42 +101,51 @@ export function useCatalogController({ syncUrl = true }: { syncUrl?: boolean } =
     return () => {
       window.removeEventListener('popstate', readFromLocation);
     };
-  }, []);
+  }, [syncUrl]);
 
   const handleSetActiveFilter = useCallback(
     (nextCategory: CatalogFilter) => {
       setActiveFilter(nextCategory);
-      syncCatalogUrl(nextCategory, searchQuery);
+      syncCatalogUrl(nextCategory, searchQuery, sortBy);
     },
-    [searchQuery, syncCatalogUrl],
+    [searchQuery, sortBy, syncCatalogUrl],
   );
 
   const handleSetSearchQuery = useCallback(
     (nextQuery: string) => {
       setSearchQueryState(nextQuery);
-      syncCatalogUrl(activeFilter, nextQuery);
+      syncCatalogUrl(activeFilter, nextQuery, sortBy);
     },
-    [activeFilter, syncCatalogUrl],
+    [activeFilter, sortBy, syncCatalogUrl],
+  );
+
+  const handleSetSortBy = useCallback(
+    (nextSort: CatalogSort) => {
+      setSortBy(nextSort);
+      syncCatalogUrl(activeFilter, searchQuery, nextSort);
+    },
+    [activeFilter, searchQuery, syncCatalogUrl],
   );
 
   const clearFilters = useCallback(() => {
     setActiveFilter('todos');
     setSearchQueryState('');
     setSortBy('destacados');
-    syncCatalogUrl('todos', '');
+    syncCatalogUrl('todos', '', 'destacados');
   }, [syncCatalogUrl]);
 
   useEffect(() => {
-    apiFetch<{ categories?: ApiCategoryPayload[]; products: ApiProductPayload[] }>('/api/catalog')
+    let active = true;
+    loadPublicCatalog()
       .then((res) => {
-        if (Array.isArray(res.categories) && res.categories.length > 0) {
+        if (!active) return;
+        if (Array.isArray(res.categories)) {
           setCategoryTabs([
             { codigo: 'todos', nombre: 'Todos' },
             ...res.categories.map((c) => ({ codigo: c.codigo, nombre: c.nombre })),
           ]);
         }
 
-        if (!Array.isArray(res.products) || res.products.length === 0) return;
         const mapped: Product[] = res.products
           .filter((p) => Array.isArray(p.variantes) && p.variantes.length > 0)
           .map((p) => {
@@ -171,22 +172,16 @@ export function useCatalogController({ syncUrl = true }: { syncUrl?: boolean } =
               })),
             };
           });
-        if (mapped.length > 0) {
-          setProducts(mapped);
-          setSelectedVariants((prev) => {
-            const next = { ...prev };
-            for (const p of mapped) {
-              if (!next[p.id] || !p.variantes.some((v) => v.id === next[p.id])) {
-                next[p.id] = p.variantes[0].id;
-              }
-            }
-            return next;
-          });
-        }
+        setProducts(mapped);
+        setSelectedVariants((prev) => Object.fromEntries(mapped.map(p => [
+          p.id,
+          p.variantes.some(v => v.id === prev[p.id]) ? prev[p.id] : p.variantes[0].id,
+        ])));
       })
       .catch(() => {
         // Keep static fallback catalog if API is unavailable
       });
+    return () => { active = false; };
   }, []);
 
   const categoryCounts = useMemo(() => {
@@ -203,36 +198,33 @@ export function useCatalogController({ syncUrl = true }: { syncUrl?: boolean } =
     [categoryCounts],
   );
 
-  const sortedProducts = useMemo(() => {
-    const normalizedQuery = searchQuery.trim().toLowerCase();
-    const filtered = products.filter((product) => {
-      if (activeFilter !== 'todos' && product.categoria !== activeFilter) {
-        return false;
-      }
-      if (!normalizedQuery) return true;
-      const haystack = [
-        product.nombre,
-        product.spec,
-        product.detalle,
-        product.badge || '',
-        ...product.variantes.map((v) => v.label),
-      ]
-        .join(' ')
-        .toLowerCase();
-      return haystack.includes(normalizedQuery);
-    });
+  const searchIndex = useMemo(() => {
+    const labels = new Map(categoryTabs.map(tab => [tab.codigo, tab.nombre]));
+    return new Map(products.map(product => [product.id, indexCatalogFields([
+      product.nombre, product.spec, product.detalle, product.badge || '',
+      labels.get(product.categoria) || CATEGORY_LABELS[product.categoria] || product.categoria,
+      ...product.variantes.map(v => v.label),
+    ])]));
+  }, [products, categoryTabs]);
 
-    return [...filtered].sort((a, b) => {
-      const aPrice = applyDiscount(a.precioBase, a.descuentoPct || 0);
-      const bPrice = applyDiscount(b.precioBase, b.descuentoPct || 0);
-      if (sortBy === 'precio-asc') return aPrice - bPrice;
-      if (sortBy === 'precio-desc') return bPrice - aPrice;
+  const sortedProducts = useMemo(() => {
+    const terms = catalogQueryTerms(searchQuery);
+    const filtered = products.filter(product =>
+      (activeFilter === 'todos' || product.categoria === activeFilter) &&
+      matchesIndexedCatalog(searchIndex.get(product.id) ?? '', terms),
+    );
+
+    return filtered.sort((a, b) => {
+      if (sortBy === 'precio-asc' || sortBy === 'precio-desc') {
+        const difference = applyDiscount(a.precioBase, a.descuentoPct || 0) - applyDiscount(b.precioBase, b.descuentoPct || 0);
+        return sortBy === 'precio-asc' ? difference : -difference;
+      }
       if (sortBy === 'nombre') return a.nombre.localeCompare(b.nombre, 'es');
       const aScore = a.badge || (a.descuentoPct ?? 0) > 0 ? 1 : 0;
       const bScore = b.badge || (b.descuentoPct ?? 0) > 0 ? 1 : 0;
       return bScore - aScore;
     });
-  }, [products, activeFilter, searchQuery, sortBy]);
+  }, [products, activeFilter, searchQuery, sortBy, searchIndex]);
 
   const activeCategoryName = useMemo(
     () =>
@@ -290,7 +282,7 @@ export function useCatalogController({ syncUrl = true }: { syncUrl?: boolean } =
     countByCategory,
     setActiveFilter: handleSetActiveFilter,
     setSearchQuery: handleSetSearchQuery,
-    setSortBy,
+    setSortBy: handleSetSortBy,
     clearFilters,
     selectVariant,
     addProduct,

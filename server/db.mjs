@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import { hashPassword } from './crypto.mjs';
 import { getEnvConfig } from './env.mjs';
@@ -173,6 +174,7 @@ CREATE TABLE IF NOT EXISTS pedidos (
   descuento_pago_pct REAL NOT NULL DEFAULT 0,
   descuento_pago_monto REAL NOT NULL DEFAULT 0,
   total REAL NOT NULL DEFAULT 0,
+  stock_confirmado INTEGER NOT NULL DEFAULT 1 CHECK (stock_confirmado IN (0, 1)),
   revertido INTEGER NOT NULL DEFAULT 0 CHECK (revertido IN (0, 1)),
   revertido_at TEXT,
   revertido_motivo TEXT,
@@ -217,211 +219,15 @@ CREATE INDEX IF NOT EXISTS idx_pedido_items_pedido ON pedido_items(pedido_id);
 CREATE INDEX IF NOT EXISTS idx_transaccion_logs_pedido ON transaccion_logs(pedido_id);
 `;
 
-const POSTGRES_SCHEMA_SQL = `
-CREATE TABLE IF NOT EXISTS perfiles (
-  id SERIAL PRIMARY KEY,
-  codigo VARCHAR(40) NOT NULL UNIQUE,
-  nombre VARCHAR(120) NOT NULL UNIQUE,
-  descripcion TEXT NOT NULL DEFAULT '',
-  es_sistema BOOLEAN NOT NULL DEFAULT FALSE,
-  activo BOOLEAN NOT NULL DEFAULT TRUE,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  deleted_at TIMESTAMPTZ
+const POSTGRES_SCHEMA_PATH = fileURLToPath(
+  new URL('../database/schema.postgresql.sql', import.meta.url),
 );
 
-CREATE TABLE IF NOT EXISTS modulos (
-  id SERIAL PRIMARY KEY,
-  codigo VARCHAR(40) NOT NULL UNIQUE,
-  nombre VARCHAR(120) NOT NULL UNIQUE,
-  descripcion TEXT NOT NULL DEFAULT '',
-  ruta VARCHAR(120) NOT NULL UNIQUE,
-  icono VARCHAR(60) NOT NULL DEFAULT 'layout-dashboard',
-  orden INTEGER NOT NULL DEFAULT 0,
-  activo BOOLEAN NOT NULL DEFAULT TRUE
-);
-
-CREATE TABLE IF NOT EXISTS perfil_modulos (
-  perfil_id INTEGER NOT NULL REFERENCES perfiles(id) ON DELETE CASCADE,
-  modulo_id INTEGER NOT NULL REFERENCES modulos(id) ON DELETE CASCADE,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  PRIMARY KEY (perfil_id, modulo_id)
-);
-
-CREATE TABLE IF NOT EXISTS usuarios (
-  id SERIAL PRIMARY KEY,
-  nombre VARCHAR(120) NOT NULL,
-  email VARCHAR(160) NOT NULL UNIQUE,
-  whatsapp VARCHAR(30),
-  password_hash TEXT NOT NULL,
-  perfil_id INTEGER NOT NULL REFERENCES perfiles(id),
-  email_verificado BOOLEAN NOT NULL DEFAULT FALSE,
-  activo BOOLEAN NOT NULL DEFAULT TRUE,
-  deleted_at TIMESTAMPTZ,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-
-CREATE TABLE IF NOT EXISTS sesiones (
-  id SERIAL PRIMARY KEY,
-  token_hash CHAR(64) NOT NULL UNIQUE,
-  usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
-  ip VARCHAR(64),
-  user_agent TEXT,
-  expires_at TIMESTAMPTZ NOT NULL,
-  revoked_at TIMESTAMPTZ,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-
-CREATE TABLE IF NOT EXISTS email_tokens (
-  id SERIAL PRIMARY KEY,
-  usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
-  tipo VARCHAR(20) NOT NULL CHECK (tipo IN ('verificacion', 'recuperacion')),
-  token_hash CHAR(64) NOT NULL UNIQUE,
-  failed_attempts INTEGER NOT NULL DEFAULT 0,
-  expires_at TIMESTAMPTZ NOT NULL,
-  used_at TIMESTAMPTZ,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-
-CREATE TABLE IF NOT EXISTS email_outbox (
-  id SERIAL PRIMARY KEY,
-  para_email VARCHAR(160) NOT NULL,
-  asunto VARCHAR(200) NOT NULL,
-  cuerpo_texto TEXT NOT NULL,
-  cuerpo_html TEXT NOT NULL,
-  enlace_accion TEXT,
-  tipo VARCHAR(20) NOT NULL CHECK (tipo IN ('verificacion', 'recuperacion', 'notificacion')),
-  estado VARCHAR(20) NOT NULL CHECK (estado IN ('enviado_smtp', 'simulado_local', 'error')),
-  error_detalle TEXT,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-
-CREATE TABLE IF NOT EXISTS categorias (
-  id SERIAL PRIMARY KEY,
-  codigo VARCHAR(40) NOT NULL UNIQUE,
-  nombre VARCHAR(120) NOT NULL UNIQUE,
-  descripcion TEXT NOT NULL DEFAULT '',
-  activo BOOLEAN NOT NULL DEFAULT TRUE,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  deleted_at TIMESTAMPTZ
-);
-
-CREATE TABLE IF NOT EXISTS productos (
-  id SERIAL PRIMARY KEY,
-  codigo VARCHAR(40) NOT NULL UNIQUE,
-  nombre VARCHAR(160) NOT NULL UNIQUE,
-  categoria_id INTEGER NOT NULL REFERENCES categorias(id),
-  detalle TEXT NOT NULL DEFAULT '',
-  spec VARCHAR(160) NOT NULL DEFAULT '',
-  precio_base NUMERIC(12, 2) NOT NULL CHECK (precio_base >= 0),
-  descuento_pct NUMERIC(5, 2) NOT NULL DEFAULT 0 CHECK (descuento_pct >= 0 AND descuento_pct <= 99),
-  badge VARCHAR(60),
-  imagen TEXT NOT NULL DEFAULT '/images/product-taza.jpg',
-  alt TEXT NOT NULL DEFAULT '',
-  activo BOOLEAN NOT NULL DEFAULT TRUE,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  deleted_at TIMESTAMPTZ
-);
-
-CREATE TABLE IF NOT EXISTS producto_variantes (
-  id SERIAL PRIMARY KEY,
-  producto_id INTEGER NOT NULL REFERENCES productos(id) ON DELETE CASCADE,
-  codigo VARCHAR(40) NOT NULL,
-  label VARCHAR(120) NOT NULL,
-  extra_price NUMERIC(12, 2) NOT NULL DEFAULT 0 CHECK (extra_price >= 0),
-  stock INTEGER NOT NULL DEFAULT 0 CHECK (stock >= 0),
-  activo BOOLEAN NOT NULL DEFAULT TRUE,
-  UNIQUE (producto_id, codigo)
-);
-
-CREATE TABLE IF NOT EXISTS metodos_pago (
-  id SERIAL PRIMARY KEY,
-  codigo VARCHAR(40) NOT NULL UNIQUE,
-  nombre VARCHAR(120) NOT NULL UNIQUE,
-  descripcion TEXT NOT NULL DEFAULT '',
-  descuento_pct NUMERIC(5, 2) NOT NULL DEFAULT 0 CHECK (descuento_pct >= 0 AND descuento_pct <= 100),
-  activo BOOLEAN NOT NULL DEFAULT TRUE,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  deleted_at TIMESTAMPTZ
-);
-
-CREATE TABLE IF NOT EXISTS estados_pedido (
-  id SERIAL PRIMARY KEY,
-  codigo VARCHAR(40) NOT NULL UNIQUE,
-  nombre VARCHAR(120) NOT NULL UNIQUE,
-  color CHAR(7) NOT NULL DEFAULT '#4F5567',
-  orden INTEGER NOT NULL DEFAULT 0,
-  es_final BOOLEAN NOT NULL DEFAULT FALSE,
-  activo BOOLEAN NOT NULL DEFAULT TRUE,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  deleted_at TIMESTAMPTZ
-);
-
-CREATE TABLE IF NOT EXISTS pedidos (
-  id SERIAL PRIMARY KEY,
-  numero_pedido VARCHAR(40) NOT NULL UNIQUE,
-  usuario_id INTEGER REFERENCES usuarios(id),
-  cliente_nombre VARCHAR(120) NOT NULL,
-  cliente_email VARCHAR(160) NOT NULL,
-  cliente_telefono VARCHAR(30),
-  metodo_pago_id INTEGER NOT NULL REFERENCES metodos_pago(id),
-  estado_id INTEGER NOT NULL REFERENCES estados_pedido(id),
-  design_status VARCHAR(20) NOT NULL DEFAULT 'ready' CHECK (design_status IN ('ready', 'need-help')),
-  nota TEXT NOT NULL DEFAULT '',
-  subtotal NUMERIC(12, 2) NOT NULL DEFAULT 0,
-  descuento_mayorista_pct NUMERIC(5, 2) NOT NULL DEFAULT 0,
-  descuento_mayorista_monto NUMERIC(12, 2) NOT NULL DEFAULT 0,
-  descuento_pago_pct NUMERIC(5, 2) NOT NULL DEFAULT 0,
-  descuento_pago_monto NUMERIC(12, 2) NOT NULL DEFAULT 0,
-  total NUMERIC(12, 2) NOT NULL DEFAULT 0,
-  revertido BOOLEAN NOT NULL DEFAULT FALSE,
-  revertido_at TIMESTAMPTZ,
-  revertido_motivo TEXT,
-  revertido_por_usuario_id INTEGER REFERENCES usuarios(id),
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-
-CREATE TABLE IF NOT EXISTS pedido_items (
-  id SERIAL PRIMARY KEY,
-  pedido_id INTEGER NOT NULL REFERENCES pedidos(id) ON DELETE CASCADE,
-  producto_id INTEGER NOT NULL REFERENCES productos(id),
-  variante_id INTEGER NOT NULL REFERENCES producto_variantes(id),
-  producto_nombre VARCHAR(160) NOT NULL,
-  variante_label VARCHAR(120) NOT NULL,
-  cantidad INTEGER NOT NULL CHECK (cantidad > 0),
-  precio_unitario NUMERIC(12, 2) NOT NULL CHECK (precio_unitario >= 0),
-  subtotal NUMERIC(12, 2) NOT NULL CHECK (subtotal >= 0)
-);
-
-CREATE TABLE IF NOT EXISTS transaccion_logs (
-  id SERIAL PRIMARY KEY,
-  pedido_id INTEGER REFERENCES pedidos(id) ON DELETE SET NULL,
-  usuario_id INTEGER REFERENCES usuarios(id) ON DELETE SET NULL,
-  accion VARCHAR(30) NOT NULL CHECK (accion IN ('CREACION_COMMIT', 'CREACION_ROLLBACK', 'CAMBIO_ESTADO', 'REVERSION_ROLLBACK')),
-  detalle TEXT NOT NULL,
-  metadata_json JSONB,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-
-CREATE INDEX IF NOT EXISTS idx_usuarios_perfil ON usuarios(perfil_id);
-CREATE INDEX IF NOT EXISTS idx_usuarios_activo ON usuarios(activo);
-CREATE INDEX IF NOT EXISTS idx_sesiones_usuario ON sesiones(usuario_id);
-CREATE INDEX IF NOT EXISTS idx_sesiones_expires ON sesiones(expires_at);
-CREATE INDEX IF NOT EXISTS idx_email_tokens_usuario ON email_tokens(usuario_id);
-CREATE INDEX IF NOT EXISTS idx_email_tokens_expires ON email_tokens(expires_at);
-CREATE INDEX IF NOT EXISTS idx_productos_categoria ON productos(categoria_id);
-CREATE INDEX IF NOT EXISTS idx_variantes_producto ON producto_variantes(producto_id);
-CREATE INDEX IF NOT EXISTS idx_pedidos_usuario ON pedidos(usuario_id);
-CREATE INDEX IF NOT EXISTS idx_pedidos_estado ON pedidos(estado_id);
-CREATE INDEX IF NOT EXISTS idx_pedido_items_pedido ON pedido_items(pedido_id);
-CREATE INDEX IF NOT EXISTS idx_transaccion_logs_pedido ON transaccion_logs(pedido_id);
-`;
+function loadPostgresSchemaSql() {
+  return fs
+    .readFileSync(POSTGRES_SCHEMA_PATH, 'utf8')
+    .replace(/^\s*(?:BEGIN|COMMIT)\s*;\s*$/gm, '');
+}
 
 const SEED_MODULES = [
   {
@@ -668,6 +474,7 @@ const SEED_PAYMENT_METHODS = [
     descripcion: 'Pago presencial en el taller al retirar el pedido.',
     descuento_pct: 0,
   },
+  { codigo: 'a_coordinar', nombre: 'A coordinar por WhatsApp', descripcion: 'Pago a convenir con el taller.', descuento_pct: 0 },
 ];
 
 const SEED_ORDER_STATUSES = [
@@ -751,34 +558,43 @@ let savepointSeq = 0;
 function wrapSqliteDb(rawDb) {
   let txQueue = Promise.resolve();
 
+  async function isolated(executor, operation) {
+    if (executor._isSqliteTx) return operation();
+    const release = await executor._acquireTxLock();
+    try { return operation(); } finally { release(); }
+  }
+
   const adapter = {
     engine: 'sqlite',
     raw: rawDb,
     _isSqliteTx: false,
-    _acquireTxLock() {
+    async _acquireTxLock() {
       let release;
       const next = new Promise((resolve) => {
         release = resolve;
       });
       const prev = txQueue;
       txQueue = txQueue.then(() => next);
-      return prev.then(() => release);
+      await prev;
+      return release;
     },
     prepare(sql) {
       return rawDb.prepare(sql);
     },
     async get(sql, params = []) {
-      return rawDb.prepare(sql).get(...normalizeSqliteParams(params));
+      return isolated(this, () => rawDb.prepare(sql).get(...normalizeSqliteParams(params)));
     },
     async all(sql, params = []) {
-      return rawDb.prepare(sql).all(...normalizeSqliteParams(params));
+      return isolated(this, () => rawDb.prepare(sql).all(...normalizeSqliteParams(params)));
     },
     async run(sql, params = []) {
-      const info = rawDb.prepare(sql).run(...normalizeSqliteParams(params));
-      return {
-        lastInsertRowid: info.lastInsertRowid !== undefined ? Number(info.lastInsertRowid) : null,
-        changes: Number(info.changes ?? 0),
-      };
+      return isolated(this, () => {
+        const info = rawDb.prepare(sql).run(...normalizeSqliteParams(params));
+        return {
+          lastInsertRowid: info.lastInsertRowid !== undefined ? Number(info.lastInsertRowid) : null,
+          changes: Number(info.changes ?? 0),
+        };
+      });
     },
     async close() {
       rawDb.close();
@@ -884,14 +700,16 @@ export async function runInTransaction(db, fn) {
   const releaseLock = await db._acquireTxLock();
   const tx = Object.create(db);
   tx._isSqliteTx = true;
-  db.raw.exec('BEGIN IMMEDIATE');
+  let began = false;
   try {
+    db.raw.exec('BEGIN IMMEDIATE');
+    began = true;
     const result = await fn(tx);
     db.raw.exec('COMMIT');
     return result;
   } catch (err) {
     try {
-      db.raw.exec('ROLLBACK');
+      if (began) db.raw.exec('ROLLBACK');
     } catch {
       // Already rolled back
     }
@@ -906,7 +724,9 @@ export async function runInTransaction(db, fn) {
 // ============================================================================
 
 async function seedDatabase(db, config) {
-  const initialAdminPasswordHash = await hashPassword(config.adminSeed.password);
+  const existingUsers = Number((await db.get('SELECT COUNT(*) AS c FROM usuarios'))?.c || 0);
+  const initialAdminPasswordHash =
+    existingUsers === 0 ? await hashPassword(config.adminSeed.password) : null;
   await runInTransaction(db, async (tx) => {
     // 1. Modules
     for (const m of SEED_MODULES) {
@@ -960,6 +780,8 @@ async function seedDatabase(db, config) {
     const adminProfile = await tx.get('SELECT id FROM perfiles WHERE codigo = ?', ['admin']);
     const userCount = Number((await tx.get('SELECT COUNT(*) AS c FROM usuarios'))?.c || 0);
     if (userCount === 0 && adminProfile) {
+      const passwordHash =
+        initialAdminPasswordHash || (await hashPassword(config.adminSeed.password));
       await tx.run(
         `INSERT INTO usuarios (nombre, email, whatsapp, password_hash, perfil_id, email_verificado, activo)
          VALUES (?, ?, ?, ?, ?, TRUE, TRUE)`,
@@ -967,19 +789,16 @@ async function seedDatabase(db, config) {
           config.adminSeed.name,
           config.adminSeed.email,
           '+54 9 11 4567-8900',
-          initialAdminPasswordHash,
+          passwordHash,
           adminProfile.id,
         ],
       );
     } else if (adminProfile) {
       const soleAdminLower = config.soleAdminEmail.toLowerCase();
-      // Ensure the sole admin account always holds the admin profile on migrated databases
-      await tx.run(
-        `UPDATE usuarios
-         SET perfil_id = ?, activo = TRUE, deleted_at = NULL, updated_at = datetime('now')
-         WHERE lower(email) = ? AND (perfil_id <> ? OR activo = FALSE OR deleted_at IS NOT NULL)`,
-        [adminProfile.id, soleAdminLower, adminProfile.id],
-      );
+      // Never promote or reactivate a previously registered account on boot.
+      // A missing/invalid administrator requires explicit operator recovery.
+      const trustedAdmin = await tx.get('SELECT id FROM usuarios WHERE lower(email) = ? AND perfil_id = ? AND activo = TRUE AND email_verificado = TRUE AND deleted_at IS NULL', [soleAdminLower, adminProfile.id]);
+      if (!trustedAdmin) throw new Error('Administrador de confianza ausente o inválido; recuperación manual requerida.');
       // Demote any legacy admin accounts outside SOLE_ADMIN_EMAIL to cliente
       if (clientProfile) {
         await tx.run(
@@ -1112,46 +931,88 @@ export async function createDatabase(databasePath, envOverrides = {}) {
     );
   }
 
+  if (!rawDb.prepare('PRAGMA table_info(pedidos)').all().some(c => c.name === 'stock_confirmado')) {
+    rawDb.exec('ALTER TABLE pedidos ADD COLUMN stock_confirmado INTEGER NOT NULL DEFAULT 1 CHECK (stock_confirmado IN (0, 1));');
+  }
+  if (!rawDb.prepare('PRAGMA table_info(usuarios)').all().some(c => c.name === 'admin_mfa_last_step')) {
+    rawDb.exec('ALTER TABLE usuarios ADD COLUMN admin_mfa_last_step INTEGER');
+  }
+  if (!rawDb.prepare('PRAGMA table_info(sesiones)').all().some(c => c.name === 'admin_mfa_tag')) {
+    rawDb.exec('ALTER TABLE sesiones ADD COLUMN admin_mfa_tag TEXT');
+  }
   const db = wrapSqliteDb(rawDb);
   await seedDatabase(db, config);
   return db;
 }
 
-async function createPostgresDatabase(databaseUrl, envOverrides = {}) {
-  const config = getEnvConfig(envOverrides);
-  const url = (databaseUrl || config.databaseUrl || '').trim();
-  if (!url) {
-    throw new Error('DATABASE_URL no está configurado para PostgreSQL.');
+// Normalize TLS before pg parses the connection string. In production a
+// remote database must never negotiate plaintext or skip hostname validation.
+export function buildPostgresPoolOptions(databaseUrl, config) {
+  const value = String(databaseUrl || '').trim();
+  let parsed;
+  try {
+    parsed = new URL(value);
+    if (!['postgresql:', 'postgres:'].includes(parsed.protocol) || !parsed.hostname || parsed.hash) throw new Error();
+  } catch {
+    throw new Error('DATABASE_URL debe ser una URL PostgreSQL válida.');
   }
-
-  const needsCloudSsl =
-    config.databaseSsl ||
-    /supabase\.(co|com)|neon\.tech|sslmode=require/i.test(url);
-
-  const poolOptions = {
-    connectionString: url,
-    max: needsCloudSsl ? 10 : 15,
+  let useTls = config.databaseSsl || /supabase\.(co|com)|neon\.tech|sslmode=require/i.test(value);
+  if (config.isProduction) {
+    const loopback = ['localhost','127.0.0.1','[::1]'].includes(parsed.hostname.toLowerCase());
+    for (const key of parsed.searchParams.keys()) {
+      const name = key.toLowerCase();
+      if (['host','hostaddr','port'].includes(name)) throw new Error('DATABASE_URL no puede redefinir el host o puerto mediante parámetros.');
+      if ((name.startsWith('ssl') || name === 'uselibpqcompat') &&
+          (key !== name || parsed.searchParams.getAll(key).length !== 1)) {
+        throw new Error('Parámetros TLS de DATABASE_URL ambiguos.');
+      }
+    }
+    const mode = parsed.searchParams.get('sslmode');
+    const ssl = parsed.searchParams.get('ssl');
+    if ((mode !== null && !['require','verify-ca','verify-full'].includes(mode)) ||
+        (ssl !== null && ssl !== 'true')) {
+      throw new Error('DATABASE_URL contiene una configuración TLS insegura.');
+    }
+    useTls = !loopback || Boolean(config.databaseSsl || mode || ssl || parsed.searchParams.has('sslrootcert') || parsed.searchParams.has('sslcert') || parsed.searchParams.has('sslkey'));
+    parsed.searchParams.delete('ssl');
+    parsed.searchParams.delete('uselibpqcompat');
+    parsed.searchParams.delete('sslmode');
+    if (useTls) parsed.searchParams.set('sslmode','verify-full');
+  }
+  const options = {
+    connectionString: config.isProduction ? parsed.toString() : value,
+    max: useTls ? 10 : 15,
     idleTimeoutMillis: 30000,
     connectionTimeoutMillis: 15000,
   };
-  if (needsCloudSsl) {
-    poolOptions.ssl = { rejectUnauthorized: config.databaseRejectUnauthorized };
-  }
+  if (useTls) options.ssl = { rejectUnauthorized: config.isProduction || config.databaseRejectUnauthorized };
+  else if (config.isProduction) options.ssl = false;
+  return options;
+}
+
+async function createPostgresDatabase(databaseUrl, envOverrides = {}) {
+  const config = getEnvConfig(envOverrides);
+  const poolOptions = buildPostgresPoolOptions(databaseUrl || config.databaseUrl, config);
 
   const pool = new pg.Pool(poolOptions);
   pool.on('error', (err) => {
-    console.error('[PostgreSQL Pool Error]', err);
+    console.error('[PostgreSQL Pool Error]');
   });
 
   const db = createPgExecutor(pool, pool, 0);
   try {
-    await db.exec(POSTGRES_SCHEMA_SQL);
-    await db.exec(
-      'ALTER TABLE email_tokens ADD COLUMN IF NOT EXISTS failed_attempts INTEGER NOT NULL DEFAULT 0;',
-    );
-    await db.exec(
-      'ALTER TABLE productos ADD COLUMN IF NOT EXISTS descuento_pct NUMERIC(5, 2) NOT NULL DEFAULT 0 CHECK (descuento_pct >= 0 AND descuento_pct <= 99);',
-    );
+    await db.exec(`
+      ${loadPostgresSchemaSql()}
+      ALTER TABLE email_tokens ADD COLUMN IF NOT EXISTS failed_attempts INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE productos ADD COLUMN IF NOT EXISTS descuento_pct NUMERIC(5, 2) NOT NULL DEFAULT 0 CHECK (descuento_pct >= 0 AND descuento_pct <= 99);
+      ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS stock_confirmado BOOLEAN NOT NULL DEFAULT TRUE;
+      ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS admin_mfa_last_step BIGINT;
+      ALTER TABLE sesiones ADD COLUMN IF NOT EXISTS admin_mfa_tag TEXT;
+      CREATE TABLE IF NOT EXISTS security_rate_limits (
+        bucket CHAR(64) PRIMARY KEY, hits INTEGER NOT NULL CHECK (hits > 0), reset_at TIMESTAMPTZ NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS security_rate_limits_expiry ON security_rate_limits(reset_at);
+    `);
     await seedDatabase(db, config);
     return db;
   } catch (err) {

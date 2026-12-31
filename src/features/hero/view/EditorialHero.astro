@@ -1,0 +1,51 @@
+---
+import { ArrowDown, ArrowUpRight, Check } from 'lucide-react';
+import './editorial-hero.css';
+---
+
+<section class="pf-editorial-hero" aria-labelledby="hero-title">
+  <div class="pf-hero-picture">
+    <img
+      src="/images/taller-1536.webp"
+      srcset="/images/taller-828.webp 828w, /images/taller-1536.webp 1536w"
+      sizes="100vw"
+      width="1536" height="1024" fetchpriority="high" decoding="async"
+      alt="" data-hero-cover
+    />
+  </div>
+  <div class="pf-hero-content">
+    <p class="pf-hero-label"><span></span> Sublimación personalizada</p>
+    <h1 id="hero-title"><span>Ideas que</span><span>toman forma.</span></h1>
+    <p class="pf-hero-intro">Tu foto, tu marca, tu estilo. Creamos piezas únicas con muestra digital antes de imprimir.</p>
+    <div class="pf-hero-buttons">
+      <a href="/catalogo" class="pf-hero-primary">Explorar catálogo <ArrowUpRight size={19} aria-hidden="true" /></a>
+      <a href="#personalizar" class="pf-hero-secondary">Probá tu diseño</a>
+    </div>
+  </div>
+  <div class="pf-hero-bottom">
+    <ul aria-label="Ventajas de PFstudio">
+      <li><Check size={15} aria-hidden="true" /> Desde 1 unidad</li>
+      <li><Check size={15} aria-hidden="true" /> Muestra digital gratis</li>
+      <li><Check size={15} aria-hidden="true" /> Envíos a todo el país</li>
+    </ul>
+    <a href="#category-title" data-scroll-down class="pf-hero-down" aria-label="Descubrí más: explorar categorías">
+      <span>Descubrí más</span><span class="pf-scroll-orb"><ArrowDown size={22} aria-hidden="true" /></span>
+    </a>
+  </div>
+</section>
+
+<script>
+  import { smoothScrollToElement } from '@shared/lib/scrollToTop';
+  const link = document.querySelector<HTMLAnchorElement>('[data-scroll-down]');
+  link?.addEventListener('click', event => {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const target = document.getElementById('category-title');
+    if (!target) return;
+    event.preventDefault();
+    // Keep the destination addressable and move keyboard focus without a second scroll.
+    history.replaceState(history.state, '', '#category-title');
+    target.setAttribute('tabindex', '-1');
+    target.focus({ preventScroll: true });
+    smoothScrollToElement(target);
+  });
+</script>

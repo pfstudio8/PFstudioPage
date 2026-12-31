@@ -1,45 +1,41 @@
 import { SITE_CONFIG } from '@shared/config/site';
 
-interface BenefitItem {
-  title: string;
-  desc: string;
-  barColor: string;
-}
+export const HERO_PRODUCTS = [
+  { label: 'Botellas térmicas', query: 'botella', x: 25, y: 34 },
+  { label: 'Tote bags', query: 'tote', x: 87, y: 29 },
+  { label: 'Tazas', query: 'taza', x: 16, y: 76 },
+] as const;
 
-export const HERO_CONTENT = {
-  headline: 'Tu diseño en piezas que no se destiñen.',
-  headlineLines: ['Tu diseño en', 'piezas que no', 'se destiñen.'],
-  subcopy:
-    'Sublimamos tazas, indumentaria, botellas térmicas y kits corporativos a pedido. Enviás tu archivo y revisás la muestra digital sin cargo antes de pasar a prensa.',
-  primaryCta: { href: '/catalogo', label: 'Explorar catálogo' },
-  secondaryCta: { href: '#empresas', label: 'Cotizar mayorista' },
-  showcaseImage: {
-    src: '/images/hero-showcase.jpg',
-    width: 1200,
-    height: 896,
-    alt: 'Taza cerámica, remera, botella térmica y tote bag sublimados con diseños CMYK a todo color',
+export const PRINTS = [
+  {
+    name: 'Flor',
+    image: 'flor',
+    ink: '#123ac9',
+    paper: '#e0ebff',
+    photoBase: '/images/taller',
+    alt: 'Taza de flores, botella amarilla y bolsa de tela con tu estampa',
   },
-} as const;
+  {
+    name: 'Cerezas',
+    image: 'cerezas',
+    ink: '#cf1746',
+    paper: '#ffe0e7',
+    photoBase: '/images/taller-cerezas',
+    alt: 'Taza de cerezas, botella rosa pastel y bolsa de tela con tu estampa',
+  },
+  {
+    name: 'Planeta',
+    image: 'planeta',
+    ink: '#6024b6',
+    paper: '#ede2ff',
+    photoBase: '/images/taller-planeta',
+    alt: 'Taza de planetas, botella lila pastel y bolsa de tela con tu estampa',
+  },
+] as const;
 
-export const BENEFITS: BenefitItem[] = [
-  {
-    title: 'Tinta fundida sin relieve',
-    desc: 'Se integra en cerámica y tela: resiste lavados intensos y microondas sin cuarteo.',
-    barColor: 'bg-cmyk-cyan',
-  },
-  {
-    title: 'Muestra digital previa',
-    desc: 'Ajustamos encuadre y tonos por WhatsApp y solo prensamos cuando nos das el OK.',
-    barColor: 'bg-cmyk-magenta',
-  },
-  {
-    title: `Listo en ${SITE_CONFIG.productionTime}`,
-    desc: 'Producción ágil en taller propio sin intermediarios, desde 1 unidad o tiradas grandes.',
-    barColor: 'bg-cmyk-yellow',
-  },
-  {
-    title: 'Factura A/B y envíos',
-    desc: 'Retiro por taller en CABA o despacho asegurado por correo y motomensajería a todo el país.',
-    barColor: 'bg-ink',
-  },
-];
+export const BENEFITS = [
+  { icon: 'box', title: 'Desde 1 unidad', desc: 'Sin pedido mínimo' },
+  { icon: 'proof', title: 'Muestra digital gratis', desc: 'Aprobás antes de imprimir' },
+  { icon: 'clock', title: 'Producción rápida', desc: `En ${SITE_CONFIG.productionTime}` },
+  { icon: 'truck', title: 'Envíos a todo el país', desc: 'O retirás en CABA' },
+] as const;

@@ -1,7 +1,6 @@
 export interface WholesaleTier {
   minQty: number;
   discountPct: number;
-  label: string;
 }
 
 export const SITE_CONFIG = {
@@ -18,8 +17,8 @@ export const SITE_CONFIG = {
   location: 'CABA, envíos a todo el país',
   productionTime: '48 hs hábiles',
   wholesaleTiers: [
-    { minQty: 10, discountPct: 15, label: '10+ u.' },
-    { minQty: 30, discountPct: 25, label: '30+ u.' },
-    { minQty: 100, discountPct: 30, label: '100+ u.' },
+    { minQty: 10, discountPct: 15 },
+    { minQty: 30, discountPct: 25 },
+    { minQty: 100, discountPct: 30 },
   ] satisfies WholesaleTier[],
 } as const;

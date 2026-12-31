@@ -55,14 +55,14 @@ export default function FaqAccordionView() {
                     onClick={() => toggleItem(item.id)}
                     className="w-full py-5 text-left flex items-center justify-between gap-4 cursor-pointer group focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
                   >
-                    <span className="font-display text-base sm:text-[17px] font-bold tracking-[-0.015em] text-ink group-hover:text-primary transition-colors">
+                    <span className="font-display text-base sm:text-[17px] font-bold tracking-[-0.015em] text-ink [@media(hover:hover)_and_(pointer:fine)]:group-hover:text-primary transition-colors">
                       {item.pregunta}
                     </span>
                     <span
-                      className={`w-7 h-7 rounded-full inline-flex items-center justify-center shrink-0 transition-[background-color,color,transform] duration-200 ease-[var(--ease-out)] motion-reduce:transition-colors ${
+                      className={`w-7 h-7 rounded-full inline-flex items-center justify-center shrink-0 transition-[background-color,color,transform] duration-200 ease-[var(--ease-out)] group-active:scale-95 motion-reduce:transition-colors ${
                         isOpen
                           ? 'bg-primary text-on-primary'
-                          : 'bg-surface-low text-ink-muted group-hover:bg-surface-container group-hover:text-ink'
+                          : 'bg-surface-low text-ink-muted [@media(hover:hover)_and_(pointer:fine)]:group-hover:bg-surface-container [@media(hover:hover)_and_(pointer:fine)]:group-hover:text-ink'
                       }`}
                       aria-hidden="true"
                     >

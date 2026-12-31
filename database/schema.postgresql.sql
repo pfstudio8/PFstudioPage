@@ -1,7 +1,7 @@
 -- ==============================================================================
 -- PFstudio E-commerce — Esquema relacional para PostgreSQL 15+
 -- Equivalente de producción del esquema SQLite utilizado localmente en server/db.mjs
--- Incluye las 16 tablas intervinientes con integridad referencial y soporte ACID.
+-- Incluye las 15 tablas intervinientes con integridad referencial y soporte ACID.
 -- ==============================================================================
 
 BEGIN;
@@ -104,6 +104,7 @@ CREATE TABLE IF NOT EXISTS productos (
   detalle TEXT NOT NULL DEFAULT '',
   spec VARCHAR(160) NOT NULL DEFAULT '',
   precio_base NUMERIC(12, 2) NOT NULL CHECK (precio_base >= 0),
+  descuento_pct NUMERIC(5, 2) NOT NULL DEFAULT 0 CHECK (descuento_pct >= 0 AND descuento_pct <= 99),
   badge VARCHAR(60),
   imagen TEXT NOT NULL DEFAULT '/images/product-taza.jpg',
   alt TEXT NOT NULL DEFAULT '',
@@ -166,6 +167,7 @@ CREATE TABLE IF NOT EXISTS pedidos (
   descuento_pago_pct NUMERIC(5, 2) NOT NULL DEFAULT 0,
   descuento_pago_monto NUMERIC(12, 2) NOT NULL DEFAULT 0,
   total NUMERIC(12, 2) NOT NULL DEFAULT 0,
+  stock_confirmado BOOLEAN NOT NULL DEFAULT TRUE,
   revertido BOOLEAN NOT NULL DEFAULT FALSE,
   revertido_at TIMESTAMPTZ,
   revertido_motivo TEXT,
@@ -196,17 +198,6 @@ CREATE TABLE IF NOT EXISTS transaccion_logs (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE TABLE IF NOT EXISTS auditoria_usuarios (
-  id SERIAL PRIMARY KEY,
-  usuario_id INTEGER REFERENCES usuarios(id) ON DELETE SET NULL,
-  usuario_nombre VARCHAR(120),
-  usuario_email VARCHAR(160),
-  evento VARCHAR(40) NOT NULL,
-  detalle TEXT NOT NULL,
-  ip VARCHAR(64),
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-
 CREATE INDEX IF NOT EXISTS idx_usuarios_perfil ON usuarios(perfil_id);
 CREATE INDEX IF NOT EXISTS idx_usuarios_activo ON usuarios(activo);
 CREATE INDEX IF NOT EXISTS idx_sesiones_usuario ON sesiones(usuario_id);
@@ -219,7 +210,5 @@ CREATE INDEX IF NOT EXISTS idx_pedidos_usuario ON pedidos(usuario_id);
 CREATE INDEX IF NOT EXISTS idx_pedidos_estado ON pedidos(estado_id);
 CREATE INDEX IF NOT EXISTS idx_pedido_items_pedido ON pedido_items(pedido_id);
 CREATE INDEX IF NOT EXISTS idx_transaccion_logs_pedido ON transaccion_logs(pedido_id);
-CREATE INDEX IF NOT EXISTS idx_auditoria_usuarios_created ON auditoria_usuarios(created_at);
-CREATE INDEX IF NOT EXISTS idx_auditoria_usuarios_evento ON auditoria_usuarios(evento);
 
 COMMIT;

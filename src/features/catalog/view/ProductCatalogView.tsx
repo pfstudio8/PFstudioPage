@@ -1,4 +1,6 @@
-import { ArrowUpRight } from 'lucide-react';
+import { ArrowUpRight, ArrowLeft, ArrowRight } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { initRailKeyboard, scrollRail } from '@shared/lib/storefrontMotion';
 import { useCatalogController } from '../controller/useCatalogController';
 import ProductCard from './ProductCard';
 
@@ -10,18 +12,35 @@ export default function ProductCatalogView() {
   });
 
   const featuredCards = cards.slice(0, FEATURED_LIMIT);
+  const rail = useRef<HTMLDivElement>(null);
+  const [edges, setEdges] = useState({ start: true, end: false });
+  useEffect(() => {
+    const el = rail.current;
+    if (!el) return;
+    const cleanupKeyboard = initRailKeyboard(el);
+    const update = () => {
+      const start = el.scrollLeft <= 2;
+      const end = el.scrollLeft + el.clientWidth >= el.scrollWidth - 2;
+      setEdges(prev => prev.start === start && prev.end === end ? prev : { start, end });
+    };
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(update) : null;
+    observer?.observe(el);
+    Array.from(el.children).forEach(child => observer?.observe(child));
+    el.addEventListener('scroll', update, { passive: true });
+    update();
+    return () => { cleanupKeyboard(); observer?.disconnect(); el.removeEventListener('scroll', update); };
+  }, [featuredCards.length]);
 
   return (
-    <section id="productos" className="max-w-[1280px] mx-auto px-5 sm:px-6 lg:px-8 py-16 md:py-24">
+    <section id="productos" className="pf-featured max-w-[1280px] mx-auto px-5 sm:px-6 lg:px-8 py-16 md:py-24">
       {/* Editorial Section Header + Direct Full Catalog Link */}
-      <div className="mb-10 sm:mb-12 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+      <div data-pf-reveal className="mb-6 sm:mb-8 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <h2 className="font-display text-[clamp(1.85rem,3.4vw,2.6rem)] leading-[1.06] font-bold tracking-[-0.03em] text-ink text-balance">
             Productos destacados
           </h2>
           <p className="text-[15px] sm:text-base text-ink-muted mt-2.5 max-w-[54ch] leading-relaxed text-pretty">
-            Las piezas más pedidas del taller. Elegí tu variante, tocá la foto para ver la ficha o
-            sumala directo al carrito.
+            Descubrí nuestras piezas más elegidas. Deslizá para explorar y elegí cómo personalizarlas.
           </p>
         </div>
 
@@ -40,18 +59,25 @@ export default function ProductCatalogView() {
         </a>
       </div>
 
-      {/* Balanced 3x2 Featured Product Grid aligned flush to 1280px editorial grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+      <div className="pf-rail-tools">
+        <span>Explorá con las flechas</span>
+        <div>
+          <button type="button" aria-label="Productos anteriores" aria-controls="featured-rail" disabled={edges.start} onClick={() => rail.current && scrollRail(rail.current, -1)}><ArrowLeft size={20} aria-hidden="true" /></button>
+          <button type="button" aria-label="Productos siguientes" aria-controls="featured-rail" disabled={edges.end} onClick={() => rail.current && scrollRail(rail.current, 1)}><ArrowRight size={20} aria-hidden="true" /></button>
+        </div>
+      </div>
+      <div ref={rail} id="featured-rail" className="pf-featured-rail pf-scroll-rail no-scrollbar" tabIndex={0} role="region" aria-label="Productos destacados; desplazamiento horizontal">
         {featuredCards.map((card) => (
-          <ProductCard
-            key={card.product.id}
-            product={card.product}
-            activeVariant={card.activeVariant}
-            displayPrice={card.displayPrice}
-            isJustAdded={card.isJustAdded}
-            onSelectVariant={selectVariant}
-            onAdd={addProduct}
-          />
+          <div className="pf-rail-card" key={card.product.id}>
+            <ProductCard
+              product={card.product}
+              activeVariant={card.activeVariant}
+              displayPrice={card.displayPrice}
+              isJustAdded={card.isJustAdded}
+              onSelectVariant={selectVariant}
+              onAdd={addProduct}
+            />
+          </div>
         ))}
       </div>
     </section>
