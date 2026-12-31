@@ -129,17 +129,16 @@ export function createProductionServer({
           // Do not expose protected files through aliases/symlinks under a public URL.
           if (realFile !== resolved) continue;
 
-          let stat;
-          try {
-            stat = await fs.promises.stat(realFile);
-          } catch {
-            continue;
-          }
-          if (!stat.isFile()) continue;
-
           const ext = path.extname(realFile).toLowerCase();
           if (!Object.hasOwn(MIME_TYPES, ext)) continue;
-          const html = ext === '.html' && config.isProduction ? await fs.promises.readFile(realFile) : null;
+          let handle;
+          try { handle = await fs.promises.open(realFile, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0)); }
+          catch { continue; }
+          let streamOwnsHandle = false;
+          try {
+          const stat = await handle.stat();
+          if (!stat.isFile()) continue;
+          const html = ext === '.html' && config.isProduction ? await handle.readFile() : null;
           const fileSecurity = html ? staticHtmlSecurityHeaders(secHeaders, html.toString('utf8')) : secHeaders;
           const cacheHeaders = isPrivatePagePath
             ? { 'Cache-Control': 'no-store, private', Pragma: 'no-cache' }
@@ -168,9 +167,10 @@ export function createProductionServer({
           } else if (html) {
             res.end(html);
           } else {
-            const stream = fs.createReadStream(realFile);
+            const stream = handle.createReadStream({autoClose:true});
+            streamOwnsHandle = true;
             stream.on('error', (err) => {
-              console.error('[Static Stream Error]', err);
+              console.error('[Static Stream Error]');
               if (!res.headersSent) {
                 res.writeHead(500, {
                   ...secHeaders,
@@ -183,6 +183,9 @@ export function createProductionServer({
               if (!stream.destroyed) stream.destroy();
             });
             stream.pipe(res);
+          }
+          } finally {
+            if (!streamOwnsHandle) await handle.close();
           }
           return;
         }

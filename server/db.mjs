@@ -972,6 +972,10 @@ async function createPostgresDatabase(databaseUrl, envOverrides = {}) {
       ALTER TABLE email_tokens ADD COLUMN IF NOT EXISTS failed_attempts INTEGER NOT NULL DEFAULT 0;
       ALTER TABLE productos ADD COLUMN IF NOT EXISTS descuento_pct NUMERIC(5, 2) NOT NULL DEFAULT 0 CHECK (descuento_pct >= 0 AND descuento_pct <= 99);
       ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS stock_confirmado BOOLEAN NOT NULL DEFAULT TRUE;
+      CREATE TABLE IF NOT EXISTS security_rate_limits (
+        bucket CHAR(64) PRIMARY KEY, hits INTEGER NOT NULL CHECK (hits > 0), reset_at TIMESTAMPTZ NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS security_rate_limits_expiry ON security_rate_limits(reset_at);
     `);
     await seedDatabase(db, config);
     return db;

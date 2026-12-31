@@ -139,19 +139,14 @@ export default function NotificationCenterView() {
       const rawFlash = window.sessionStorage?.getItem(PF_FLASH_TOAST_KEY);
       if (rawFlash) {
         window.sessionStorage.removeItem(PF_FLASH_TOAST_KEY);
-        const parsed = JSON.parse(rawFlash) as {
-          tone?: NotificationTone;
-          title?: string;
-          message?: string;
-          durationMs?: number;
-        };
-        if (parsed?.title) {
-          notify({
-            tone: parsed.tone || 'info',
-            title: parsed.title,
-            message: parsed.message,
-            durationMs: parsed.durationMs,
-          });
+        const fixed = {
+          success: 'Sesión activa',
+          info: 'Sesión actualizada',
+          warning: 'Revisá tu solicitud',
+          error: 'No se pudo completar la solicitud',
+        } as const;
+        if (rawFlash === 'success' || rawFlash === 'info' || rawFlash === 'warning' || rawFlash === 'error') {
+          notify({ tone: rawFlash, title: fixed[rawFlash] });
         }
       }
     } catch {

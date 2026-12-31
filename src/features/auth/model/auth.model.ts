@@ -106,10 +106,6 @@ export const AUTH_COPY = {
 
 export const SESSION_STORAGE_KEY = 'pfstudio_auth_session_v1';
 
-interface CachedSessionEnvelope {
-  user: AuthUser;
-  cachedAt: number;
-}
 
 export function isValidEmail(email: string): boolean {
   return isValidEmailFormat(email);
@@ -182,51 +178,21 @@ export function mapServerUserToAuthUser(raw: ServerUserPayload): AuthUser {
   };
 }
 
-export function loadStoredSession(): AuthUser | null {
-  if (typeof window === 'undefined') return null;
+/** Remove legacy PII caches; only an opaque cross-tab signal is persisted. */
+export function clearLegacyStoredSession() {
+  if (typeof window === 'undefined') return;
   try {
-    const raw = window.localStorage.getItem(SESSION_STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<CachedSessionEnvelope> & Partial<AuthUser>;
-    const candidate = parsed.user && typeof parsed.user === 'object' ? parsed.user : parsed;
-    if (
-      typeof candidate.id === 'number' &&
-      typeof candidate.name === 'string' &&
-      typeof candidate.email === 'string' &&
-      candidate.perfil &&
-      typeof candidate.perfil.codigo === 'string'
-    ) {
-      return {
-        id: candidate.id,
-        name: candidate.name,
-        email: candidate.email,
-        whatsapp: typeof candidate.whatsapp === 'string' ? candidate.whatsapp : undefined,
-        emailVerificado: Boolean(candidate.emailVerificado),
-        perfil: candidate.perfil,
-        modulos: Array.isArray(candidate.modulos) ? candidate.modulos : [],
-      };
-    }
-    return null;
-  } catch {
-    return null;
-  }
+    const value = window.localStorage.getItem(SESSION_STORAGE_KEY);
+    if (value && !/^active:[0-9]+$/.test(value)) window.localStorage.removeItem(SESSION_STORAGE_KEY);
+  } catch { /* storage may be disabled */ }
 }
 
 export function saveStoredSession(user: AuthUser | null) {
   if (typeof window === 'undefined') return;
   try {
-    if (!user) {
-      window.localStorage.removeItem(SESSION_STORAGE_KEY);
-    } else {
-      const envelope: CachedSessionEnvelope = {
-        user,
-        cachedAt: Date.now(),
-      };
-      window.localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(envelope));
-    }
-  } catch {
-    // Ignore storage quota errors
-  }
+    if (!user) window.localStorage.removeItem(SESSION_STORAGE_KEY);
+    else window.localStorage.setItem(SESSION_STORAGE_KEY, 'active:' + Date.now());
+  } catch { /* storage may be disabled */ }
 }
 
 export function userHasModule(user: AuthUser | null, moduleCode: string): boolean {

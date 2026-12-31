@@ -526,7 +526,7 @@ describe('Frontend auth logout transition & PanelShell brand navigation', () => 
       t.mock.timers.tick(1400);
       await flushMicrotasks();
       assert.equal(auth.getAuthSessionSnapshot().user?.id, 7);
-      assert.ok(winMock.window.localStorage.getItem('pfstudio_auth_session_v1'));
+      assert.match(winMock.window.localStorage.getItem('pfstudio_auth_session_v1'), /^active:\d+$/);
       t.mock.timers.tick(280);
       assert.equal(auth.getAuthSessionSnapshot().transition, null);
     } finally {

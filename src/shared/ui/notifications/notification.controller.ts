@@ -37,7 +37,8 @@ export function queueFlashNotification(input: {
 }) {
   if (typeof window === 'undefined') return;
   try {
-    window.sessionStorage?.setItem(PF_FLASH_TOAST_KEY, JSON.stringify(input));
+    // Persist only a fixed enum, never free-form titles or messages containing PII.
+    window.sessionStorage?.setItem(PF_FLASH_TOAST_KEY, input.tone === 'success' ? 'success' : input.tone === 'error' ? 'error' : input.tone === 'warning' ? 'warning' : 'info');
   } catch {
     // Ignore storage errors
   }

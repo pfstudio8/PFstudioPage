@@ -4,6 +4,7 @@ import crypto from 'node:crypto';
 import { getSharedDatabase } from '../server/db.mjs';
 import { createProductionServer } from '../server/start.mjs';
 import { SOLE_ADMIN_EMAIL } from '../server/env.mjs';
+import { createPostgresRateLimiter } from '../server/rate-limit.mjs';
 
 const connection = process.env.PF_TEST_POSTGRES_URL;
 test('PostgreSQL: authorization, bound SQL, token replay and pending orders', { skip: !connection }, async () => {
@@ -18,6 +19,12 @@ test('PostgreSQL: authorization, bound SQL, token replay and pending orders', { 
     DISABLE_RATE_LIMIT:'true', SMTP_HOST:'', SMTP_USER:'', SMTP_PASS:'' };
   const db = await getSharedDatabase(env);
   assert.equal(db.engine, 'postgresql');
+  const firstLimiter = createPostgresRateLimiter();
+  const secondLimiter = createPostgresRateLimiter();
+  const bucket = crypto.randomBytes(32).toString('hex');
+  const limits = {max:2, windowMs:60000};
+  await Promise.all([firstLimiter.consume(db,bucket,limits),secondLimiter.consume(db,bucket,limits)]);
+  await assert.rejects(()=>firstLimiter.consume(db,bucket,limits),{status:429});
   const server = createProductionServer({db, envOverrides:env});
   try {
     await new Promise(resolve => server.listen(0,'127.0.0.1',resolve));

@@ -18,7 +18,7 @@ async function main() {
     process.exit(1);
   }
 
-  console.log(`Enviando correo de prueba a ${target} via ${config.smtp.host}:${config.smtp.port}...`);
+  console.log('Enviando correo de prueba mediante SMTP...');
   const db = await getSharedDatabase();
   try {
     const testEmail = buildSmtpTestEmail({ target });
@@ -39,7 +39,7 @@ async function main() {
   }
 }
 
-main().catch((err) => {
-  console.error('Error al probar SMTP:', err instanceof Error ? err.message : err);
+main().catch(() => {
+  console.error('Error al probar SMTP. Revisá la configuración local.');
   process.exit(1);
 });

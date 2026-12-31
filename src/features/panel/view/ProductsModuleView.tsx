@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import { ApiError, apiFetch } from '@shared/lib/api';
 import { applyDiscount, formatARS } from '@shared/lib/format';
-import { isValidCodeFormat } from '@shared/lib/validation';
+import { isValidCodeFormat, safeImagePreviewUrl } from '@shared/lib/validation';
 import AnimatedNumber from '@shared/ui/AnimatedNumber';
 import { notifyError, notifySuccess, requestConfirm } from '@shared/ui/notifications';
 import PanelShell from './PanelShell';
@@ -1444,7 +1444,8 @@ export default function ProductsModuleView() {
                 </label>
                 <div className="flex items-center gap-2.5">
                   <img
-                    src={imagen.trim() || '/images/product-taza.jpg'}
+                    src={safeImagePreviewUrl(imagen)}
+                    referrerPolicy="no-referrer"
                     alt=""
                     aria-hidden="true"
                     width={40}

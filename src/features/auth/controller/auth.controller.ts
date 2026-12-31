@@ -4,7 +4,7 @@ import { notifyError, notifyInfo, queueFlashNotification } from '@shared/ui/noti
 import {
   AUTH_LOADER_DURATION_MS,
   AUTH_LOADER_EXIT_MS,
-  loadStoredSession,
+  clearLegacyStoredSession,
   mapServerUserToAuthUser,
   saveStoredSession,
   SESSION_STORAGE_KEY,
@@ -131,7 +131,7 @@ export async function refreshSessionFromServer(): Promise<AuthUser | null> {
         return state.user;
       }
       const nextUser = res.authenticated && res.user ? mapServerUserToAuthUser(res.user) : null;
-      saveStoredSession(nextUser);
+      if (!nextUser) saveStoredSession(null);
       state = {
         ...state,
         user: nextUser,
@@ -174,16 +174,17 @@ function hydrateAuthSession() {
     window.addEventListener('storage', (e) => {
       if (e.key === SESSION_STORAGE_KEY) {
         invalidatePendingServerSync();
-        const synced = loadStoredSession();
-        state = { ...state, user: synced, hydrated: true };
+        // Storage changes are hints only. Identity and permissions come from the server.
+        state = { ...state, user: null, hydrated: true, verifiedWithServer: false };
         emit();
+        void refreshSessionFromServer();
       }
     });
   }
 
   if (!state.hydrated) {
-    const cachedUser = loadStoredSession();
-    state = { ...state, user: cachedUser, hydrated: true };
+    clearLegacyStoredSession();
+    state = { ...state, user: null, hydrated: true };
     emit();
   }
 

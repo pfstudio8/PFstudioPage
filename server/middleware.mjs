@@ -2,7 +2,8 @@ import path from 'node:path';
 import { isIP } from 'node:net';
 import { getSharedDatabase } from './db.mjs';
 import { getEnvConfig } from './env.mjs';
-import { createRateLimiter } from './rate-limit.mjs';
+import { createRateLimiter, createPostgresRateLimiter } from './rate-limit.mjs';
+import { hmacSha256 } from './crypto.mjs';
 import {
   checkResetToken,
   getSessionByCookie,
@@ -90,21 +91,19 @@ const PROTECTED_PAGE_ROUTES = [
 
 const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
-function parseCookies(cookieHeader) {
-  const result = Object.create(null);
-  if (!cookieHeader) return result;
+function readSessionCookie(cookieHeader) {
+  if (typeof cookieHeader !== 'string') return null;
+  let token = null;
   for (const part of cookieHeader.split(';')) {
     const idx = part.indexOf('=');
-    if (idx <= 0) continue;
-    const key = part.slice(0, idx).trim();
-    const val = part.slice(idx + 1).trim();
+    if (idx <= 0 || part.slice(0,idx).trim() !== SESSION_COOKIE_NAME) continue;
+    if (token !== null) return null; // reject ambiguous duplicate session cookies
     try {
-      result[key] = decodeURIComponent(val);
-    } catch {
-      result[key] = val;
-    }
+      token = decodeURIComponent(part.slice(idx+1).trim());
+    } catch { return null; }
+    if (!/^[a-f0-9]{64}\.[a-f0-9]{64}$/i.test(token)) return null;
   }
-  return result;
+  return token;
 }
 
 function makeCookieHeader(name, value, maxAgeSeconds, secure = false) {
@@ -398,18 +397,25 @@ export function createAppMiddleware({ db: customDb = null, envOverrides = {} } =
   const config = getEnvConfig(envOverrides);
   const getDb = async () => (customDb ? customDb : getSharedDatabase(envOverrides));
   const rateLimiter = createRateLimiter();
+  const sharedRateLimiter = createPostgresRateLimiter();
 
-  function enforceRateLimit(req, bucketName, { max, windowMs }) {
+  async function consumeRate(db, key, limits) {
     if (config.disableRateLimit) return;
-    const ip = getClientIp(req, config);
-    rateLimiter.consume(`${bucketName}:${ip}`, { max, windowMs });
+    rateLimiter.consume(key, limits);
+    if (db?.engine === 'postgresql') {
+      await sharedRateLimiter.consume(db, hmacSha256('rate:' + key, config.sessionSecret), limits);
+    }
   }
 
-  function enforceAccountRateLimit(bucketName, rawEmail, { max, windowMs }) {
-    if (config.disableRateLimit) return;
-    const key = String(rawEmail || '').trim().toLowerCase().slice(0, 160);
-    if (!key) return;
-    rateLimiter.consume(`${bucketName}:acct:${key}`, { max, windowMs });
+  function enforceRateLimit(req, bucketName, limits, db = null) {
+    return consumeRate(db, `${bucketName}:${getClientIp(req, config)}`, limits);
+  }
+
+  function enforceAccountRateLimit(db, bucketName, rawEmail, limits) {
+    if (typeof rawEmail !== 'string' || rawEmail.length > 160) return;
+    const key = rawEmail.trim().toLowerCase();
+    if (!key || !key.includes('@')) return;
+    return consumeRate(db, `${bucketName}:acct:${key}`, limits);
   }
 
   return async function appMiddleware(req, res, next) {
@@ -469,8 +475,7 @@ export function createAppMiddleware({ db: customDb = null, envOverrides = {} } =
         }
         try {
           const db = await getDb();
-          const cookies = parseCookies(req.headers.cookie);
-          const session = await getSessionByCookie(db, config, cookies[SESSION_COOKIE_NAME]);
+          const session = await getSessionByCookie(db, config, readSessionCookie(req.headers.cookie));
 
           if (!session) {
             const safeNext = stripHtmlSuffix(pathname) + urlObj.search;
@@ -492,7 +497,7 @@ export function createAppMiddleware({ db: customDb = null, envOverrides = {} } =
             );
           }
         } catch (err) {
-          console.error('[Page Guard Error]', err?.code || err?.name || 'Error');
+          console.error('[Page Guard Error]');
           return sendRedirect(res, '/acceso?motivo=sesion_requerida');
         }
       }
@@ -516,7 +521,7 @@ export function createAppMiddleware({ db: customDb = null, envOverrides = {} } =
     // 2. API Routes
     try {
       // General API flood protection BEFORE DB/session lookup
-      enforceRateLimit(req, 'api:global', { max: 120, windowMs: 60 * 1000 });
+      await enforceRateLimit(req, 'api:global', { max: 120, windowMs: 60 * 1000 });
 
       if (MUTATING_METHODS.has(method)) {
         assertSameOriginCsrf(req, config);
@@ -539,8 +544,7 @@ export function createAppMiddleware({ db: customDb = null, envOverrides = {} } =
         return sendJson(res, 200, { categories, products, paymentMethods });
       }
 
-      const cookies = parseCookies(req.headers.cookie);
-      const sessionCookie = cookies[SESSION_COOKIE_NAME] || null;
+      const sessionCookie = readSessionCookie(req.headers.cookie);
       let cachedSession;
       const getSession = async () => {
         if (cachedSession === undefined) {
@@ -553,17 +557,17 @@ export function createAppMiddleware({ db: customDb = null, envOverrides = {} } =
       // Auth routes
       // ----------------------------------------------------------------------
       if (pathname === '/api/auth/register' && method === 'POST') {
-        enforceRateLimit(req, 'auth:register', { max: 15, windowMs: 15 * 60 * 1000 });
+        await enforceRateLimit(req, 'auth:register', { max: 15, windowMs: 15 * 60 * 1000 }, db);
         const body = await readJsonBody(req, { maxBytes: 16 * 1024 });
-        enforceAccountRateLimit('auth:register', body?.email, { max: 5, windowMs: 15 * 60 * 1000 });
+        await enforceAccountRateLimit(db, 'auth:register', body?.email, { max: 5, windowMs: 15 * 60 * 1000 });
         const result = await registerUser(db, config, body);
         return sendJson(res, 201, result);
       }
 
       if (pathname === '/api/auth/verify-email' && method === 'POST') {
-        enforceRateLimit(req, 'auth:verify', { max: 20, windowMs: 15 * 60 * 1000 });
+        await enforceRateLimit(req, 'auth:verify', { max: 20, windowMs: 15 * 60 * 1000 }, db);
         const body = await readJsonBody(req, { maxBytes: 16 * 1024 });
-        if (body?.code !== undefined && !body?.token) enforceAccountRateLimit('auth:verify', body?.email, { max: 10, windowMs: 15 * 60 * 1000 });
+        if (body?.code !== undefined && !body?.token) await enforceAccountRateLimit(db, 'auth:verify', body?.email, { max: 10, windowMs: 15 * 60 * 1000 });
         const verifyMeta = {
           ip: getClientIp(req, config),
           userAgent: req.headers['user-agent'] || null,
@@ -598,17 +602,17 @@ export function createAppMiddleware({ db: customDb = null, envOverrides = {} } =
       }
 
       if (pathname === '/api/auth/resend-verification' && method === 'POST') {
-        enforceRateLimit(req, 'auth:resend', { max: 8, windowMs: 15 * 60 * 1000 });
+        await enforceRateLimit(req, 'auth:resend', { max: 8, windowMs: 15 * 60 * 1000 }, db);
         const body = await readJsonBody(req, { maxBytes: 16 * 1024 });
-        enforceAccountRateLimit('auth:resend', body?.email, { max: 5, windowMs: 15 * 60 * 1000 });
+        await enforceAccountRateLimit(db, 'auth:resend', body?.email, { max: 5, windowMs: 15 * 60 * 1000 });
         const result = await resendVerificationEmail(db, config, body?.email);
         return sendJson(res, 200, result);
       }
 
       if (pathname === '/api/auth/login' && method === 'POST') {
-        enforceRateLimit(req, 'auth:login', { max: 10, windowMs: 15 * 60 * 1000 });
+        await enforceRateLimit(req, 'auth:login', { max: 10, windowMs: 15 * 60 * 1000 }, db);
         const body = await readJsonBody(req, { maxBytes: 16 * 1024 });
-        enforceAccountRateLimit('auth:login', body?.email, { max: 20, windowMs: 15 * 60 * 1000 });
+        await enforceAccountRateLimit(db, 'auth:login', body?.email, { max: 20, windowMs: 15 * 60 * 1000 });
         const result = await loginUser(db, config, body, {
           ip: getClientIp(req, config),
           userAgent: req.headers['user-agent'] || null,
@@ -660,7 +664,7 @@ export function createAppMiddleware({ db: customDb = null, envOverrides = {} } =
       }
 
       if (pathname === '/api/auth/me' && method === 'PATCH') {
-        enforceRateLimit(req, 'auth:profile', { max: 20, windowMs: 15 * 60 * 1000 });
+        await enforceRateLimit(req, 'auth:profile', { max: 20, windowMs: 15 * 60 * 1000 }, db);
         const auth = requireAuth(await getSession());
         const body = await readJsonBody(req, { maxBytes: 16 * 1024 });
         const result = await updateOwnProfile(db, auth, body);
@@ -668,22 +672,22 @@ export function createAppMiddleware({ db: customDb = null, envOverrides = {} } =
       }
 
       if (pathname === '/api/auth/forgot-password' && method === 'POST') {
-        enforceRateLimit(req, 'auth:forgot', { max: 8, windowMs: 15 * 60 * 1000 });
+        await enforceRateLimit(req, 'auth:forgot', { max: 8, windowMs: 15 * 60 * 1000 }, db);
         const body = await readJsonBody(req, { maxBytes: 16 * 1024 });
-        enforceAccountRateLimit('auth:forgot', body?.email, { max: 5, windowMs: 15 * 60 * 1000 });
+        await enforceAccountRateLimit(db, 'auth:forgot', body?.email, { max: 5, windowMs: 15 * 60 * 1000 });
         const result = await requestPasswordRecovery(db, config, body?.email);
         return sendJson(res, 200, result);
       }
 
       if (pathname === '/api/auth/reset-password/verify' && method === 'POST') {
-        enforceRateLimit(req, 'auth:reset', { max: 15, windowMs: 15 * 60 * 1000 });
+        await enforceRateLimit(req, 'auth:reset', { max: 15, windowMs: 15 * 60 * 1000 }, db);
         const body = await readJsonBody(req, { maxBytes: 16 * 1024 });
         const result = await checkResetToken(db, body?.token);
         return sendJson(res, 200, result);
       }
 
       if (pathname === '/api/auth/reset-password' && method === 'POST') {
-        enforceRateLimit(req, 'auth:reset', { max: 15, windowMs: 15 * 60 * 1000 });
+        await enforceRateLimit(req, 'auth:reset', { max: 15, windowMs: 15 * 60 * 1000 }, db);
         const body = await readJsonBody(req, { maxBytes: 16 * 1024 });
         const result = await resetPasswordWithToken(db, body);
         return sendJson(res, 200, result);
@@ -946,10 +950,10 @@ export function createAppMiddleware({ db: customDb = null, envOverrides = {} } =
       }
 
       if (pathname === '/api/transactions/whatsapp' && method === 'POST') {
-        enforceRateLimit(req, 'transactions:write', { max: 40, windowMs: 15 * 60 * 1000 });
+        await enforceRateLimit(req, 'transactions:write', { max: 40, windowMs: 15 * 60 * 1000 }, db);
         const auth = requireAuth(session);
         const body = await readJsonBody(req);
-        if (!config.disableRateLimit) rateLimiter.consume(`checkout:user:${auth.user.id}`, { max: 15, windowMs: 15 * 60 * 1000 });
+        await consumeRate(db, `checkout:user:${auth.user.id}`, { max: 15, windowMs: 15 * 60 * 1000 });
         const transaction = await createOrderTransaction(db, auth.user, body, { whatsappRequest: true });
         return sendJson(res, 201, { transaction });
       }
@@ -964,7 +968,7 @@ export function createAppMiddleware({ db: customDb = null, envOverrides = {} } =
       }
 
       if (pathname === '/api/transactions' && method === 'POST') {
-        enforceRateLimit(req, 'transactions:write', { max: 40, windowMs: 15 * 60 * 1000 });
+        await enforceRateLimit(req, 'transactions:write', { max: 40, windowMs: 15 * 60 * 1000 }, db);
         const auth = requireModule(session, 'transacciones');
         const body = await readJsonBody(req);
         const transaction = await createOrderTransaction(db, auth.user, body, {
@@ -988,7 +992,7 @@ export function createAppMiddleware({ db: customDb = null, envOverrides = {} } =
 
       match = pathname.match(/^\/api\/transactions\/(\d+)\/rollback$/);
       if (match && method === 'POST') {
-        enforceRateLimit(req, 'transactions:write', { max: 40, windowMs: 15 * 60 * 1000 });
+        await enforceRateLimit(req, 'transactions:write', { max: 40, windowMs: 15 * 60 * 1000 }, db);
         const auth = requireAuth(session);
         const hasFull = hasAnyModule(auth, ['transacciones']);
         const body = await readJsonBody(req);
@@ -1028,7 +1032,7 @@ export function createAppMiddleware({ db: customDb = null, envOverrides = {} } =
           error: 'Servicio temporalmente no disponible. Intentá nuevamente en unos momentos.',
         });
       }
-      console.error('[API Error]', err?.code || err?.name || 'Error');
+      console.error('[API Error]');
       return sendJson(res, 500, { error: 'Error interno del servidor.' });
     }
   };
