@@ -153,3 +153,29 @@ jobs:
           done
           curl -fsS http://127.0.0.1:4321/api/health >/dev/null
           docker run --rm --network host ghcr.io/zaproxy/zaproxy:stable zap-baseline.py -t http://127.0.0.1:4321 -m 1
+
+  browser:
+    name: Chromium production security and UI smoke tests (isolated HTTPS)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      ASTRO_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Install pinned browser test runner outside application
+        run: |
+          npm install --prefix "$RUNNER_TEMP/pf-browser" --save-exact --ignore-scripts playwright@1.66.1
+          npm audit --prefix "$RUNNER_TEMP/pf-browser" --audit-level=high
+          "$RUNNER_TEMP/pf-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Verify production CSP and browser flows
+        run: |
+          export PF_PLAYWRIGHT_MODULE="$RUNNER_TEMP/pf-browser/node_modules/playwright/index.mjs"
+          node tests/browser-security.mjs
