@@ -10,6 +10,7 @@ import {
   verifySignedValue,
 } from '../crypto.mjs';
 import { runInTransaction } from '../db.mjs';
+import { verifyTotpStep } from '../totp.mjs';
 import {
   buildPasswordRecoveryEmail,
   buildVerificationOtpEmail,
@@ -224,6 +225,12 @@ export async function registerUser(db, config, payload) {
   };
 }
 
+function adminMfaError(required = false) {
+  const err = new ValidationError(required ? 'Ingresá el código de tu aplicación de autenticación.' : 'Código de autenticación inválido, vencido o ya utilizado.', 403, 'adminOtp');
+  err.code = required ? 'MFA_REQUIRED' : 'MFA_INVALID';
+  return err;
+}
+
 async function createSessionForUserRow(db, config, userRow, meta = {}) {
   if (!userRow || !userRow.activo || userRow.deleted_at || !userRow.perfil_activo || !userRow.email_verificado) {
     return null;
@@ -232,9 +239,8 @@ async function createSessionForUserRow(db, config, userRow, meta = {}) {
     return null;
   }
 
-  if (meta.previousSessionCookie) {
-    await logoutByCookie(db, config, meta.previousSessionCookie);
-  }
+  const adminMfaTag = userRow.perfil_codigo === 'admin' ? config.adminMfaTag || null : null;
+  if (adminMfaTag && !Number.isSafeInteger(meta.adminMfaStep)) throw adminMfaError(true);
 
   const rememberMe = meta.rememberMe !== false;
   const rawSessionToken = generateSecureToken(32);
@@ -252,10 +258,15 @@ async function createSessionForUserRow(db, config, userRow, meta = {}) {
         current.perfil_id !== userRow.perfil_id) {
       throw new ValidationError('La cuenta cambió. Volvé a iniciar sesión.', 401);
     }
+    if (adminMfaTag) {
+      const consumed = await tx.run('UPDATE usuarios SET admin_mfa_last_step = ? WHERE id = ? AND (admin_mfa_last_step IS NULL OR admin_mfa_last_step < ?)', [meta.adminMfaStep, userRow.id, meta.adminMfaStep]);
+      if (consumed.changes !== 1) throw adminMfaError();
+    }
+    if (meta.previousSessionCookie) await logoutByCookie(tx, config, meta.previousSessionCookie);
     await tx.run(
-      `INSERT INTO sesiones (token_hash, usuario_id, ip, user_agent, expires_at)
-       VALUES (?, ?, ?, ?, ?)`,
-      [tokenHash, userRow.id, meta.ip ? String(meta.ip).slice(0, 64) : null, safeUserAgent, expiresAt],
+      `INSERT INTO sesiones (token_hash, usuario_id, ip, user_agent, expires_at, admin_mfa_tag)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [tokenHash, userRow.id, meta.ip ? String(meta.ip).slice(0, 64) : null, safeUserAgent, expiresAt, adminMfaTag],
     );
   });
 
@@ -274,6 +285,7 @@ async function createSessionForUserRow(db, config, userRow, meta = {}) {
 async function createSessionByUserId(db, config, userId, meta = {}) {
   if (!config?.sessionSecret) return null;
   const userRow = await db.get(`${USER_WITH_PROFILE_SELECT} WHERE u.id = ?`, [userId]);
+  if (config.adminMfaTag && userRow?.perfil_codigo === 'admin') return null;
   return createSessionForUserRow(db, config, userRow, meta);
 }
 
@@ -538,7 +550,13 @@ export async function loginUser(db, config, payload, meta = {}) {
     throw err;
   }
 
-  return createSessionForUserRow(db, config, userRow, { ...meta, rememberMe });
+  let adminMfaStep = null;
+  if (userRow.perfil_codigo === 'admin' && config.adminTotpKey) {
+    if (!payload?.adminOtp) throw adminMfaError(true);
+    adminMfaStep = verifyTotpStep(config.adminTotpKey, payload.adminOtp);
+    if (adminMfaStep === null) throw adminMfaError();
+  }
+  return createSessionForUserRow(db, config, userRow, { ...meta, rememberMe, adminMfaStep });
 }
 
 export async function getSessionByCookie(db, config, signedCookie) {
@@ -548,7 +566,7 @@ export async function getSessionByCookie(db, config, signedCookie) {
 
   const tokenHash = sha256(rawToken);
   const row = await db.get(
-    `SELECT s.id AS session_id, s.expires_at,
+    `SELECT s.id AS session_id, s.expires_at, s.admin_mfa_tag,
             u.id, u.nombre, u.email, u.whatsapp, u.perfil_id, u.email_verificado,
             p.codigo AS perfil_codigo, p.nombre AS perfil_nombre
      FROM sesiones s
@@ -567,7 +585,7 @@ export async function getSessionByCookie(db, config, signedCookie) {
   if (!row) return null;
 
   // Enforce single-admin email allowlist on every authenticated request
-  if (row.perfil_codigo === 'admin' && !isSoleAdminEmail(row.email)) {
+  if (row.perfil_codigo === 'admin' && (!isSoleAdminEmail(row.email) || (row.admin_mfa_tag || null) !== (config.adminMfaTag || null))) {
     return null;
   }
 

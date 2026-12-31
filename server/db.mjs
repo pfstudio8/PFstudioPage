@@ -934,6 +934,12 @@ export async function createDatabase(databasePath, envOverrides = {}) {
   if (!rawDb.prepare('PRAGMA table_info(pedidos)').all().some(c => c.name === 'stock_confirmado')) {
     rawDb.exec('ALTER TABLE pedidos ADD COLUMN stock_confirmado INTEGER NOT NULL DEFAULT 1 CHECK (stock_confirmado IN (0, 1));');
   }
+  if (!rawDb.prepare('PRAGMA table_info(usuarios)').all().some(c => c.name === 'admin_mfa_last_step')) {
+    rawDb.exec('ALTER TABLE usuarios ADD COLUMN admin_mfa_last_step INTEGER');
+  }
+  if (!rawDb.prepare('PRAGMA table_info(sesiones)').all().some(c => c.name === 'admin_mfa_tag')) {
+    rawDb.exec('ALTER TABLE sesiones ADD COLUMN admin_mfa_tag TEXT');
+  }
   const db = wrapSqliteDb(rawDb);
   await seedDatabase(db, config);
   return db;
@@ -972,6 +978,8 @@ async function createPostgresDatabase(databaseUrl, envOverrides = {}) {
       ALTER TABLE email_tokens ADD COLUMN IF NOT EXISTS failed_attempts INTEGER NOT NULL DEFAULT 0;
       ALTER TABLE productos ADD COLUMN IF NOT EXISTS descuento_pct NUMERIC(5, 2) NOT NULL DEFAULT 0 CHECK (descuento_pct >= 0 AND descuento_pct <= 99);
       ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS stock_confirmado BOOLEAN NOT NULL DEFAULT TRUE;
+      ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS admin_mfa_last_step BIGINT;
+      ALTER TABLE sesiones ADD COLUMN IF NOT EXISTS admin_mfa_tag TEXT;
       CREATE TABLE IF NOT EXISTS security_rate_limits (
         bucket CHAR(64) PRIMARY KEY, hits INTEGER NOT NULL CHECK (hits > 0), reset_at TIMESTAMPTZ NOT NULL
       );

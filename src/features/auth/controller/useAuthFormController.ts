@@ -59,6 +59,8 @@ export function useAuthFormController() {
   // Login form state
   const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
+  const [requiresAdminOtp, setRequiresAdminOtp] = useState(false);
+  const [adminOtp, setAdminOtp] = useState('');
   const [rememberMe, setRememberMe] = useState(true);
   const [showLoginPassword, setShowLoginPassword] = useState(false);
   const [loginError, setLoginError] = useState('');
@@ -253,11 +255,16 @@ export function useAuthFormController() {
     setSubmitting(true);
     setNeedsEmailVerification(false);
     setResendDelivery(null);
-    const result = await loginAccount(loginEmail, loginPassword, rememberMe, redirectAfterLogin);
+    const result = await loginAccount(loginEmail, loginPassword, rememberMe, redirectAfterLogin, requiresAdminOtp ? adminOtp : undefined);
     setSubmitting(false);
 
     if (!result.ok) {
       setLoginError(result.error);
+      if (result.code === 'MFA_REQUIRED' || result.code === 'MFA_INVALID') {
+        setRequiresAdminOtp(true);
+        setAdminOtp('');
+        return;
+      }
       if (result.code === 'EMAIL_NOT_VERIFIED') {
         setNeedsEmailVerification(true);
       }
@@ -266,6 +273,8 @@ export function useAuthFormController() {
     }
 
     setLoginError('');
+    setRequiresAdminOtp(false);
+    setAdminOtp('');
     const isAdmin = result.user.perfil.codigo === 'admin';
     notifySuccess(
       `¡Bienvenido/a, ${result.user.name}!`,
@@ -412,6 +421,9 @@ export function useAuthFormController() {
     recoveryDelivery,
     loginEmail,
     loginPassword,
+    requiresAdminOtp,
+    adminOtp,
+    setAdminOtp: (v: string) => setAdminOtp(v.replace(/\D/g, '').slice(0, 6)),
     rememberMe,
     showLoginPassword,
     loginError,
@@ -441,6 +453,8 @@ export function useAuthFormController() {
     },
     setLoginEmail: (v: string) => {
       setLoginEmail(v);
+      setRequiresAdminOtp(false);
+      setAdminOtp('');
       setLoginError('');
       setNeedsEmailVerification(false);
     },

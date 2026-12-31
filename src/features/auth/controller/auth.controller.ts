@@ -198,6 +198,7 @@ export async function loginAccount(
   password: string,
   rememberMe = true,
   onComplete?: (user: AuthUser) => void,
+  adminOtp?: string,
 ): Promise<
   | { ok: true; user: AuthUser }
   | { ok: false; error: string; code?: string }
@@ -205,7 +206,7 @@ export async function loginAccount(
   try {
     const data = await apiFetch<{ user: ServerUserPayload }>('/api/auth/login', {
       method: 'POST',
-      json: { email, password, rememberMe },
+      json: { email, password, rememberMe, ...(adminOtp ? { adminOtp } : {}) },
     });
 
     const authUser = mapServerUserToAuthUser(data.user);

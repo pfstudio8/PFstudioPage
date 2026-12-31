@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { decodeTotpSecret } from './totp.mjs';
 
 export const SOLE_ADMIN_EMAIL = 'facundoesquivel03@gmail.com';
 
@@ -97,8 +98,17 @@ export function getEnvConfig(overrides = {}) {
   if (isProduction && String(env.DATABASE_SSL_REJECT_UNAUTHORIZED || 'true').toLowerCase() === 'false') throw new Error('No se permite desactivar la verificación TLS de PostgreSQL en producción.');
   if (isProduction && String(env.SMTP_REQUIRE_TLS || 'true').toLowerCase() === 'false') throw new Error('SMTP requiere TLS en producción.');
 
+  const totpSecret = String(env.ADMIN_TOTP_SECRET || '').trim();
+  const adminTotpKey = totpSecret ? decodeTotpSecret(totpSecret) : null;
+  if (String(env.ADMIN_TOTP_REQUIRED || 'false').toLowerCase() === 'true' && !adminTotpKey) {
+    throw new Error('ADMIN_TOTP_REQUIRED requiere configurar ADMIN_TOTP_SECRET.');
+  }
+  const adminMfaTag = adminTotpKey ? crypto.createHmac('sha256', sessionSecret).update('admin-mfa-v1:').update(adminTotpKey).digest('hex') : null;
+
   return {
     isProduction,
+    adminTotpKey,
+    adminMfaTag,
     soleAdminEmail: SOLE_ADMIN_EMAIL,
     appUrl,
     port: parsePositiveInt(env.PORT, 4321, 1, 65535),

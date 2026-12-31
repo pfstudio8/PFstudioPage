@@ -138,6 +138,14 @@ function Login({ ctrl }: { ctrl: Controller }) {
           capsLockOn={ctrl.capsLockOn}
           onKeyCheck={ctrl.handleCapsLockCheck}
         />
+        {ctrl.requiresAdminOtp && (
+          <div className="access-field">
+            <label htmlFor="login-admin-otp">Código de autenticación (6 dígitos)</label>
+            <div className="access-control">
+              <input id="login-admin-otp" name="adminOtp" type="text" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={ctrl.adminOtp} onChange={(e) => ctrl.setAdminOtp(e.target.value)} required />
+            </div>
+          </div>
+        )}
         <div className="access-options">
           <label className="access-remember">
             <input
