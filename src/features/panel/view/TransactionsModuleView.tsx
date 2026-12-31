@@ -257,7 +257,7 @@ export default function TransactionsModuleView({
           clienteTelefono,
           metodoPagoId: Number(metodoPagoId),
           nota,
-          simularFalloRollback: isFullManagement ? simularFalloRollback : false,
+          simularFalloRollback: import.meta.env.DEV && isFullManagement ? simularFalloRollback : false,
           items: lines,
         },
       });
@@ -493,7 +493,7 @@ export default function TransactionsModuleView({
                 className="h-10 px-3 rounded-xl border border-outline-variant bg-surface-low/65 text-sm focus:bg-surface-lowest focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/20 focus-visible:outline-none transition-[border-color,background-color,box-shadow] duration-150"
               />
 
-              {isFullManagement && (
+              {import.meta.env.DEV && isFullManagement && (
                 <label className="inline-flex items-center gap-2.5 px-3.5 py-2 rounded-xl border border-amber-300 bg-amber-50 text-xs font-semibold text-amber-900 cursor-pointer select-none">
                   <input
                     type="checkbox"

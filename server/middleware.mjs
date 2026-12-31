@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { isIP } from 'node:net';
 import { getSharedDatabase } from './db.mjs';
 import { getEnvConfig } from './env.mjs';
 import { createRateLimiter } from './rate-limit.mjs';
@@ -129,13 +130,13 @@ function isRequestHttps(req, config) {
 
 export function buildSecurityHeaders(req, config) {
   if (!isRequestHttps(req, config)) {
-    return SECURITY_HEADERS;
+    return config.isProduction ? { ...SECURITY_HEADERS, 'Content-Security-Policy': BASE_CSP.replace("script-src 'self' 'unsafe-inline'", "script-src 'self'") } : SECURITY_HEADERS;
   }
   return {
     ...SECURITY_HEADERS,
     'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
     'Content-Security-Policy': config.isProduction
-      ? `${BASE_CSP}; upgrade-insecure-requests`
+      ? `${BASE_CSP.replace("script-src 'self' 'unsafe-inline'", "script-src 'self'")}; upgrade-insecure-requests`
       : BASE_CSP,
   };
 }
@@ -175,7 +176,7 @@ function parseRequestUrlSafe(req) {
         ? req.headers.host.trim()
         : 'localhost';
     const rawUrl = typeof req.url === 'string' && req.url.length > 0 ? req.url : '/';
-    if (rawUrl.startsWith('//')) {
+    if (!rawUrl.startsWith('/') || rawUrl.startsWith('//') || /[\\\u0000-\u001f\u007f]/.test(rawUrl)) {
       return null;
     }
     return new URL(rawUrl, `http://${host}`);
@@ -248,6 +249,10 @@ function assertSameOriginCsrf(req, config) {
 }
 
 async function readJsonBody(req, { maxBytes = 512 * 1024 } = {}) {
+  const declaredLength = req.headers['content-length'];
+  if (declaredLength !== undefined && Number(declaredLength) > maxBytes) {
+    throw new ValidationError('El cuerpo de la solicitud supera el tamaño máximo permitido.', 413);
+  }
   const chunks = [];
   let totalBytes = 0;
   for await (const chunk of req) {
@@ -273,7 +278,12 @@ async function readJsonBody(req, { maxBytes = 512 * 1024 } = {}) {
   }
 
   try {
-    return JSON.parse(raw);
+    const parsed = JSON.parse(raw, (key, value) => {
+      if (key === '__proto__' || key === 'constructor' || key === 'prototype') throw new Error('Propiedad reservada');
+      return value;
+    });
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('Se requiere un objeto JSON');
+    return parsed;
   } catch {
     throw new ValidationError('El formato JSON enviado no es válido.', 400);
   }
@@ -295,7 +305,7 @@ function requireAuth(session) {
 function requireModule(session, allowedModules) {
   const auth = requireAuth(session);
   const list = Array.isArray(allowedModules) ? allowedModules : [allowedModules];
-  if (!hasAnyModule(auth, list)) {
+  if (auth.user.perfil?.codigo !== 'admin' || !hasAnyModule(auth, list)) {
     throw new ValidationError(
       'Tu perfil no tiene permisos asignados para acceder a este módulo.',
       403,
@@ -363,8 +373,8 @@ function getClientIp(req, config) {
   if (config.trustProxy) {
     if (config.trustCloudflare) {
       const cfIp = req.headers['cf-connecting-ip'];
-      if (typeof cfIp === 'string' && cfIp.trim()) {
-        return cfIp.trim().slice(0, 64);
+      if (typeof cfIp === 'string' && isIP(cfIp.trim())) {
+        return cfIp.trim();
       }
     }
     const xff = req.headers['x-forwarded-for'];
@@ -377,7 +387,7 @@ function getClientIp(req, config) {
         // Pick rightmost untrusted hop added by our trusted proxy (immune to client-prepended XFF spoofing)
         const hops = Math.max(1, Number(config.trustProxyHops) || 1);
         const idx = Math.max(0, parts.length - hops);
-        return parts[idx].slice(0, 64);
+        if (isIP(parts[idx]) && parts.length >= hops) return parts[idx];
       }
     }
   }
@@ -482,7 +492,7 @@ export function createAppMiddleware({ db: customDb = null, envOverrides = {} } =
             );
           }
         } catch (err) {
-          console.error('[Page Guard Error]', err);
+          console.error('[Page Guard Error]', err?.code || err?.name || 'Error');
           return sendRedirect(res, '/acceso?motivo=sesion_requerida');
         }
       }
@@ -545,6 +555,7 @@ export function createAppMiddleware({ db: customDb = null, envOverrides = {} } =
       if (pathname === '/api/auth/register' && method === 'POST') {
         enforceRateLimit(req, 'auth:register', { max: 15, windowMs: 15 * 60 * 1000 });
         const body = await readJsonBody(req, { maxBytes: 16 * 1024 });
+        enforceAccountRateLimit('auth:register', body?.email, { max: 5, windowMs: 15 * 60 * 1000 });
         const result = await registerUser(db, config, body);
         return sendJson(res, 201, result);
       }
@@ -552,6 +563,7 @@ export function createAppMiddleware({ db: customDb = null, envOverrides = {} } =
       if (pathname === '/api/auth/verify-email' && method === 'POST') {
         enforceRateLimit(req, 'auth:verify', { max: 20, windowMs: 15 * 60 * 1000 });
         const body = await readJsonBody(req, { maxBytes: 16 * 1024 });
+        if (body?.code !== undefined && !body?.token) enforceAccountRateLimit('auth:verify', body?.email, { max: 10, windowMs: 15 * 60 * 1000 });
         const verifyMeta = {
           ip: getClientIp(req, config),
           userAgent: req.headers['user-agent'] || null,
@@ -624,7 +636,7 @@ export function createAppMiddleware({ db: customDb = null, envOverrides = {} } =
         try {
           await logoutByCookie(db, config, sessionCookie);
         } catch (logoutErr) {
-          console.error('[Logout DB Error]', logoutErr);
+          console.error('[Logout DB Error]', logoutErr?.code || logoutErr?.name || 'Error');
           return sendJson(
             res,
             500,
@@ -937,6 +949,7 @@ export function createAppMiddleware({ db: customDb = null, envOverrides = {} } =
         enforceRateLimit(req, 'transactions:write', { max: 40, windowMs: 15 * 60 * 1000 });
         const auth = requireAuth(session);
         const body = await readJsonBody(req);
+        if (!config.disableRateLimit) rateLimiter.consume(`checkout:user:${auth.user.id}`, { max: 15, windowMs: 15 * 60 * 1000 });
         const transaction = await createOrderTransaction(db, auth.user, body, { whatsappRequest: true });
         return sendJson(res, 201, { transaction });
       }
@@ -952,10 +965,10 @@ export function createAppMiddleware({ db: customDb = null, envOverrides = {} } =
 
       if (pathname === '/api/transactions' && method === 'POST') {
         enforceRateLimit(req, 'transactions:write', { max: 40, windowMs: 15 * 60 * 1000 });
-        const auth = requireAuth(session);
+        const auth = requireModule(session, 'transacciones');
         const body = await readJsonBody(req);
         const transaction = await createOrderTransaction(db, auth.user, body, {
-          allowSimulatedFailure: hasAnyModule(auth, ['transacciones']),
+          allowSimulatedFailure: !config.isProduction && config.disableRateLimit,
         });
         return sendJson(res, 201, { transaction });
       }
@@ -1010,12 +1023,12 @@ export function createAppMiddleware({ db: customDb = null, envOverrides = {} } =
         return sendJson(res, 409, { error: 'Ya existe un registro con ese valor único.' });
       }
       if (pgCode === 'ECONNREFUSED') {
-        console.error('[DB Connection Refused]', err);
+        console.error('[DB Connection Refused]');
         return sendJson(res, 503, {
           error: 'Servicio temporalmente no disponible. Intentá nuevamente en unos momentos.',
         });
       }
-      console.error('[API Error]', err);
+      console.error('[API Error]', err?.code || err?.name || 'Error');
       return sendJson(res, 500, { error: 'Error interno del servidor.' });
     }
   };

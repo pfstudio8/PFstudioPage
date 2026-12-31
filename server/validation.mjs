@@ -135,11 +135,14 @@ export function validateNumberRange(value, fieldLabel, { min = 0, max = 10000000
   if (value === undefined || value === null || value === '') {
     throw new ValidationError(`El campo "${fieldLabel}" es obligatorio.`, 400, field);
   }
+  if (typeof value !== 'number' && (typeof value !== 'string' || !/^-?\d+(?:\.\d+)?$/.test(value.trim()))) {
+    throw new ValidationError(`El campo "${fieldLabel}" debe ser un número válido.`, 400, field);
+  }
   const num = Number(value);
   if (!Number.isFinite(num)) {
     throw new ValidationError(`El campo "${fieldLabel}" debe ser un número válido.`, 400, field);
   }
-  if (integer && !Number.isInteger(num)) {
+  if (integer && !Number.isSafeInteger(num)) {
     throw new ValidationError(`El campo "${fieldLabel}" debe ser un número entero.`, 400, field);
   }
   if (num < min || num > max) {
@@ -166,12 +169,12 @@ export function validateSafeImageUrl(value, field = 'imagen') {
   if (/[\u0000-\u001f\u007f\\]/.test(cleaned)) {
     throw new ValidationError('La URL o ruta de imagen contiene caracteres inválidos.', 400, field);
   }
-  if (cleaned.startsWith('/images/') && !cleaned.includes('..')) {
+  if (/^\/images\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_.-]+\.(?:png|jpe?g|webp|avif|svg|ico)$/i.test(cleaned) && !cleaned.includes('..')) {
     return cleaned;
   }
   try {
     const parsed = new URL(cleaned);
-    if (parsed.protocol === 'https:') {
+    if (parsed.protocol === 'https:' && !parsed.username && !parsed.password) {
       return cleaned;
     }
   } catch {

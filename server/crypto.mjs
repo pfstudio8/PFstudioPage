@@ -27,7 +27,7 @@ export async function verifyPassword(password, storedHash) {
   if (parts.length !== 3 || parts[0] !== 'scrypt') return false;
 
   const [, salt, expectedHex] = parts;
-  if (!salt || !expectedHex) return false;
+  if (!/^[a-f0-9]{32}$/i.test(salt) || !/^[a-f0-9]{128}$/i.test(expectedHex)) return false;
 
   try {
     const derived = await scryptAsync(password, salt, SCRYPT_KEYLEN);
@@ -62,7 +62,7 @@ export function verifySignedValue(signedCookie, secret) {
 
   const rawToken = signedCookie.slice(0, dotIdx);
   const providedSig = signedCookie.slice(dotIdx + 1);
-  if (!rawToken || !providedSig) return null;
+  if (!/^[a-f0-9]{64}$/i.test(rawToken) || !/^[a-f0-9]{64}$/i.test(providedSig)) return null;
 
   const expectedSig = hmacSha256(rawToken, secret);
   try {

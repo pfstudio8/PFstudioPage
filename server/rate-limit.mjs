@@ -7,17 +7,12 @@ import { ValidationError } from './validation.mjs';
 export function createRateLimiter({ maxTrackedKeys = 10000 } = {}) {
   const buckets = new Map();
 
+  let lastSweep = -Infinity;
   function pruneExpired(now) {
-    if (buckets.size <= maxTrackedKeys) return;
-    for (const [key, entry] of buckets.entries()) {
-      if (entry.resetAt <= now) {
-        buckets.delete(key);
-      }
-      if (buckets.size <= maxTrackedKeys) break;
-    }
-    if (buckets.size > maxTrackedKeys) {
-      const oldestKey = buckets.keys().next().value;
-      if (oldestKey !== undefined) buckets.delete(oldestKey);
+    if (now - lastSweep < 1000) return;
+    lastSweep = now;
+    for (const [key, entry] of buckets) {
+      if (entry.resetAt <= now) buckets.delete(key);
     }
   }
 
@@ -27,6 +22,11 @@ export function createRateLimiter({ maxTrackedKeys = 10000 } = {}) {
       let entry = buckets.get(key);
       if (!entry || entry.resetAt <= now) {
         pruneExpired(now);
+        if (!buckets.has(key) && buckets.size >= maxTrackedKeys) {
+          const err = new ValidationError('Demasiadas solicitudes. Intentá nuevamente más tarde.', 429);
+          err.retryAfter = 60;
+          throw err;
+        }
         entry = { count: 1, resetAt: now + windowMs };
         buckets.set(key, entry);
         return;

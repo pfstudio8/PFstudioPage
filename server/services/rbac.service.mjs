@@ -271,6 +271,7 @@ export async function updateUser(db, userId, payload, actorUser) {
     const emailChanged = email !== String(existing.email || '').toLowerCase();
     const profileChanged = perfilId !== Number(existing.perfil_id);
     if (newPasswordHash || !emailVerificado || emailChanged || profileChanged) {
+      await tx.run("UPDATE email_tokens SET used_at = datetime('now') WHERE usuario_id = ? AND used_at IS NULL", [id]);
       await tx.run(
         "UPDATE sesiones SET revoked_at = datetime('now') WHERE usuario_id = ? AND revoked_at IS NULL",
         [id],
@@ -330,6 +331,7 @@ export async function softDeleteUser(db, userId, actorUser) {
       "UPDATE usuarios SET activo = FALSE, deleted_at = datetime('now'), updated_at = datetime('now') WHERE id = ?",
       [id],
     );
+    await tx.run("UPDATE email_tokens SET used_at = datetime('now') WHERE usuario_id = ? AND used_at IS NULL", [id]);
     await tx.run(
       "UPDATE sesiones SET revoked_at = datetime('now') WHERE usuario_id = ? AND revoked_at IS NULL",
       [id],

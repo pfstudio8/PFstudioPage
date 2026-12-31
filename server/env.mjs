@@ -4,7 +4,7 @@ import path from 'node:path';
 
 export const SOLE_ADMIN_EMAIL = 'facundoesquivel03@gmail.com';
 
-const INSECURE_DEFAULT_PASSWORDS = new Set(['Admin123!', 'Admin123!ChangeMe']);
+const INSECURE_DEFAULT_PASSWORDS = new Set(['Admin123!', 'Admin123!ChangeMe', 'Admin123!DevLocal', 'REEMPLAZAR_CON_CONTRASENA_FUERTE_UNICA']);
 let loaded = false;
 let ephemeralDevSecret = null;
 
@@ -51,6 +51,9 @@ export function getEnvConfig(overrides = {}) {
 
   const rawSecret = typeof env.SESSION_SECRET === 'string' ? env.SESSION_SECRET.trim() : '';
   let sessionSecret;
+  if (isProduction && (/^reemplazar|^change.?me/i.test(rawSecret) || new Set(rawSecret).size < 8)) {
+    throw new Error('SESSION_SECRET no puede ser un ejemplo ni un valor repetitivo.');
+  }
   if (rawSecret.length >= 32) {
     sessionSecret = rawSecret;
   } else if (!isProduction && rawSecret.length >= 16) {
@@ -67,7 +70,7 @@ export function getEnvConfig(overrides = {}) {
     typeof env.ADMIN_DEFAULT_PASSWORD === 'string' ? env.ADMIN_DEFAULT_PASSWORD : '';
   if (
     isProduction &&
-    (!rawAdminPassword || INSECURE_DEFAULT_PASSWORDS.has(rawAdminPassword.trim()))
+    (rawAdminPassword.length < 12 || rawAdminPassword.length > 128 || INSECURE_DEFAULT_PASSWORDS.has(rawAdminPassword.trim()))
   ) {
     throw new Error(
       'ADMIN_DEFAULT_PASSWORD es obligatorio en producción y no puede usar contraseñas por defecto.',
@@ -85,10 +88,19 @@ export function getEnvConfig(overrides = {}) {
     ? `PFstudio <${smtpUser}>`
     : 'PFstudio <no-reply@pfstudio.ar>';
 
+  let appUrl;
+  try {
+    const parsed = new URL(env.APP_URL || 'http://localhost:4321');
+    if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password || parsed.search || parsed.hash || parsed.pathname !== '/' || (isProduction && parsed.protocol !== 'https:')) throw new Error('invalid');
+    appUrl = parsed.origin;
+  } catch { throw new Error('APP_URL debe ser un origen válido, HTTPS en producción.'); }
+  if (isProduction && String(env.DATABASE_SSL_REJECT_UNAUTHORIZED || 'true').toLowerCase() === 'false') throw new Error('No se permite desactivar la verificación TLS de PostgreSQL en producción.');
+  if (isProduction && String(env.SMTP_REQUIRE_TLS || 'true').toLowerCase() === 'false') throw new Error('SMTP requiere TLS en producción.');
+
   return {
     isProduction,
     soleAdminEmail: SOLE_ADMIN_EMAIL,
-    appUrl: (env.APP_URL || 'http://localhost:4321').replace(/\/+$/, ''),
+    appUrl,
     port: parsePositiveInt(env.PORT, 4321, 1, 65535),
     trustProxy: String(env.TRUST_PROXY || 'false').toLowerCase() === 'true',
     trustProxyHops: parsePositiveInt(env.TRUST_PROXY_HOPS, 1, 1, 10),

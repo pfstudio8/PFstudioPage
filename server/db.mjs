@@ -558,6 +558,12 @@ let savepointSeq = 0;
 function wrapSqliteDb(rawDb) {
   let txQueue = Promise.resolve();
 
+  async function isolated(executor, operation) {
+    if (executor._isSqliteTx) return operation();
+    const release = await executor._acquireTxLock();
+    try { return operation(); } finally { release(); }
+  }
+
   const adapter = {
     engine: 'sqlite',
     raw: rawDb,
@@ -576,17 +582,19 @@ function wrapSqliteDb(rawDb) {
       return rawDb.prepare(sql);
     },
     async get(sql, params = []) {
-      return rawDb.prepare(sql).get(...normalizeSqliteParams(params));
+      return isolated(this, () => rawDb.prepare(sql).get(...normalizeSqliteParams(params)));
     },
     async all(sql, params = []) {
-      return rawDb.prepare(sql).all(...normalizeSqliteParams(params));
+      return isolated(this, () => rawDb.prepare(sql).all(...normalizeSqliteParams(params)));
     },
     async run(sql, params = []) {
-      const info = rawDb.prepare(sql).run(...normalizeSqliteParams(params));
-      return {
-        lastInsertRowid: info.lastInsertRowid !== undefined ? Number(info.lastInsertRowid) : null,
-        changes: Number(info.changes ?? 0),
-      };
+      return isolated(this, () => {
+        const info = rawDb.prepare(sql).run(...normalizeSqliteParams(params));
+        return {
+          lastInsertRowid: info.lastInsertRowid !== undefined ? Number(info.lastInsertRowid) : null,
+          changes: Number(info.changes ?? 0),
+        };
+      });
     },
     async close() {
       rawDb.close();
@@ -692,14 +700,16 @@ export async function runInTransaction(db, fn) {
   const releaseLock = await db._acquireTxLock();
   const tx = Object.create(db);
   tx._isSqliteTx = true;
-  db.raw.exec('BEGIN IMMEDIATE');
+  let began = false;
   try {
+    db.raw.exec('BEGIN IMMEDIATE');
+    began = true;
     const result = await fn(tx);
     db.raw.exec('COMMIT');
     return result;
   } catch (err) {
     try {
-      db.raw.exec('ROLLBACK');
+      if (began) db.raw.exec('ROLLBACK');
     } catch {
       // Already rolled back
     }
@@ -785,13 +795,10 @@ async function seedDatabase(db, config) {
       );
     } else if (adminProfile) {
       const soleAdminLower = config.soleAdminEmail.toLowerCase();
-      // Ensure the sole admin account always holds the admin profile on migrated databases
-      await tx.run(
-        `UPDATE usuarios
-         SET perfil_id = ?, activo = TRUE, deleted_at = NULL, updated_at = datetime('now')
-         WHERE lower(email) = ? AND (perfil_id <> ? OR activo = FALSE OR deleted_at IS NOT NULL)`,
-        [adminProfile.id, soleAdminLower, adminProfile.id],
-      );
+      // Never promote or reactivate a previously registered account on boot.
+      // A missing/invalid administrator requires explicit operator recovery.
+      const trustedAdmin = await tx.get('SELECT id FROM usuarios WHERE lower(email) = ? AND perfil_id = ? AND activo = TRUE AND email_verificado = TRUE AND deleted_at IS NULL', [soleAdminLower, adminProfile.id]);
+      if (!trustedAdmin) throw new Error('Administrador de confianza ausente o inválido; recuperación manual requerida.');
       // Demote any legacy admin accounts outside SOLE_ADMIN_EMAIL to cliente
       if (clientProfile) {
         await tx.run(

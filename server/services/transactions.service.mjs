@@ -193,6 +193,10 @@ export async function createOrderTransaction(
   payload,
   { allowSimulatedFailure = false, whatsappRequest = false } = {},
 ) {
+  if (!actorUser?.id) throw new ValidationError('Debés iniciar sesión.', 401);
+  if (!whatsappRequest && (actorUser.perfil?.codigo !== 'admin' || !actorUser.modulos?.some(m => m.codigo === 'transacciones'))) {
+    throw new ValidationError('Los pedidos de clientes requieren confirmación del taller.', 403);
+  }
   let requestNumber = null;
   if (whatsappRequest) {
     const key = payload?.requestKey;
@@ -257,7 +261,7 @@ export async function createOrderTransaction(
       varianteId = found?.id ?? null;
     }
 
-    if (!varianteId || !Number.isInteger(varianteId) || varianteId < 1) {
+    if (!varianteId || !Number.isSafeInteger(varianteId) || varianteId < 1) {
       throw new ValidationError('Variante de producto inválida en el detalle del pedido.', 400, 'items');
     }
 

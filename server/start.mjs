@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import crypto from 'node:crypto';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -24,6 +25,9 @@ const MIME_TYPES = {
   '.ico': 'image/x-icon',
   '.woff2': 'font/woff2',
   '.txt': 'text/plain; charset=utf-8',
+  '.avif': 'image/avif',
+  '.woff': 'font/woff',
+  '.webmanifest': 'application/manifest+json',
 };
 
 // Weak validators describe the file version, not a cryptographic content hash.
@@ -48,6 +52,17 @@ function isNotModified(headers, validators) {
   if (typeof modifiedSince !== 'string') return false;
   const since = Date.parse(modifiedSince);
   return Number.isFinite(since) && Date.parse(validators['Last-Modified']) <= since;
+}
+
+// Hash only inline scripts in trusted, build-generated static HTML. Never hash user input.
+export function staticHtmlSecurityHeaders(headers, html) {
+  const hashes = new Set();
+  const normalized = html.replace(/\r\n?/g, '\n');
+  for (const match of normalized.matchAll(/<script\b(?:[^"'<>]|"[^"]*"|'[^']*')*>([\s\S]*?)<\/script\s*>/gi)) {
+    hashes.add("'sha256-" + crypto.createHash('sha256').update(match[1], 'utf8').digest('base64') + "'");
+  }
+  const policy = headers['Content-Security-Policy'];
+  return { ...headers, 'Content-Security-Policy': policy.replace(/script-src [^;]+/, "script-src 'self'" + (hashes.size ? ' ' + [...hashes].join(' ') : '')) };
 }
 
 export function createProductionServer({
@@ -110,6 +125,8 @@ export function createProductionServer({
             continue;
           }
           if (realFile !== rootDir && !realFile.startsWith(rootDir + path.sep)) continue;
+          // Do not expose protected files through aliases/symlinks under a public URL.
+          if (realFile !== resolved) continue;
 
           let stat;
           try {
@@ -120,6 +137,9 @@ export function createProductionServer({
           if (!stat.isFile()) continue;
 
           const ext = path.extname(realFile).toLowerCase();
+          if (!Object.hasOwn(MIME_TYPES, ext)) continue;
+          const html = ext === '.html' && config.isProduction ? await fs.promises.readFile(realFile) : null;
+          const fileSecurity = html ? staticHtmlSecurityHeaders(secHeaders, html.toString('utf8')) : secHeaders;
           const cacheHeaders = isPrivatePagePath
             ? { 'Cache-Control': 'no-store, private', Pragma: 'no-cache' }
             : decodedPathname.startsWith('/_astro/')
@@ -130,20 +150,22 @@ export function createProductionServer({
 
           const validators = isPrivatePagePath ? {} : publicFileHeaders(stat);
           if (!isPrivatePagePath && isNotModified(req.headers, validators)) {
-            res.writeHead(304, { ...secHeaders, ...cacheHeaders, ...validators });
+            res.writeHead(304, { ...fileSecurity, ...cacheHeaders, ...validators });
             res.end();
             return;
           }
 
           res.writeHead(200, {
-            ...secHeaders,
+            ...fileSecurity,
             ...cacheHeaders,
             ...validators,
             'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
-            'Content-Length': stat.size,
+            'Content-Length': html ? html.length : stat.size,
           });
           if (method === 'HEAD') {
             res.end();
+          } else if (html) {
+            res.end(html);
           } else {
             const stream = fs.createReadStream(realFile);
             stream.on('error', (err) => {
@@ -171,7 +193,7 @@ export function createProductionServer({
         res.end('Página no encontrada');
       }),
     ).catch((err) => {
-      console.error('[Server Unhandled Error]', err);
+      console.error('[Server Unhandled Error]', err?.code || err?.name || 'Error');
       const secHeaders = getResponseSecurityHeaders(res) || buildSecurityHeaders(req, config);
       if (!res.headersSent) {
         res.writeHead(500, {
