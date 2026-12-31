@@ -97,6 +97,7 @@ export function getEnvConfig(overrides = {}) {
   } catch { throw new Error('APP_URL debe ser un origen válido, HTTPS en producción.'); }
   if (isProduction && String(env.DATABASE_SSL_REJECT_UNAUTHORIZED || 'true').toLowerCase() === 'false') throw new Error('No se permite desactivar la verificación TLS de PostgreSQL en producción.');
   if (isProduction && String(env.SMTP_REQUIRE_TLS || 'true').toLowerCase() === 'false') throw new Error('SMTP requiere TLS en producción.');
+  if (isProduction && String(env.NODE_TLS_REJECT_UNAUTHORIZED || '') === '0') throw new Error('No se permite desactivar la verificación TLS global en producción.');
 
   const totpSecret = String(env.ADMIN_TOTP_SECRET || '').trim();
   const adminTotpKey = totpSecret ? decodeTotpSecret(totpSecret) : null;

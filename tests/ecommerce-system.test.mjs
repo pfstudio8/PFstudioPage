@@ -3,7 +3,8 @@ import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { createDatabase, translateSqlForPg } from '../server/db.mjs';
+import { createDatabase, translateSqlForPg, buildPostgresPoolOptions } from '../server/db.mjs';
+import pg from 'pg';
 import { getEnvConfig, SOLE_ADMIN_EMAIL } from '../server/env.mjs';
 import { dispatchEmail } from '../server/mailer.mjs';
 import { createProductionServer, staticHtmlSecurityHeaders } from '../server/start.mjs';
@@ -2171,5 +2172,27 @@ describe('Authentication HTML security', () => {
       assert.ok(forms.length > 0);
       for (const form of forms) assert.match(form[0], /\bmethod=["']post["']/i);
     }
+  });
+});
+
+
+describe('PostgreSQL TLS production configuration', () => {
+  it('forces certificate and hostname verification for remote databases', () => {
+    const config = {isProduction:true,databaseSsl:false,databaseRejectUnauthorized:true};
+    for (const suffix of ['', '?sslmode=require','?sslmode=verify-ca&uselibpqcompat=true']) {
+      const options = buildPostgresPoolOptions('postgresql://db.example.test/pfstudio'+suffix,config);
+      const url = new URL(options.connectionString);
+      assert.equal(url.searchParams.get('sslmode'),'verify-full');
+      assert.equal(url.searchParams.has('uselibpqcompat'),false);
+      const actual = new pg.Client(options).connectionParameters;
+      assert.ok(actual.ssl);
+      assert.notEqual(actual.ssl.rejectUnauthorized,false);
+      assert.equal(actual.ssl.checkServerIdentity,undefined);
+    }
+    for (const suffix of ['?sslmode=disable','?sslmode=prefer','?sslmode=no-verify','?ssl=false','?sslmode=require&sslmode=disable','?host=other.example.test','?SSLMODE=disable']) {
+      assert.throws(()=>buildPostgresPoolOptions('postgresql://db.example.test/pfstudio'+suffix,config));
+    }
+    assert.equal(buildPostgresPoolOptions('postgresql://127.0.0.1/pfstudio',config).ssl,false);
+    assert.equal(buildPostgresPoolOptions('postgresql://127.0.0.1/pfstudio',{...config,databaseSsl:true}).ssl.rejectUnauthorized,true);
   });
 });

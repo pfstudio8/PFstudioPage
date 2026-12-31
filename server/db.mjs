@@ -945,30 +945,58 @@ export async function createDatabase(databasePath, envOverrides = {}) {
   return db;
 }
 
-async function createPostgresDatabase(databaseUrl, envOverrides = {}) {
-  const config = getEnvConfig(envOverrides);
-  const url = (databaseUrl || config.databaseUrl || '').trim();
-  if (!url) {
-    throw new Error('DATABASE_URL no está configurado para PostgreSQL.');
+// Normalize TLS before pg parses the connection string. In production a
+// remote database must never negotiate plaintext or skip hostname validation.
+export function buildPostgresPoolOptions(databaseUrl, config) {
+  const value = String(databaseUrl || '').trim();
+  let parsed;
+  try {
+    parsed = new URL(value);
+    if (!['postgresql:', 'postgres:'].includes(parsed.protocol) || !parsed.hostname || parsed.hash) throw new Error();
+  } catch {
+    throw new Error('DATABASE_URL debe ser una URL PostgreSQL válida.');
   }
-
-  const needsCloudSsl =
-    config.databaseSsl ||
-    /supabase\.(co|com)|neon\.tech|sslmode=require/i.test(url);
-
-  const poolOptions = {
-    connectionString: url,
-    max: needsCloudSsl ? 10 : 15,
+  let useTls = config.databaseSsl || /supabase\.(co|com)|neon\.tech|sslmode=require/i.test(value);
+  if (config.isProduction) {
+    const loopback = ['localhost','127.0.0.1','[::1]'].includes(parsed.hostname.toLowerCase());
+    for (const key of parsed.searchParams.keys()) {
+      const name = key.toLowerCase();
+      if (['host','hostaddr','port'].includes(name)) throw new Error('DATABASE_URL no puede redefinir el host o puerto mediante parámetros.');
+      if ((name.startsWith('ssl') || name === 'uselibpqcompat') &&
+          (key !== name || parsed.searchParams.getAll(key).length !== 1)) {
+        throw new Error('Parámetros TLS de DATABASE_URL ambiguos.');
+      }
+    }
+    const mode = parsed.searchParams.get('sslmode');
+    const ssl = parsed.searchParams.get('ssl');
+    if ((mode !== null && !['require','verify-ca','verify-full'].includes(mode)) ||
+        (ssl !== null && ssl !== 'true')) {
+      throw new Error('DATABASE_URL contiene una configuración TLS insegura.');
+    }
+    useTls = !loopback || Boolean(config.databaseSsl || mode || ssl || parsed.searchParams.has('sslrootcert') || parsed.searchParams.has('sslcert') || parsed.searchParams.has('sslkey'));
+    parsed.searchParams.delete('ssl');
+    parsed.searchParams.delete('uselibpqcompat');
+    parsed.searchParams.delete('sslmode');
+    if (useTls) parsed.searchParams.set('sslmode','verify-full');
+  }
+  const options = {
+    connectionString: config.isProduction ? parsed.toString() : value,
+    max: useTls ? 10 : 15,
     idleTimeoutMillis: 30000,
     connectionTimeoutMillis: 15000,
   };
-  if (needsCloudSsl) {
-    poolOptions.ssl = { rejectUnauthorized: config.databaseRejectUnauthorized };
-  }
+  if (useTls) options.ssl = { rejectUnauthorized: config.isProduction || config.databaseRejectUnauthorized };
+  else if (config.isProduction) options.ssl = false;
+  return options;
+}
+
+async function createPostgresDatabase(databaseUrl, envOverrides = {}) {
+  const config = getEnvConfig(envOverrides);
+  const poolOptions = buildPostgresPoolOptions(databaseUrl || config.databaseUrl, config);
 
   const pool = new pg.Pool(poolOptions);
   pool.on('error', (err) => {
-    console.error('[PostgreSQL Pool Error]', err);
+    console.error('[PostgreSQL Pool Error]');
   });
 
   const db = createPgExecutor(pool, pool, 0);
