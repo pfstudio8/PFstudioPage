@@ -44,9 +44,12 @@ jobs:
         run: npm run check
 
       - name: Build production bundle
+        if: success() || failure()
+        id: build
         run: npm run build
 
       - name: Run automated test suite (Backend + Frontend)
+        if: always() && steps.build.outcome == 'success'
         run: npm test
 
   dependency-audit:

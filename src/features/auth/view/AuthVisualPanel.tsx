@@ -69,8 +69,6 @@ export default function AuthVisualPanel({
             <span className="logo-test studio-art-mark" aria-hidden="true">
               <EyeTracker
                 size={32}
-                shape="Cube"
-                eyes="Slant"
                 eyeScale={1.55}
                 follow={38}
                 bounce={35}

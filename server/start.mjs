@@ -107,7 +107,8 @@ export function createProductionServer({
           return;
         }
 
-        const isPrivatePagePath = Boolean(matchProtectedPage(decodedPathname));
+        const cleanPage = decodedPathname.replace(/\/+$/, '').replace(/(?:\/index)?\.html?$/i, '').toLowerCase();
+        const isPrivatePagePath = Boolean(matchProtectedPage(decodedPathname)) || ['/acceso','/recuperar-clave','/verificar-email'].includes(cleanPage);
 
         const candidates = [
           path.join(rootDir, relPath),

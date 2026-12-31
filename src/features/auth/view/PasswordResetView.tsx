@@ -187,7 +187,7 @@ export default function PasswordResetView() {
                   </p>
                 </header>
 
-                <form onSubmit={handleRequestRecovery} noValidate className="flex flex-col gap-4">
+                <form method="post" onSubmit={handleRequestRecovery} noValidate className="flex flex-col gap-4">
                   <div className="flex flex-col gap-1">
                     <label htmlFor="standalone-reset-email" className="text-[13px] font-semibold text-auth-ink">
                       Email
@@ -334,7 +334,7 @@ export default function PasswordResetView() {
                   </p>
                 </header>
 
-                <form onSubmit={handleResetSubmit} noValidate className="flex flex-col gap-4">
+                <form method="post" onSubmit={handleResetSubmit} noValidate className="flex flex-col gap-4">
                   <PasswordField
                     id="reset-pass"
                     label="Nueva contraseña"

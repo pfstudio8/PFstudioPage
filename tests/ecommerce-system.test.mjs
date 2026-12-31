@@ -2155,3 +2155,15 @@ describe('Security hardening regressions', () => {
     assert.throws(() => getEnvConfig({...env, SESSION_SECRET:'reemplazar_con_clave_aleatoria_de_al_menos_64_caracteres_hex'}), /SESSION_SECRET/);
   });
 });
+
+
+describe('Authentication HTML security', () => {
+  it('does not submit credentials via the URL before React hydrates', () => {
+    for (const route of ['acceso','recuperar-clave']) {
+      const html = fs.readFileSync(path.join(process.cwd(),'dist',route,'index.html'),'utf8');
+      const forms = [...html.matchAll(/<form\b[^>]*>/gi)];
+      assert.ok(forms.length > 0);
+      for (const form of forms) assert.match(form[0], /\bmethod=["']post["']/i);
+    }
+  });
+});

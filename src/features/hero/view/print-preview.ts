@@ -89,7 +89,7 @@ export function initPrintPreview(root: HTMLElement) {
     if (frame) return;
     frame = requestAnimationFrame(() => { frame = 0; update(); });
   }
-  if ('ResizeObserver' in window) new ResizeObserver(render).observe(canvas);
+  if (typeof ResizeObserver === 'function') new ResizeObserver(render).observe(canvas);
   else window.addEventListener('resize', render, { passive: true });
   name.addEventListener('input', scheduleUpdate);
   for (const choice of choices) {

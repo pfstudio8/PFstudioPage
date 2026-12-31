@@ -116,7 +116,7 @@ function Login({ ctrl }: { ctrl: Controller }) {
       <Heading title="¡Qué bueno verte!">
         Ingresá para ver tus pedidos y muestras digitales.
       </Heading>
-      <form onSubmit={ctrl.handleLoginSubmit} noValidate>
+      <form method="post" onSubmit={ctrl.handleLoginSubmit} noValidate>
         <TextField
           id="login-email"
           type="email"
@@ -182,7 +182,7 @@ function Register({ ctrl }: { ctrl: Controller }) {
       <Heading title="Creá tu cuenta">
         Registrate gratis para seguir tus pedidos y guardar diseños.
       </Heading>
-      <form onSubmit={ctrl.handleRegisterSubmit} noValidate>
+      <form method="post" onSubmit={ctrl.handleRegisterSubmit} noValidate>
         <div className="access-pair">
           <TextField
             id="reg-name"
@@ -343,7 +343,7 @@ function Recovery({ ctrl }: { ctrl: Controller }) {
           <Heading title="Recuperá tu clave">
             Te enviamos un enlace para elegir una contraseña nueva.
           </Heading>
-          <form onSubmit={ctrl.handleRecoverySubmit} noValidate>
+          <form method="post" onSubmit={ctrl.handleRecoverySubmit} noValidate>
             <TextField
               id="rec-email"
               label="Correo electrónico"

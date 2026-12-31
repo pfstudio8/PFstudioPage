@@ -49,6 +49,10 @@ jobs:
           GITLEAKS_ENABLE_COMMENTS: 'false'
           GITLEAKS_ENABLE_UPLOAD_ARTIFACT: 'false'
           GITLEAKS_ENABLE_SUMMARY: 'false'
+          GITLEAKS_VERSION: '8.24.3'
+      - name: Scan every reachable commit (redacted)
+        if: always()
+        run: '/tmp/gitleaks-8.24.3/gitleaks git --redact=100 --log-opts="--all" --no-banner .'
 
   postgres:
     name: PostgreSQL integration (isolated test database)
