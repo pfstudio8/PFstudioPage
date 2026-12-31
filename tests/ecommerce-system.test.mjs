@@ -2159,9 +2159,15 @@ describe('Security hardening regressions', () => {
 
 describe('Authentication HTML security', () => {
   it('does not submit credentials via the URL before React hydrates', () => {
+    // Some auth states intentionally render no form until hydration.
+    // Verify both compiled HTML and component markup for those deferred forms.
     for (const route of ['acceso','recuperar-clave']) {
       const html = fs.readFileSync(path.join(process.cwd(),'dist',route,'index.html'),'utf8');
-      const forms = [...html.matchAll(/<form\b[^>]*>/gi)];
+      for (const form of html.matchAll(/<form\b[^>]*>/gi)) assert.match(form[0], /\bmethod=["']post["']/i);
+    }
+    for (const file of ['AuthSlideView.tsx','PasswordResetView.tsx']) {
+      const source = fs.readFileSync(path.join(process.cwd(),'src/features/auth/view',file),'utf8');
+      const forms = [...source.matchAll(/<form\b[^>]*>/gi)];
       assert.ok(forms.length > 0);
       for (const form of forms) assert.match(form[0], /\bmethod=["']post["']/i);
     }
